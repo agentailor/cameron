@@ -15,6 +15,7 @@ import { primaryButton } from "@/components/ui/formStyles";
 import type { TaskLimitsView, TaskRunView, TaskView } from "@/types/task";
 import { LimitInputs, toRequest, useDrafts } from "./LimitInputs";
 import { TaskGrants } from "./TaskGrants";
+import { runNotice } from "./runNotice";
 
 /** The global value, else the default: what a task inherits when it sets nothing. */
 function inheritedOf(limits: TaskLimitsView, field: "timeoutMinutes" | "maxRetries"): number {
@@ -209,6 +210,30 @@ const WaitingForYou = ({ runs }: { runs: TaskRunView[] }) => {
   );
 };
 
+/** Run now's answer, where the click happened: started, then where the run ended up. */
+const StartedRun = ({ run }: { run: TaskRunView }) => {
+  const notice = runNotice(run);
+  return (
+    <p
+      role="status"
+      className={`mt-2 flex flex-wrap items-center gap-x-2 text-xs ${
+        run.status === "failed" ? "text-destructive" : "text-muted-foreground"
+      }`}
+    >
+      {notice.pending && <Loader2 className="h-3 w-3 animate-spin" />}
+      <span className="break-words">{notice.text}</span>
+      {notice.link && (
+        <Link
+          href={notice.link.href}
+          className="text-foreground underline underline-offset-2 hover:no-underline"
+        >
+          {notice.link.label}
+        </Link>
+      )}
+    </p>
+  );
+};
+
 const TaskItem = ({
   task,
   lastRun,
@@ -221,6 +246,8 @@ const TaskItem = ({
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<"toggle" | "run" | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  // The run Run now started, followed through the polled list until it settles.
+  const [started, setStarted] = useState<TaskRunView | null>(null);
   const [editing, setEditing] = useState(false);
   const timeout = task.limits.timeoutMinutes ?? inheritedOf(limits, "timeoutMinutes");
   const maxRetries = task.limits.maxRetries ?? inheritedOf(limits, "maxRetries");
@@ -229,11 +256,13 @@ const TaskItem = ({
   async function act(kind: "toggle" | "run") {
     setBusy(kind);
     setFailed(null);
+    if (kind === "run") setStarted(null);
     const result =
       kind === "toggle"
         ? await updateTask(task.name, { enabled: !task.enabled })
         : await runTaskNow(task.name);
     if (!result.ok) setFailed(result.error);
+    else if (kind === "run") setStarted(result.value as TaskRunView);
     await queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
     setBusy(null);
   }
@@ -302,6 +331,7 @@ const TaskItem = ({
         </div>
       </div>
       {failed && <p className="text-destructive mt-2 text-xs">{failed}</p>}
+      {started && <StartedRun run={lastRun?.id === started.id ? lastRun : started} />}
       {editing && <TaskLimitsEditor task={task} limits={limits} onDone={() => setEditing(false)} />}
       <TaskGrants task={task} />
     </li>

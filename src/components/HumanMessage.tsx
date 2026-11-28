@@ -9,6 +9,7 @@ import { UserIcon, FileText, Image as ImageIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getMessageContent } from "@/services/messageUtils";
 import { fileUrl } from "@/lib/storage/fileUrl";
+import { MessageMarkdown } from "./MessageMarkdown";
 
 interface HumanMessageProps {
   message: MessageResponse;
@@ -85,10 +86,12 @@ export const HumanMessage = ({ message }: HumanMessageProps) => {
             </div>
           )}
 
-          {/* Message Text */}
-          <div className="prose dark:prose-invert max-w-none">
-            <p className="my-0">{getMessageContent(message)}</p>
-          </div>
+          {/* Markdown, so a task brief or a pasted list keeps its shape. A single line break joins
+              the paragraph, as markdown does: task briefs are hard-wrapped at 100 characters. */}
+          <MessageMarkdown
+            source={getMessageContent(message)}
+            className="[&_.wmde-markdown>*:first-child]:mt-0 [&_.wmde-markdown>*:last-child]:mb-0"
+          />
         </div>
       </div>
       <div className="bg-brand/15 flex h-8 w-8 shrink-0 items-center justify-center rounded-full">

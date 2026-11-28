@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { recordRunError, streamResponse } from "@/services/agentService";
-import type { MessageResponse, FileAttachment, ApprovalDecision } from "@/types/message";
+import type { FileAttachment, ApprovalDecision } from "@/types/message";
+import { createSseSink, type SseSink } from "./sseSink";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
 import { ApprovalDecisions, ElicitationAnswersParam } from "./schema";
 
@@ -71,17 +72,14 @@ export async function GET(req: NextRequest) {
 
   // Thread existence handled in service.
 
-  const encoder = new TextEncoder();
+  let sink: SseSink | undefined;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      const send = (data: MessageResponse) => {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
-      };
+      const out = createSseSink(controller);
+      sink = out;
+      out.comment("connected");
 
-      // Initial comment to establish stream
-      controller.enqueue(encoder.encode(": connected\n\n"));
-
-      // Run the agent streaming in the background
+      // Drained to the end even after the client leaves, so the run finishes and is recorded.
       (async () => {
         try {
           if (decisionsError) throw new Error(decisionsError);
@@ -100,27 +98,22 @@ export async function GET(req: NextRequest) {
           for await (const chunk of iterable) {
             // Only forward AI/tool chunks; ignore human/system
             if (chunk.type === "ai" || chunk.type === "tool") {
-              send(chunk);
+              out.send(chunk);
             }
           }
-
-          // Signal completion
-          controller.enqueue(encoder.encode("event: done\n"));
-          controller.enqueue(encoder.encode("data: {}\n\n"));
+          out.event("done", {});
         } catch (err: unknown) {
           // Saved on the thread too, so the same explanation is there after a reload.
           const failure = await recordRunError(threadId, err);
-          controller.enqueue(encoder.encode("event: error\n"));
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify({ ...failure, threadId })}\n\n`),
-          );
+          out.event("error", { ...failure, threadId });
         } finally {
-          controller.close();
+          out.close();
         }
       })();
     },
     cancel() {
-      // If client disconnects, nothing special yet (LangGraph stream will stop as iteration halts)
+      // A closed tab is not a failed run: stop sending, keep running.
+      sink?.disconnect();
     },
   });
 

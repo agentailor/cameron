@@ -104,7 +104,9 @@ There is no approval bypass and no separate tool set: the run sees exactly the t
 
 The package never resumes. The owner opens the run's thread from **Waiting for you** on `/tasks`
 and approves or denies on the usual card. After that turn streams, `streamResponse` calls
-`syncTaskRun`, which re-reads the checkpoint and records `done` or `paused` again.
+`syncTaskRun`, which re-reads the checkpoint and records `done` or `paused` again. That turn
+runs inside the browser's stream request but doesn't depend on it: closing the tab right after
+approving still finishes the run and records it.
 
 A paused thread shows its approval card on reload because `fetchThreadHistory` rebuilds
 `pendingToolCallIds` from the checkpoint's pending interrupt (`getPendingInterrupts` +
