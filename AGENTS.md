@@ -231,12 +231,24 @@ LangChain.
 - **Off until the owner enables it** (`task_setting`); slots before `enabled_at` never run. Run now
   works either way. `/tasks` lists tasks, runs, and runs **waiting for you**.
 - **A run is the same agent and approval gate on a new thread** (`executeTask` in
-  `src/lib/tasks/scheduler.ts`). A pending approval leaves it `paused`; the owner approves in the
-  thread as usual, and `streamResponse` → `syncTaskRun` records the result. The package never
-  resumes a run.
+  `src/lib/tasks/scheduler.ts`). A pending approval or server question leaves it `paused`.
+  The package never resumes a run; Cameron's server does (below).
+- **A run has its own page, `/tasks/runs/[id]`** (`RunView`, `GET /api/tasks/runs/{id}`): report
+  (`runSummaryOf`), grants, `last_error`, and the thread folded read-only. `/tasks` and the
+  needs-you count link there. **Its thread is not a chat**: `thread.kind = "task"` (migration
+  `0015_thread_kind`), left out of `GET /api/agent/threads`, `/thread/<id>` redirects to the run
+  page, and the stream route refuses it (409 `task_thread`).
+- **The server resumes a paused run, not the tab** (`POST /api/tasks/runs/{id}/resume`,
+  `lib/tasks/resumeRun.ts` over the pure `resume.ts`): validates with the chat's rules
+  (`services/resumeInputs.ts`: `resolveDecisions` / `resolveElicitationAnswers`, refused → 400,
+  nothing claimed), then claims `paused` → `running` by compare-and-set
+  (`taskRepository.claimResume`; a second resume of the same pause gets 409 `already_resuming`),
+  returns 202 and runs detached with the run's grants and the task's timeout; `syncTaskRun`
+  records the outcome, a throw marks it `failed`. The claim moves `started_at`, or the scheduler
+  would recover the resumed run as orphaned. See [docs/TASKS.md](docs/TASKS.md#resuming-a-paused-run).
 - **A slot runs at most once** because `task_run` is unique on `(task_name, slot)`; there is no
   lock. The loop starts in `instrumentation.node.ts`, one scheduler per process on `globalThis`.
-- **A reloaded paused thread shows its approval card**: `fetchThreadHistory` rebuilds
+- **A reloaded paused run shows its approval card**: `fetchThreadHistory` rebuilds
   `pendingToolCallIds` from the checkpoint's pending interrupt. Before, only the live stream had them.
 - **Limits** (runs at once; timeout and retries, globally or per task) are set on `/tasks` and
   read per run. The global ones are `config` keys kept **out of the agent's catalog**, like the model
@@ -298,8 +310,8 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   the mobile overlay is closed on every pathname change.
 - **Panel primitives** (`src/components/ui/panel.tsx`): `PageBar`/`PageBody`, `Panel` (mono
   uppercase label, optional aside and footnote), `panelRow`, `Status`/`StatusDot` +
-  `RUN_STATUS`, `tagClass`. `/tasks` is built from them; use them for new screens (the run page,
-  Home) rather than one-off styles. **`ApprovalCard`** (`src/components/ui/approvalCard.tsx`) is
+  `RUN_STATUS`, `tagClass`. `/tasks` and the run page are built from them; use them for new
+  screens (Home) rather than one-off styles. **`ApprovalCard`** (`src/components/ui/approvalCard.tsx`) is
   the amber border + 4px `--brand-soft` ring for anything that stops on the owner: the chat's
   approval card, `ElicitationCard` and runs waiting on `/tasks` all render through it.
 - **Context Providers**: `UISettingsContext` (UI state + model settings persisted to `localStorage`
@@ -385,7 +397,8 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
   Offsets are wrong here because the sort key `updatedAt` moves while paging — a message in an older
   thread reorders the list, so pages skip or repeat rows. `GET /api/agent/threads` takes
   `limit`/`cursorUpdatedAt`/`cursorId` and returns `{ threads, total, nextCursor }`; the sidebar
-  pages it with `useInfiniteQuery` (`THREADS_PAGE_SIZE`).
+  pages it with `useInfiniteQuery` (`THREADS_PAGE_SIZE`). It lists `kind = "chat"` only
+  (`listWhere`): a task run's thread is shown as its run.
 - **Timestamp columns are `mode: "string"` and return NAIVE literals that are already UTC**
   (`"2026-09-05 10:20:18.013"`). `new Date(...)` on one reads it as LOCAL time and silently shifts
   it by the server's offset. Every repository reads them through `columnToDate` /
@@ -415,7 +428,7 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
   it, so the caller can replace it. `source_thread_id` has no FK, so deleting a thread keeps its
   memories. Limits (length, count) belong to the tool, not the repository. Not granted to
   `cameron_analytics`, and wiped between eval runs (`RESET_TABLES`).
-- **Tables**: `thread` (minimal metadata plus `last_error`, the last failed run; actual history in LangGraph checkpoints) and `mcp_server`
+- **Tables**: `thread` (minimal metadata plus `last_error`, the last failed run, and `kind`, `chat` or `task`; actual history in LangGraph checkpoints) and `mcp_server`
   (stdio/http with conditional fields + OAuth token/state columns; JSON columns for flexible config).
   `drizzle.config.ts`'s `tablesFilter` must list every app table, or drizzle-kit ignores it.
   `id` columns are text (app-generated uuids); `updated_at` is app-managed (set on writes).
@@ -591,7 +604,8 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
 
 - Stream endpoints use `dynamic = "force-dynamic"` and `runtime = "nodejs"`
 - Query params for streaming: `content`, `threadId`, `model`, `provider`, `decisions`
-  (deliberately NO approval-bypass param — see the approval workflow above)
+  (deliberately NO approval-bypass param — see the approval workflow above). A task run's thread
+  is refused (409); it resumes through `POST /api/tasks/runs/{id}/resume` (JSON body, same rules)
 - MCP server CRUD follows REST patterns in `/api/mcp-servers/route.ts`; `/api/memories` follows the
   same shape (`GET` lists, `DELETE ?id=` forgets) for the `/memory` page
 - File upload endpoint: `/api/agent/upload` accepts multipart/form-data, returns file metadata
@@ -636,9 +650,9 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   "did not finish" once nothing is streaming (`buildThreadItems(…, { settled })`).
 - **A closed tab is not a failed run.** The stream route writes through `createSseSink`
   (`src/app/api/agent/stream/sseSink.ts`): once the client disconnects, writes are dropped and
-  the route keeps draining the run, so it finishes and `syncTaskRun` records it. Before, the
-  first write after a disconnect threw, the run was saved as failed ("Controller is already
-  closed") and a task run stayed "waiting for you" with nothing left to review.
+  the route keeps draining the run, so it finishes. Before, the first write after a disconnect
+  threw and the run was saved as failed ("Controller is already closed"). A task run no longer
+  resumes through this stream at all (its run page posts to the server-owned resume).
 - **A failed run is saved on its thread, not in the conversation.** The stream route's catch
   calls `recordRunError` (`agentService.ts`), which turns the error into
   `{ code, message, detail }` with `describeRunError` (`src/lib/agent/runErrors.ts`, a leaf the

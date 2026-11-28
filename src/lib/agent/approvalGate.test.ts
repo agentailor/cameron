@@ -111,13 +111,18 @@ describe("the approval gate is not reachable from a request", () => {
     for (const path of [
       "../../app/api/agent/stream/route.ts",
       "../../app/api/agent/stream/schema.ts",
+      "../../app/api/tasks/runs/[id]/resume/route.ts",
+      "../../app/api/tasks/runs/[id]/resume/schema.ts",
     ]) {
       const source = await read(path);
       expect(source, path).not.toContain("preApproved");
       expect(source, path).not.toContain("grantedTools");
     }
+    // Chat has none; a task run's resume takes the run's own.
     const service = await read("../../services/agentService.ts");
-    expect(service).toContain("preApprovedTools: await grantsForThread(threadId)");
+    expect(service).not.toContain("preApprovedTools:");
+    const resume = await read("../tasks/resumeRun.ts");
+    expect(resume).toContain("preApprovedTools: await grantsForThread(threadId)");
     const types = await read("../../types/message.ts");
     expect(types).not.toContain("preApproved");
   });
@@ -144,11 +149,17 @@ describe("the approval gate is not reachable from a request", () => {
   it("a resume never builds its decisions by repeating one value (#45)", async () => {
     // One click used to become a decision for the whole batch. The resume must go through the
     // per-call resolver, and nothing may fill an array of decisions from a single one.
-    const service = await read("../../services/agentService.ts");
-    expect(service).toContain("resolveDecisions(");
-    expect(service).not.toMatch(/Array\.from\(\s*\{\s*length/);
-    expect(service).not.toMatch(/\.fill\(/);
-    expect(service).not.toContain("allowTool");
+    for (const path of [
+      "../../services/resumeInputs.ts",
+      "../../services/agentService.ts",
+      "../tasks/resumeRun.ts",
+    ]) {
+      const source = await read(path);
+      expect(source, path).not.toMatch(/Array\.from\(\s*\{\s*length/);
+      expect(source, path).not.toMatch(/\.fill\(/);
+      expect(source, path).not.toContain("allowTool");
+    }
+    expect(await read("../../services/resumeInputs.ts")).toContain("resolveDecisions(");
 
     const route = await read("../../app/api/agent/stream/route.ts");
     expect(route).not.toContain("allowTool");

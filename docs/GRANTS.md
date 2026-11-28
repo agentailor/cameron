@@ -66,10 +66,11 @@ to show it). Many servers don't set it, so the page warns rather than refuses.
   can't change the step it paused on, and applies from the next run.
 - **The run is told.** The task's first message lists the same grants (`taskMessage`), so the
   agent's report can say which changes ran without asking instead of claiming they await approval.
-- **A resumed turn keeps them.** When the owner approves a paused step on the task's thread, the
-  continued turn is still the task's work: `streamResponse` takes the run's grants from the thread
-  (`grantsForThread`). Never from the request: `approvalGate.test.ts` pins that the stream route
-  and `MessageOptions` can't carry them. Ordinary chat has none.
+- **A resumed turn keeps them.** When the owner approves a paused step on the run's page, the
+  continued turn is still the task's work: the server-owned resume (`lib/tasks/resumeRun.ts`) takes
+  the run's grants from its thread (`grantsForThread`). Never from the request:
+  `approvalGate.test.ts` pins that neither the resume route nor the stream route can carry them.
+  Ordinary chat has none, and the stream refuses a task's thread.
 - **A grant never answers a server's question.** A granted MCP call skips the approval gate, but
   a question its server asks mid-call (MCP elicitation) still pauses the run, with reason
   `server_request`. See [MCP_ELICITATION.md](MCP_ELICITATION.md).

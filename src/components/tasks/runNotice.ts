@@ -1,16 +1,19 @@
 import type { TaskRunView } from "@/types/task";
 
+/** A run's own page: its record, and where a paused run is resumed. */
+export const runHref = (runId: string) => `/tasks/runs/${encodeURIComponent(runId)}`;
+
 export interface RunNotice {
   text: string;
   /** Still going: the page polls until it isn't. */
   pending: boolean;
-  /** Where to look at the run, once it has a thread. */
+  /** Where to look at the run: its run page. */
   link: { href: string; label: string } | null;
 }
 
 /** What Run now says beside the button, following the run it started until it settles. */
 export function runNotice(run: TaskRunView): RunNotice {
-  const to = (label: string) => (run.threadId ? { href: `/thread/${run.threadId}`, label } : null);
+  const to = (label: string) => ({ href: runHref(run.id), label });
   switch (run.status) {
     case "running":
       return {

@@ -120,9 +120,15 @@ describe("resuming the approval gate", () => {
   it("no resume path builds its own Command", async () => {
     // Under tsx, eval/*.mts and src/*.ts load langgraph in different module formats, so a
     // Command built outside approvalDecisions.ts fails createAgent's instanceof check.
-    for (const path of ["./agentService.ts", "../../eval/runner.mts"]) {
+    for (const path of ["./resumeInputs.ts", "../../eval/runner.mts"]) {
       const source = await readFile(new URL(path, import.meta.url), "utf-8");
       expect(source, path).toContain("toResumeCommand(");
+      expect(source, path).not.toMatch(/new Command\(/);
+    }
+    // The chat stream and a task run's resume both build it there.
+    for (const path of ["./agentService.ts", "../lib/tasks/resumeRun.ts"]) {
+      const source = await readFile(new URL(path, import.meta.url), "utf-8");
+      expect(source, path).toContain("buildResumeCommand(");
       expect(source, path).not.toMatch(/new Command\(/);
     }
   });

@@ -1,10 +1,18 @@
-"use client";
+import { redirect } from "next/navigation";
+import * as threadRepo from "@/lib/repositories/threadRepository";
+import * as taskRepo from "@/lib/repositories/taskRepository";
+import { runHref } from "@/components/tasks/runNotice";
+import { ThreadPage } from "./ThreadPage";
 
-import { Thread } from "@/components/Thread";
-import { useActiveThreadId } from "@/hooks/useActiveThreadId";
+export const dynamic = "force-dynamic";
 
-export default function ThreadPage() {
-  const threadId = useActiveThreadId();
-
-  return <Thread threadId={threadId} />;
+/** A task run's thread is shown as its run (docs/TASKS.md); every other thread is a chat. */
+export default async function Page({ params }: { params: Promise<{ threadId: string }> }) {
+  const { threadId } = await params;
+  const thread = await threadRepo.getById(threadId);
+  if (thread?.kind === "task") {
+    const run = await taskRepo.findRunByThread(threadId);
+    redirect(run ? runHref(run.id) : "/tasks");
+  }
+  return <ThreadPage />;
 }

@@ -17,7 +17,7 @@ import { Panel, RUN_STATUS, Status, monoLabel, panelRow, tagClass } from "@/comp
 import type { TaskLimitsView, TaskRunView, TaskView } from "@/types/task";
 import { LimitInputs, toRequest, useDrafts } from "./LimitInputs";
 import { TaskGrants } from "./TaskGrants";
-import { runNotice } from "./runNotice";
+import { runHref, runNotice } from "./runNotice";
 
 /** The global value, else the default: what a task inherits when it sets nothing. */
 function inheritedOf(limits: TaskLimitsView, field: "timeoutMinutes" | "maxRetries"): number {
@@ -192,11 +192,9 @@ const WaitingForYou = ({ runs }: { runs: TaskRunView[] }) => {
                   {pauseNote(run)} · started {when(run.startedAt)}
                 </div>
               </div>
-              {run.threadId && (
-                <Link href={`/thread/${run.threadId}`} className={smallButton}>
-                  Review
-                </Link>
-              )}
+              <Link href={runHref(run.id)} className={smallButton}>
+                Review
+              </Link>
             </li>
           ))}
         </ul>
@@ -249,7 +247,7 @@ const TaskItem = ({
   const timeout = task.limits.timeoutMinutes ?? inheritedOf(limits, "timeoutMinutes");
   const maxRetries = task.limits.maxRetries ?? inheritedOf(limits, "maxRetries");
   const ownLimits = task.limits.timeoutMinutes !== null || task.limits.maxRetries !== null;
-  const firstWaiting = waiting.find((r) => r.threadId);
+  const firstWaiting = waiting[0];
 
   async function act(kind: "toggle" | "run") {
     setBusy(kind);
@@ -271,14 +269,11 @@ const TaskItem = ({
         <div className="min-w-0 flex-[999_1_380px]">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="text-foreground font-mono text-[13px] font-semibold">{task.name}</span>
-            {waiting.length > 0 &&
-              (firstWaiting ? (
-                <Link href={`/thread/${firstWaiting.threadId}`} className={tagClass("waiting")}>
-                  {waiting.length} WAITING
-                </Link>
-              ) : (
-                <span className={tagClass("waiting")}>{waiting.length} WAITING</span>
-              ))}
+            {firstWaiting && (
+              <Link href={runHref(firstWaiting.id)} className={tagClass("waiting")}>
+                {waiting.length} WAITING
+              </Link>
+            )}
           </div>
           <p className="text-foreground/80 mt-1 text-[13px] leading-relaxed">{task.description}</p>
           <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs">
@@ -288,20 +283,13 @@ const TaskItem = ({
             {lastRun && (
               <span className="inline-flex items-center gap-1.5">
                 last
-                {lastRun.threadId ? (
-                  <Link
-                    href={`/thread/${lastRun.threadId}`}
-                    className="hover:text-foreground inline-flex items-center gap-1.5 underline-offset-2 hover:underline"
-                  >
-                    <RunStatus run={lastRun} />
-                    {when(lastRun.startedAt)}
-                  </Link>
-                ) : (
-                  <>
-                    <RunStatus run={lastRun} />
-                    {when(lastRun.startedAt)}
-                  </>
-                )}
+                <Link
+                  href={runHref(lastRun.id)}
+                  className="hover:text-foreground inline-flex items-center gap-1.5 underline-offset-2 hover:underline"
+                >
+                  <RunStatus run={lastRun} />
+                  {when(lastRun.startedAt)}
+                </Link>
               </span>
             )}
           </div>
@@ -403,14 +391,12 @@ const AllRuns = ({ runs }: { runs: TaskRunView[] }) => {
                   {run.attempts > 1 ? ` · attempt ${run.attempts}` : ""}
                 </td>
                 <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
-                  {run.threadId && (
-                    <Link
-                      href={`/thread/${run.threadId}`}
-                      className="text-muted-foreground hover:text-foreground text-xs"
-                    >
-                      {run.status === "paused" ? "review →" : "open →"}
-                    </Link>
-                  )}
+                  <Link
+                    href={runHref(run.id)}
+                    className="text-muted-foreground hover:text-foreground text-xs"
+                  >
+                    {run.status === "paused" ? "review →" : "open →"}
+                  </Link>
                 </td>
               </tr>
             ))}

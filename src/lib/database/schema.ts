@@ -42,6 +42,8 @@ export const threads = pgTable("thread", {
   updatedAt: timestamp("updated_at", { precision: 3, mode: "string" }).notNull(),
   // Why the last run failed ({ code, message, detail, at }); cleared when the next run starts.
   lastError: jsonb("last_error"),
+  // "chat", or "task" for a scheduled run's thread: those are shown as runs, not in the chat list.
+  kind: text("kind").default("chat").notNull(),
 });
 
 export const mcpServers = pgTable(

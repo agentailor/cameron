@@ -106,6 +106,13 @@
       "when": 1795783170363,
       "tag": "0014_mcp_oauth_client",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795906557491,
+      "tag": "0015_thread_kind",
+      "breakpoints": true
     }
   ]
 }

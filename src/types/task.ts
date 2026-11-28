@@ -1,4 +1,5 @@
-/** The `/api/tasks` wire shapes. Zero imports, so client components can use them. */
+/** The `/api/tasks` wire shapes. Type imports only, so client components can use them. */
+import type { MessageResponse } from "./message";
 
 export interface TaskView {
   name: string;
@@ -70,6 +71,21 @@ export interface TaskRunView {
   threadId: string | null;
   startedAt: string;
   finishedAt: string | null;
+}
+
+/** `GET /api/tasks/runs/{id}`: one run's record, and what it waits on. */
+export interface TaskRunDetail {
+  run: TaskRunView;
+  /** Null when the task's file is gone. */
+  task: { name: string; description: string } | null;
+  /** The tools this run may use without asking, fixed when it started; null before then. */
+  grantedTools: string[] | null;
+  /** The run's last agent message with text: its report, or what it stopped on. */
+  summary: string | null;
+  /** Why the run's last turn failed, as saved on its thread. */
+  lastError: { code: string; message: string; detail: string; at?: string } | null;
+  /** The thread, as the chat would load it (pending calls and questions marked). */
+  messages: MessageResponse[];
 }
 
 export interface TasksResponse {

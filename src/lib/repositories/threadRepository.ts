@@ -1,7 +1,7 @@
 import { and, count, desc, eq, isNotNull, lt, or } from "drizzle-orm";
 import db from "@/lib/database/db";
 import { threads } from "@/lib/database/schema";
-import type { ThreadRecord } from "@/types/mcp";
+import type { ThreadKind, ThreadRecord } from "@/types/mcp";
 import type { RunError } from "@/lib/agent/runErrors";
 import { columnTimestampToIso, toColumnTimestamp } from "@/lib/database/timestamps";
 
@@ -22,6 +22,7 @@ function toDomain(row: ThreadRow): ThreadRecord {
   return {
     id: row.id,
     title: row.title,
+    kind: row.kind === "task" ? "task" : "chat",
     // Parsed as UTC, not local — see columnTimestampToIso.
     createdAt: new Date(columnTimestampToIso(row.createdAt)),
     updatedAt: new Date(columnTimestampToIso(row.updatedAt)),
@@ -49,8 +50,23 @@ export interface ThreadPage {
   nextCursor: ThreadCursor | null;
 }
 
+const CHATS_ONLY = eq(threads.kind, "chat");
+
+/** Chat threads strictly after the cursor in (updatedAt DESC, id DESC); `updatedAt` as a column literal. */
+export function listWhere(cursor: ThreadCursor | null) {
+  if (!cursor) return CHATS_ONLY;
+  return and(
+    CHATS_ONLY,
+    or(
+      lt(threads.updatedAt, cursor.updatedAt),
+      and(eq(threads.updatedAt, cursor.updatedAt), lt(threads.id, cursor.id)),
+    ),
+  );
+}
+
 /**
- * One page of threads, most recently updated first.
+ * One page of CHAT threads, most recently updated first. A task run's thread is its run's record
+ * and is listed on /tasks instead.
  *
  * Cursor rather than offset: the sort key `updatedAt` moves while paging — sending a message in
  * an older thread reorders the list — so an offset would skip or repeat rows. The `id` tiebreak
@@ -65,14 +81,7 @@ export async function list(
   // The wire cursor is ISO; the column compares as a Postgres literal.
   const cursorValue = cursor ? toColumnTimestamp(cursor.updatedAt) : null;
 
-  // Strict "sorts after the cursor" in (updatedAt DESC, id DESC) order.
-  const where =
-    cursor && cursorValue
-      ? or(
-          lt(threads.updatedAt, cursorValue),
-          and(eq(threads.updatedAt, cursorValue), lt(threads.id, cursor.id)),
-        )
-      : undefined;
+  const where = listWhere(cursor && cursorValue ? { updatedAt: cursorValue, id: cursor.id } : null);
 
   const rows = await db
     .select()
@@ -88,7 +97,8 @@ export async function list(
   const total =
     !full && !cursor
       ? records.length
-      : ((await db.select({ value: count() }).from(threads))[0]?.value ?? records.length);
+      : ((await db.select({ value: count() }).from(threads).where(CHATS_ONLY))[0]?.value ??
+        records.length);
 
   const last = rows[rows.length - 1];
   return {
@@ -105,13 +115,18 @@ export async function getById(id: string): Promise<ThreadRecord | null> {
 }
 
 /** Create a thread. When `id` is omitted a uuid is generated. */
-export async function create(input: { id?: string; title: string }): Promise<ThreadRecord> {
+export async function create(input: {
+  id?: string;
+  title: string;
+  kind?: ThreadKind;
+}): Promise<ThreadRecord> {
   const timestamp = now();
   const [row] = await db
     .insert(threads)
     .values({
       id: input.id ?? crypto.randomUUID(),
       title: input.title,
+      kind: input.kind ?? "chat",
       createdAt: timestamp,
       updatedAt: timestamp,
     })

@@ -31,6 +31,8 @@ interface MessageListProps {
   elicitations?: PendingElicitation[];
   /** A response is streaming: a call without a result may still be running. */
   isSending?: boolean;
+  /** Follow new messages to the bottom; off for a record read in place (the run page). */
+  autoScroll?: boolean;
 }
 
 const MessageList = ({
@@ -39,12 +41,13 @@ const MessageList = ({
   elicitationCallbacks,
   elicitations = [],
   isSending = false,
+  autoScroll = true,
 }: MessageListProps) => {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    if (autoScroll) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, autoScroll]);
 
   // Dedup, plus pairing of each call with its result; see services/toolActivity.ts.
   const items = useMemo(

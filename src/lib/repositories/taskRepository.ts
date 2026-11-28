@@ -142,6 +142,36 @@ export async function findOpenRunByThread(threadId: string): Promise<TaskRun | n
   return rows[0] ? toDomain(rows[0]) : null;
 }
 
+export async function getRun(runId: string): Promise<TaskRun | null> {
+  const [row] = await db.select().from(taskRuns).where(eq(taskRuns.id, runId)).limit(1);
+  return row ? toDomain(row) : null;
+}
+
+/** The latest run that wrote to this thread, whatever its status. */
+export async function findRunByThread(threadId: string): Promise<TaskRun | null> {
+  const [row] = await db
+    .select()
+    .from(taskRuns)
+    .where(eq(taskRuns.threadId, threadId))
+    .orderBy(desc(taskRuns.startedAt))
+    .limit(1);
+  return row ? toDomain(row) : null;
+}
+
+/**
+ * Takes a paused run for a resume: `paused` -> `running`, compare-and-set, so of two resumes of
+ * the same pause only one gets true. `startedAt` moves to now, so the scheduler doesn't take the
+ * run for one a previous process left behind (docs/TASKS.md).
+ */
+export async function claimResume(runId: string, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(taskRuns)
+    .set({ status: "running", pauseReason: null, error: null, startedAt: column(now) })
+    .where(and(eq(taskRuns.id, runId), eq(taskRuns.status, "paused")))
+    .returning({ id: taskRuns.id });
+  return rows.length > 0;
+}
+
 // --- TaskStore ---
 
 export async function listEnablements(): Promise<TaskEnablement[]> {

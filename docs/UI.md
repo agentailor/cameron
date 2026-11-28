@@ -12,11 +12,13 @@ group only shares the layout; URLs are unchanged.
 - **The header carries app-level navigation**: the mark in an ink square, the **Home** and
   **Tasks** tabs, the needs-you count, **Setup** and the status spot. Home is `/` and is active on
   chat threads too; Tasks is `/tasks`.
-- **The sidebar is the chat list only.** The old footer of page links moved into the header.
+- **The sidebar is the chat list only.** The old footer of page links moved into the header. A
+  task run's thread is not a chat and isn't listed (docs/TASKS.md).
 - **Needs you** counts paused task runs from `GET /api/tasks`, the only "waiting on the owner"
   the server knows today. It polls every 30 s and shares the `/tasks` page's query cache. It reads
   the runs that endpoint returns (the latest 50), so an older paused run is not counted. Chats
-  left on an approval are not counted: nothing stores that per thread yet.
+  left on an approval are not counted: nothing stores that per thread yet. One paused run links
+  straight to its run page; several link to `/tasks`.
 - **Setup** is a menu linking to the existing pages (Model, Connections, Memory, Capabilities).
   Each stays its own page until they are merged; the header shows `/ setup / <page>` on them.
 - The shell persists across navigation, so the mobile sidebar overlay closes on every route
@@ -43,5 +45,23 @@ of the app (`globals.css`).
   the same thing in a row.
 - Rejected: big type, warm section bands, soft drop shadows.
 
-`/tasks` is the first screen built this way. The chat thread and the Setup pages still use the
+`/tasks` and the run page are built this way. The chat thread and the Setup pages still use the
 older look.
+
+## The run page
+
+`/tasks/runs/<id>` (`src/components/tasks/RunView.tsx`): a `PageBar` with the task, trigger and
+status, then a main column and an aside (one column below `lg`).
+
+- **Main**: a failed run's error first; **Cameron's report** (the run's last agent message, as
+  markdown); while paused, what it waits on and a **Resume run** bar; the **Transcript**, folded
+  and read-only (the chat's `MessageList`, without approval callbacks, not auto-scrolling).
+- **Aside**: the run's facts (trigger, when it was scheduled or asked for, started, finished,
+  attempts, the task's description) and **Ran without asking**, the run's fixed grants.
+- **Waiting for you** reuses the chat's cards: `ToolActivityGroupCard` for the gated calls (one
+  decision per call, `change` to undo) and `ElicitationCard` for a server's question. Decisions
+  stay local until every call has one; **Resume run** sends them together (it reads **Send back to
+  Cameron** when one is a denial, since a denial sends the step back). A refusal is shown on the
+  bar and the decisions reset.
+- While the run is `running` the page polls every 2 s and says it can be closed.
+- Not yet: "Written by this run" with undo, and "Ask about this run".

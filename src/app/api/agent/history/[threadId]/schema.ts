@@ -24,7 +24,7 @@ const HistoryMessageData = z
   })
   .openapi("HistoryMessageData");
 
-const HistoryMessage = z
+export const HistoryMessage = z
   .object({
     type: z.enum(["human", "ai", "tool", "error"]),
     data: HistoryMessageData,

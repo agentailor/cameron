@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeTask } from "@agentailor/agent-tasks/testing";
-import { toRunView, toTaskView } from "./view";
+import { runSummaryOf, toRunView, toTaskView } from "./view";
 
 const NOW = new Date("2026-11-25T12:00:00Z");
 
@@ -47,5 +47,29 @@ describe("toRunView", () => {
       attempts: 1,
     });
     expect(view).toMatchObject({ threadId: "thread-1", error: null, finishedAt: null });
+  });
+});
+
+describe("runSummaryOf", () => {
+  const ai = (content: unknown, extra = {}) =>
+    ({ type: "ai", data: { id: "a", content, ...extra } }) as never;
+  const tool = { type: "tool", data: { id: "t", content: "{}" } } as never;
+
+  it("is the last agent message with text, even one that also requests calls", () => {
+    expect(
+      runSummaryOf([
+        ai("first"),
+        tool,
+        ai("Seven invoices are below for approval.", { tool_calls: [{ id: "c" }] }),
+      ]),
+    ).toBe("Seven invoices are below for approval.");
+  });
+
+  it("skips tool-only agent messages and reads text blocks", () => {
+    expect(runSummaryOf([ai([{ type: "text", text: "Done." }]), ai(""), tool])).toBe("Done.");
+  });
+
+  it("is null when the agent wrote nothing", () => {
+    expect(runSummaryOf([ai("  "), tool])).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PanelLeft, PanelLeftOpen } from "lucide-react";
 import { TASKS_QUERY_KEY, fetchTasks } from "@/lib/tasks/client";
 import { StatusDot } from "@/components/ui/panel";
+import { runHref } from "@/components/tasks/runNotice";
 import { SETUP_PAGES, SetupMenu } from "./SetupMenu";
 
 export const isHomePath = (pathname: string) => pathname === "/" || pathname.startsWith("/thread/");
@@ -19,7 +20,8 @@ const NeedsYou = () => {
     refetchInterval: 30_000,
   });
   if (!data) return null;
-  const count = data.runs.filter((r) => r.status === "paused").length;
+  const paused = data.runs.filter((r) => r.status === "paused");
+  const count = paused.length;
   if (count === 0) {
     return (
       <span className="text-muted-foreground hidden px-2 text-[13px] sm:inline">
@@ -28,8 +30,9 @@ const NeedsYou = () => {
     );
   }
   return (
+    // One run: straight to it. Several: the list on /tasks.
     <Link
-      href="/tasks"
+      href={count === 1 ? runHref(paused[0].id) : "/tasks"}
       aria-label={`${count} ${count === 1 ? "run needs" : "runs need"} you`}
       className="border-border bg-card hover:bg-accent text-foreground inline-flex h-[34px] items-center gap-2 rounded-full border pr-3 pl-1.5 text-[13px] font-medium transition-colors"
     >
