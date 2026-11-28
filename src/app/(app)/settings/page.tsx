@@ -1,14 +1,11 @@
-import { BackToChat } from "@/components/BackToChat";
 import { ModelSettingsForm } from "@/components/settings/ModelSettingsForm";
 
 export const metadata = { title: "Settings · Cameron AI" };
 
 export default function SettingsPage() {
   return (
-    <div className="bg-muted/40 h-screen overflow-y-auto">
+    <div className="bg-muted/40 h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl px-6 py-12">
-        <BackToChat />
-
         <h1 className="text-foreground text-2xl font-semibold">Settings</h1>
         <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
           Cameron runs on the model you choose. Nothing is assumed — pick a provider and a model

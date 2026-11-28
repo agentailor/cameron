@@ -13,6 +13,7 @@ import { summarizeActivities, summarizeResult } from "@/services/toolSummary";
 import { ToolArgs, ToolResult, renderersFor } from "./toolRenderers";
 import { Chart } from "./charts/Chart";
 import { isGatedTool } from "@/lib/agent/gatedTools";
+import { ApprovalCard } from "./ui/approvalCard";
 import type { ChartPayload } from "./charts/types";
 
 /**
@@ -82,17 +83,7 @@ const ApprovalGate = ({
   const writes = isGatedTool(activity.name);
 
   return (
-    <div className="border-brand bg-card overflow-hidden rounded-lg border shadow-[0_0_0_4px_var(--brand-soft)]">
-      <div className="border-brand/30 bg-brand/[0.07] flex items-center gap-2 border-b px-3.5 py-2.5">
-        <Lock className="text-brand-dim h-4 w-4 shrink-0" />
-        <span className="text-brand-dim font-mono text-[11px] font-semibold tracking-[0.14em]">
-          APPROVAL REQUIRED
-        </span>
-        <span className="text-brand-dim bg-brand/15 ml-auto rounded px-2 py-0.5 font-mono text-[11px]">
-          {activity.name}
-        </span>
-      </div>
-
+    <ApprovalCard icon={Lock} label="APPROVAL REQUIRED" tag={activity.name}>
       <div className="px-4 py-4">
         <div className="text-muted-foreground mb-3 text-sm">
           {writes ? (
@@ -165,7 +156,7 @@ const ApprovalGate = ({
           </div>
         )}
       </div>
-    </div>
+    </ApprovalCard>
   );
 };
 

@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { PanelLeftOpen, X } from "lucide-react";
+import { X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 
@@ -7,11 +7,10 @@ interface SidebarProps {
   isOpen: boolean;
   toggle: () => void;
   children?: React.ReactNode;
-  /** Pinned below the scrolling thread list — navigation, status. */
-  footer?: React.ReactNode;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ isOpen, toggle, children, footer }) => {
+/** The chat list. App-level navigation lives in the header (`shell/AppHeader`). */
+const Sidebar: React.FC<SidebarProps> = ({ isOpen, toggle, children }) => {
   // Close sidebar on escape key press
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
@@ -65,23 +64,8 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, toggle, children, footer }) =
           </div>
 
           <div className="grow overflow-y-auto">{children}</div>
-
-          {footer && <div className="border-sidebar-border mt-2 border-t pt-2">{footer}</div>}
         </div>
       </motion.div>
-
-      {/* Menu Toggle Button - Only show on mobile */}
-      <button
-        onClick={toggle}
-        className={`fixed top-4 left-4 z-40 cursor-pointer rounded-md p-2 transition-all duration-300 md:hidden ${
-          isOpen
-            ? "pointer-events-none opacity-0"
-            : "border-border bg-card hover:bg-accent border opacity-100 shadow-sm"
-        }`}
-        aria-label="Toggle navigation"
-      >
-        <PanelLeftOpen size={18} />
-      </button>
 
       {/* Overlay Background - Only show on mobile */}
       <AnimatePresence>

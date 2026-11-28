@@ -1,6 +1,5 @@
 import { Bookmark, ShieldCheck } from "lucide-react";
 import { listCapabilities } from "@/lib/agent/capabilities";
-import { BackToChat } from "@/components/BackToChat";
 import { ConnectedServersLink } from "@/components/connections/ConnectedServersLink";
 
 export const metadata = { title: "Capabilities · Cameron AI" };
@@ -10,10 +9,8 @@ export default function CapabilitiesPage() {
   const groups = [...new Set(capabilities.map((c) => c.group))];
 
   return (
-    <div className="bg-muted/40 h-screen overflow-y-auto">
+    <div className="bg-muted/40 h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl px-6 py-12">
-        <BackToChat />
-
         <h1 className="text-foreground text-2xl font-semibold">What Cameron can do</h1>
         <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
           These are Cameron&apos;s built-in tools. Anything that changes your ledger stops and asks
