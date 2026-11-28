@@ -2,10 +2,13 @@
 import type {
   GrantsView,
   TaskLimitsView,
+  TaskRunDetail,
   TaskRunView,
   TasksResponse,
   TaskView,
 } from "@/types/task";
+import type { ApprovalDecision } from "@/types/message";
+import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
 
 export const TASKS_QUERY_KEY = ["tasks"] as const;
 
@@ -69,4 +72,25 @@ export async function fetchGrants(name: string): Promise<GrantsView> {
 /** Replace the task's grants with exactly these tools. */
 export function saveGrants(name: string, tools: string[]) {
   return send<GrantsView>(`/api/tasks/${encodeURIComponent(name)}/grants`, "PUT", { tools });
+}
+
+export const runQueryKey = (id: string) => ["tasks", "runs", id] as const;
+
+export async function fetchRun(id: string): Promise<TaskRunDetail | null> {
+  const res = await fetch(`/api/tasks/runs/${encodeURIComponent(id)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error("Failed to load the run");
+  return res.json();
+}
+
+/** Resume a paused run on the server: every pending decision, or every answer. */
+export function resumeRun(
+  id: string,
+  body: { decisions: Record<string, ApprovalDecision> } | { answers: ElicitationAnswers },
+) {
+  return send<{ status: "running" }>(
+    `/api/tasks/runs/${encodeURIComponent(id)}/resume`,
+    "POST",
+    body,
+  );
 }

@@ -65,6 +65,7 @@ function decisionStatus(recorded: RecordedDecision, undecided: number, writes: b
     return "not run: another call in this step was denied — Cameron will ask again";
   if (recorded.sent)
     return recorded.decision === "allow" ? "sent" : writes ? "nothing was written" : "nothing ran";
+  if (undecided === 0) return "ready to send";
   return `waiting for ${undecided} more ${undecided === 1 ? "decision" : "decisions"}`;
 }
 

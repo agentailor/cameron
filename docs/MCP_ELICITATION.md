@@ -98,7 +98,9 @@ nothing matched. The thread never hangs: decline and dismiss resume like accept.
 
 - **Scheduled tasks**: a grant skips Cameron's approval gate, never a server's question. A run
   that hits one pauses with reason `server_request`, and `/tasks` lists it under "Waiting for
-  you". The owner answers in the thread as usual. What lets a granted tool run unattended is the
+  you". The owner answers on the run's page, on the same card; the server resumes the run
+  (`POST /api/tasks/runs/{id}/resume` with `answers`, checked by the same resolver). See
+  [TASKS.md](TASKS.md#resuming-a-paused-run). What lets a granted tool run unattended is the
   server's own "always allow", if it offers one.
 - **Evals**: the runner declines every question (`declineAll`) through the same resolver, so a
   case never ends paused on one. Approvals and questions are answered in one loop, whatever is

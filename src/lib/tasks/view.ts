@@ -7,6 +7,7 @@ import {
 } from "@agentailor/agent-tasks";
 import type { TaskSetting } from "@/lib/repositories/taskRepository";
 import type { TaskLimitsView, TaskRunView, TaskView } from "@/types/task";
+import type { MessageResponse } from "@/types/message";
 import type { GlobalLimits } from "./settings";
 
 /** Pure projections from the package's types to the `/api/tasks` payload. */
@@ -66,4 +67,25 @@ export function toRunView(run: TaskRun): TaskRunView {
     startedAt: run.startedAt.toISOString(),
     finishedAt: run.finishedAt?.toISOString() ?? null,
   };
+}
+
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((b) =>
+      (b as { type?: string }).type === "text" ? ((b as { text?: string }).text ?? "") : "",
+    )
+    .join("");
+}
+
+/** A run's summary: its last agent message with text (its report, or what it stopped on). */
+export function runSummaryOf(messages: MessageResponse[]): string | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.type !== "ai") continue;
+    const text = textOf(m.data.content).trim();
+    if (text) return text;
+  }
+  return null;
 }

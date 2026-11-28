@@ -217,7 +217,9 @@ export function ElicitationCard({
           <p className="text-muted-foreground font-mono text-[11px]">
             {recorded.sent
               ? "answer sent"
-              : `answer recorded · waiting for ${callbacks.unanswered} more`}
+              : callbacks.unanswered === 0
+                ? "answer recorded · ready to send"
+                : `answer recorded · waiting for ${callbacks.unanswered} more`}
           </p>
         ) : (
           <div className="flex flex-wrap items-center gap-2.5">

@@ -34,9 +34,13 @@ export interface MCPServer {
 }
 
 /** Domain representation of a Thread row (see {@link MCPServer} for the rationale). */
+export type ThreadKind = "chat" | "task";
+
 export interface ThreadRecord {
   id: string;
   title: string;
+  /** A scheduled run's thread is "task": shown as its run, never in the chat list. */
+  kind: ThreadKind;
   createdAt: Date;
   updatedAt: Date;
 }

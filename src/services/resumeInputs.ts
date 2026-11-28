@@ -1,0 +1,59 @@
+import type { Command } from "@langchain/langgraph";
+import type { ApprovalDecision } from "@/types/message";
+import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
+import { readPendingBatch, resolveDecisions, toResumeCommand } from "./approvalDecisions";
+import {
+  readPendingElicitations,
+  resolveElicitationAnswers,
+  toElicitationResume,
+  type RawInterrupt,
+} from "./elicitationAnswers";
+
+/**
+ * The resume input for a paused thread, read from its checkpoint and refused on any mismatch.
+ * Shared by the chat stream and a task run's server-owned resume, so both answer the gate the
+ * same way. SERVER ONLY (reads the graph).
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Agent = any;
+
+const stateOf = (agent: Agent, threadId: string) =>
+  agent.graph.getState({ configurable: { thread_id: threadId } });
+
+/** The server questions a thread is paused on, from the graph's own state. */
+export async function pendingElicitationsOf(agent: Agent, threadId: string) {
+  const snapshot = await stateOf(agent, threadId);
+  const interrupts: RawInterrupt[] = (snapshot.tasks ?? []).flatMap(
+    (t: { interrupts?: RawInterrupt[] }) => t.interrupts ?? [],
+  );
+  return readPendingElicitations(interrupts, snapshot.values?.messages ?? []);
+}
+
+/** Per-call decisions -> the HITL resume. No fallback: an unreadable checkpoint never resumes. */
+export async function buildResumeCommand(
+  agent: Agent,
+  threadId: string,
+  decisions: Record<string, ApprovalDecision>,
+): Promise<{ ok: true; command: Command } | { ok: false; error: string }> {
+  const snapshot = await stateOf(agent, threadId);
+  const resolved = resolveDecisions({ ...readPendingBatch(snapshot), decisions });
+  if (!resolved.ok) return resolved;
+  return { ok: true, command: toResumeCommand(resolved.decisions) };
+}
+
+/** The owner's answers to a server's questions -> the resume, plus each call's outcome. */
+export async function buildElicitationResume(
+  agent: Agent,
+  threadId: string,
+  answers: ElicitationAnswers,
+) {
+  const pending = await pendingElicitationsOf(agent, threadId);
+  const resolved = resolveElicitationAnswers({ pending, answers });
+  if (!resolved.ok) return resolved;
+  return {
+    ok: true as const,
+    command: toElicitationResume(resolved.resume),
+    outcomes: resolved.outcomes,
+  };
+}

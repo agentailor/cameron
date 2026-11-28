@@ -1,0 +1,426 @@
+"use client";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Loader2, Play } from "lucide-react";
+import { TASKS_QUERY_KEY, fetchRun, resumeRun, runQueryKey } from "@/lib/tasks/client";
+import { buildThreadItems, pendingElicitationsIn } from "@/services/toolActivity";
+import type { ToolActivity } from "@/services/toolActivity";
+import type { ElicitationResponses, PendingElicitation } from "@/lib/mcp/elicitation";
+import type {
+  ApprovalDecision,
+  ElicitationCallbacks,
+  RecordedDecision,
+  ToolApprovalCallbacks,
+} from "@/types/message";
+import type { TaskRunDetail, TaskRunView } from "@/types/task";
+import MessageList from "@/components/MessageList";
+import { MessageMarkdown } from "@/components/MessageMarkdown";
+import { ToolActivityGroupCard } from "@/components/ToolActivityGroup";
+import { ElicitationCard } from "@/components/ElicitationCard";
+import { PageBar, Panel, RUN_STATUS, Status, monoLabel, panelRow } from "@/components/ui/panel";
+import { primaryButton } from "@/components/ui/formStyles";
+
+/**
+ * One task run: its report, what it waits on, and its transcript folded. A paused run is resumed
+ * from here and the server runs the resume, so the page can close right after. See docs/TASKS.md.
+ */
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+const pauseLine = (run: TaskRunView) =>
+  run.pauseReason === "server_request"
+    ? "A connected server is asking you something before a call can finish."
+    : run.pauseReason === "approval"
+      ? "Cameron stopped before an action that needs your approval."
+      : "This run is waiting for you.";
+
+/** The gated calls and server questions the run is paused on, from the marked messages. */
+function pendingOf(detail: TaskRunDetail | null | undefined): {
+  calls: ToolActivity[];
+  questions: PendingElicitation[];
+  asking: ToolActivity[];
+} {
+  if (!detail || detail.run.status !== "paused") return { calls: [], questions: [], asking: [] };
+  const activities = buildThreadItems(detail.messages).flatMap((i) =>
+    i.kind === "tools" ? i.activities : [],
+  );
+  return {
+    calls: activities.filter((a) => a.isPending && a.isGated),
+    questions: pendingElicitationsIn(detail.messages),
+    asking: activities.filter((a) => a.elicitation),
+  };
+}
+
+const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
+  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 px-3.5 py-3 text-[13px]">
+    {rows.map(([k, v]) => (
+      <div key={k} className="contents">
+        <dt className="text-muted-foreground">{k}</dt>
+        <dd className="text-foreground m-0 min-w-0 break-words">{v}</dd>
+      </div>
+    ))}
+  </dl>
+);
+
+export function RunView({ runId }: { runId: string }) {
+  const queryClient = useQueryClient();
+  const [sending, setSending] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [decisions, setDecisions] = useState<Record<string, RecordedDecision>>({});
+  const [answers, setAnswers] = useState<Record<string, ElicitationResponses>>({});
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: runQueryKey(runId),
+    queryFn: () => fetchRun(runId),
+    // A running run (a resume included) is followed until it pauses again or ends.
+    refetchInterval: (q) => (q.state.data?.run.status === "running" ? 2_000 : false),
+  });
+
+  const status = data?.run.status;
+  // A new pause is a new set of decisions: never carry one over.
+  useEffect(() => {
+    if (status !== "paused") {
+      setDecisions({});
+      setAnswers({});
+    }
+    void queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+  }, [status, queryClient]);
+
+  const pending = useMemo(() => pendingOf(data), [data]);
+  const callIds = pending.calls.map((c) => c.callId);
+  const questionIds = pending.questions.map((q) => q.interruptId);
+  const undecided = callIds.filter((id) => !decisions[id]).length;
+  const unanswered = questionIds.filter((id) => !answers[id]).length;
+  const asksQuestions = questionIds.length > 0;
+  const ready = asksQuestions ? unanswered === 0 : callIds.length > 0 && undecided === 0;
+
+  if (isLoading) {
+    return (
+      <p className="text-muted-foreground flex items-center gap-2 px-7 py-6 text-sm">
+        <Loader2 className="h-4 w-4 animate-spin" /> Loading the run…
+      </p>
+    );
+  }
+  if (error || !data) {
+    return (
+      <div className="px-4 py-6 md:px-7">
+        <p className="text-foreground text-sm">
+          {error ? "Couldn't load this run." : "There is no run with this id."}{" "}
+          <Link href="/tasks" className="underline underline-offset-2">
+            Back to tasks
+          </Link>
+        </p>
+      </div>
+    );
+  }
+
+  const { run, task, grantedTools, summary, lastError, messages } = data;
+  const { tone, label } = RUN_STATUS[run.status];
+
+  const approvalCallbacks: ToolApprovalCallbacks = {
+    decisions,
+    undecided,
+    batchSize: callIds.length,
+    onApprove: (id) => record(id, "allow"),
+    onDeny: (id) => record(id, "deny"),
+    onUndo: (id) =>
+      setDecisions((d) => {
+        const rest = { ...d };
+        delete rest[id];
+        return rest;
+      }),
+  };
+  function record(id: string, decision: ApprovalDecision) {
+    if (sending) return;
+    setDecisions((d) => ({ ...d, [id]: { decision, sent: false } }));
+  }
+
+  const elicitationCallbacks: ElicitationCallbacks = {
+    onAnswer: (id, responses) => setAnswers((a) => ({ ...a, [id]: responses })),
+    answered: Object.fromEntries(Object.keys(answers).map((id) => [id, { sent: false }])),
+    unanswered,
+    busy: sending,
+  };
+
+  async function resume() {
+    if (!ready || sending) return;
+    setSending(true);
+    setRefusal(null);
+    const body = asksQuestions
+      ? { answers: Object.fromEntries(questionIds.map((id) => [id, answers[id]])) }
+      : { decisions: Object.fromEntries(callIds.map((id) => [id, decisions[id].decision])) };
+    const result = await resumeRun(runId, body);
+    if (!result.ok) {
+      // Refused: nothing resumed. Reload what the run is really waiting on, undecided again.
+      setRefusal(result.error);
+      setDecisions({});
+      setAnswers({});
+    }
+    await queryClient.invalidateQueries({ queryKey: runQueryKey(runId) });
+    setSending(false);
+  }
+
+  const denies = Object.values(decisions).some((d) => d.decision === "deny");
+  const unmatched = pending.questions.filter((q) => !q.toolCallId);
+  const trigger = run.trigger === "manual" ? "Run now" : "schedule";
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <PageBar
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Link
+              href="/tasks"
+              aria-label="Back to tasks"
+              className="text-muted-foreground hover:text-foreground hover:bg-accent -ml-1.5 inline-flex h-7 w-7 items-center justify-center rounded-md"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Link>
+            <span className="font-mono text-sm">{run.taskName}</span>
+          </span>
+        }
+        meta={
+          <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>
+              {run.trigger === "manual" ? "Run now" : "scheduled run"} · {when(run.slot)}
+            </span>
+            <Status tone={tone}>{label}</Status>
+          </span>
+        }
+      />
+
+      <div className="px-4 pt-5 pb-8 md:px-7">
+        <div className="mx-auto grid max-w-[1040px] gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+          <div className="flex min-w-0 flex-col gap-4">
+            {run.status === "failed" && (
+              <section
+                role="alert"
+                className="border-destructive/50 bg-card rounded-lg border px-3.5 py-3"
+              >
+                <p className="text-destructive m-0 flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase">
+                  <CircleAlert className="h-3.5 w-3.5" /> Run failed
+                </p>
+                <p className="text-foreground mt-1.5 mb-0 text-sm">
+                  {lastError?.message ?? run.error ?? "The run stopped with an error."}
+                </p>
+                {lastError?.detail && lastError.detail !== lastError.message && (
+                  <details className="mt-1.5">
+                    <summary className="text-muted-foreground hover:text-foreground cursor-pointer font-mono text-[11px]">
+                      details
+                    </summary>
+                    <pre className="bg-muted/50 text-muted-foreground mt-1.5 overflow-x-auto rounded-md px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+                      {lastError.detail}
+                    </pre>
+                  </details>
+                )}
+              </section>
+            )}
+
+            <Panel
+              id="report"
+              label="Cameron's report"
+              aside={run.status === "running" ? "still running" : undefined}
+            >
+              <div className="px-3.5 py-3 text-sm">
+                {summary ? (
+                  <MessageMarkdown source={summary} math />
+                ) : (
+                  <p className="text-muted-foreground m-0">
+                    {run.status === "running"
+                      ? "Nothing yet: the run is working."
+                      : "This run left no report."}
+                  </p>
+                )}
+              </div>
+            </Panel>
+
+            {run.status === "paused" && (
+              <section aria-label="Waiting for you" className="flex flex-col gap-3">
+                <p className="text-foreground m-0 text-sm">{pauseLine(run)}</p>
+                {pending.calls.length > 0 && (
+                  <ToolActivityGroupCard
+                    activities={pending.calls}
+                    approvalCallbacks={approvalCallbacks}
+                  />
+                )}
+                {pending.asking.length > 0 && (
+                  <ToolActivityGroupCard
+                    activities={pending.asking}
+                    elicitationCallbacks={elicitationCallbacks}
+                  />
+                )}
+                {unmatched.map((q) => (
+                  <ElicitationCard
+                    key={q.interruptId}
+                    elicitation={q}
+                    callbacks={elicitationCallbacks}
+                  />
+                ))}
+                {callIds.length + questionIds.length === 0 && (
+                  <p className="text-muted-foreground m-0 text-sm">
+                    Nothing here can be answered: reload, or check the transcript.
+                  </p>
+                )}
+
+                <div className="border-border bg-card flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3.5 py-2.5">
+                  <span className="text-muted-foreground font-mono text-[11px]">
+                    {asksQuestions
+                      ? `${questionIds.length - unanswered} of ${questionIds.length} answered`
+                      : `${callIds.length - undecided} of ${callIds.length} decided`}
+                    {!asksQuestions && callIds.length > 1 && " · a denial sends the step back"}
+                  </span>
+                  {asksQuestions && Object.keys(answers).length > 0 && !sending && (
+                    <button
+                      type="button"
+                      onClick={() => setAnswers({})}
+                      className="text-muted-foreground hover:text-foreground cursor-pointer font-mono text-[11px] underline underline-offset-2"
+                    >
+                      change answers
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={!ready || sending}
+                    onClick={resume}
+                    className={`${primaryButton} ml-auto inline-flex items-center gap-1.5 text-xs disabled:cursor-default disabled:opacity-50`}
+                  >
+                    {sending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5" />
+                    )}
+                    {denies ? "Send back to Cameron" : "Resume run"}
+                  </button>
+                  {refusal && (
+                    <p role="alert" className="text-destructive m-0 w-full text-xs">
+                      {refusal}
+                    </p>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {run.status === "running" && (
+              <p
+                role="status"
+                className="text-muted-foreground m-0 flex items-center gap-2 text-sm"
+              >
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Running on the server. You can close this page; it carries on.
+              </p>
+            )}
+
+            <section
+              aria-labelledby="transcript-label"
+              className="border-border bg-card overflow-hidden rounded-lg border"
+            >
+              <button
+                type="button"
+                aria-expanded={transcriptOpen}
+                onClick={() => setTranscriptOpen((o) => !o)}
+                className="hover:bg-accent/40 flex w-full cursor-pointer items-center gap-2 px-3.5 py-2.5 text-left"
+              >
+                {transcriptOpen ? (
+                  <ChevronDown className="text-muted-foreground h-3.5 w-3.5" />
+                ) : (
+                  <ChevronRight className="text-muted-foreground h-3.5 w-3.5" />
+                )}
+                <h2 id="transcript-label" className={`text-foreground/80 ${monoLabel}`}>
+                  Transcript
+                </h2>
+                <span className="text-muted-foreground ml-auto text-xs">
+                  {messages.length} {messages.length === 1 ? "message" : "messages"} · read-only
+                </span>
+              </button>
+              {transcriptOpen && (
+                <div className="border-border/70 border-t px-3.5 py-4">
+                  {messages.length > 0 ? (
+                    <MessageList
+                      messages={messages}
+                      isSending={run.status === "running"}
+                      autoScroll={false}
+                    />
+                  ) : (
+                    <p className="text-muted-foreground m-0 text-sm">Nothing was written yet.</p>
+                  )}
+                </div>
+              )}
+            </section>
+          </div>
+
+          <aside aria-label="About this run" className="flex min-w-0 flex-col gap-4">
+            <Panel id="run" label="Run">
+              <Facts
+                rows={[
+                  [
+                    "Task",
+                    <span key="t" className="font-mono text-xs">
+                      {run.taskName}
+                    </span>,
+                  ],
+                  ["Trigger", trigger],
+                  [run.trigger === "manual" ? "Asked" : "Scheduled", when(run.slot)],
+                  [run.status === "paused" ? "Last ran" : "Started", when(run.startedAt)],
+                  ...(run.finishedAt
+                    ? ([["Finished", when(run.finishedAt)]] as [string, string][])
+                    : []),
+                  ["Attempts", String(run.attempts)],
+                ]}
+              />
+              {task && (
+                <p className="text-muted-foreground border-border/70 m-0 border-t px-3.5 py-2.5 text-xs">
+                  {task.description}
+                </p>
+              )}
+            </Panel>
+
+            <Panel
+              id="granted"
+              label="Ran without asking"
+              note={
+                <Link
+                  href="/tasks"
+                  className="hover:text-foreground underline-offset-2 hover:underline"
+                >
+                  grants for this task →
+                </Link>
+              }
+            >
+              {grantedTools && grantedTools.length > 0 ? (
+                <ul className="m-0 list-none p-0">
+                  {grantedTools.map((tool) => (
+                    <li
+                      key={tool}
+                      className={`${panelRow} flex items-center gap-2 py-2 font-mono text-xs break-all`}
+                    >
+                      <span
+                        aria-hidden
+                        className="bg-term-green h-1.5 w-1.5 shrink-0 rounded-full"
+                      />
+                      {tool}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted-foreground m-0 px-3.5 py-3 text-[13px]">
+                  {grantedTools
+                    ? "Nothing granted: every write and server tool asks first."
+                    : "Fixed when the run starts."}
+                </p>
+              )}
+            </Panel>
+
+            {run.threadId && (
+              <p className="text-muted-foreground m-0 px-1 text-[11px]">
+                A run is a record: it isn&apos;t a chat, and it can&apos;t be continued as one.
+              </p>
+            )}
+          </aside>
+        </div>
+      </div>
+    </div>
+  );
+}

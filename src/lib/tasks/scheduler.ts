@@ -52,7 +52,7 @@ async function threadFor(
     return { threadId: ctx.previousRef, continuing: true };
   }
   const threadId = randomUUID();
-  await threadRepo.create({ id: threadId, title: taskThreadTitle(task, run) });
+  await threadRepo.create({ id: threadId, title: taskThreadTitle(task, run), kind: "task" });
   await ctx.attachRef(threadId);
   return { threadId, continuing: false };
 }
@@ -83,7 +83,7 @@ async function grantsForRun(taskName: string, runId: string): Promise<string[]> 
 }
 
 /**
- * A task's grants for a chat turn on its thread (the owner approving a paused run, say): the
+ * A task's grants for a resumed turn on its thread (the owner approving a paused run): the
  * continued turn is still the task's work. None once the run is finished, and none elsewhere.
  */
 export async function grantsForThread(threadId: string): Promise<string[]> {
@@ -111,6 +111,16 @@ async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
   return outcomeOf(await snapshotOf(agent, threadId));
 }
 
+/** The task's own limits, else the ones for all tasks; undefined leaves the package default. */
+export async function policyFor(name: string) {
+  const [global, setting] = await Promise.all([readGlobalLimits(), taskRepo.getSetting(name)]);
+  const minutes = setting?.limits.timeoutMinutes ?? global.timeoutMinutes;
+  return {
+    timeoutMs: minutes === undefined ? undefined : minutes * 60_000,
+    maxRetries: setting?.limits.maxRetries ?? global.maxRetries,
+  };
+}
+
 // One per process, shared by instrumentation (the loop) and routes (Run now): Next.js bundles
 // them separately, so a module-level variable would make two.
 const GLOBAL_KEY = Symbol.for("cameron.taskScheduler");
@@ -123,15 +133,7 @@ export function getScheduler(): Scheduler {
     store: taskRepo.taskStore,
     execute: executeTask,
     defaultTimezone: defaultTimezone(),
-    // The task's own value, else the one for all tasks; undefined leaves the package default.
-    policy: async (name) => {
-      const [global, setting] = await Promise.all([readGlobalLimits(), taskRepo.getSetting(name)]);
-      const minutes = setting?.limits.timeoutMinutes ?? global.timeoutMinutes;
-      return {
-        timeoutMs: minutes === undefined ? undefined : minutes * 60_000,
-        maxRetries: setting?.limits.maxRetries ?? global.maxRetries,
-      };
-    },
+    policy: policyFor,
     maxConcurrentRuns: async () => (await readGlobalLimits()).maxConcurrentRuns,
     onError: (error, { phase, runId }) =>
       console.error(`[tasks] ${phase} failed${runId ? ` (run ${runId})` : ""}:`, error),
@@ -149,8 +151,8 @@ export async function stopScheduler(): Promise<void> {
 }
 
 /**
- * After a chat turn on a task's thread (the owner approving, say), record where its run now
- * stands. A thread no open run wrote to is left alone.
+ * After a resumed turn on a task's thread, record where its run now stands. A thread no open run
+ * wrote to is left alone.
  */
 export async function syncTaskRun(agent: Agent, threadId: string): Promise<void> {
   const run = await taskRepo.findOpenRunByThread(threadId);

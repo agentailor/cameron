@@ -18,13 +18,14 @@ const run = (over: Partial<TaskRunView>): TaskRunView => ({
 });
 
 describe("runNotice", () => {
-  it("says the run started while it is going, linking to its thread once there is one", () => {
+  it("says the run started while it is going, linking to its run page", () => {
     expect(runNotice(run({}))).toEqual({
       text: "Run started.",
       pending: true,
-      link: { href: "/thread/t1", label: "Watch it" },
+      link: { href: "/tasks/runs/r1", label: "Watch it" },
     });
-    expect(runNotice(run({ threadId: null })).link).toBeNull();
+    // The run page exists before the run has a thread.
+    expect(runNotice(run({ threadId: null })).link?.href).toBe("/tasks/runs/r1");
   });
 
   it("names why a paused run waits and offers Review", () => {

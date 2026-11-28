@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { recordRunError, streamResponse } from "@/services/agentService";
+import * as threadRepo from "@/lib/repositories/threadRepository";
 import type { FileAttachment, ApprovalDecision } from "@/types/message";
 import { createSseSink, type SseSink } from "./sseSink";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
@@ -68,6 +69,14 @@ export async function GET(req: NextRequest) {
     const parsed = ElicitationAnswersParam.safeParse(raw);
     if (parsed.success && decisionsParam === null) answers = parsed.data;
     else decisionsError = "Invalid answers to the server's request; nothing was resumed.";
+  }
+
+  // A task run's thread is its run's record: it is resumed from the run page, never chatted on.
+  if ((await threadRepo.getById(threadId))?.kind === "task") {
+    return Response.json(
+      { error: "task_thread", message: "This thread belongs to a task run; open its run page." },
+      { status: 409 },
+    );
   }
 
   // Thread existence handled in service.

@@ -2,7 +2,7 @@
 
 Cameron can do work on a schedule while the owner is away: a weekly digest, say. A task is a file;
 each run is the **same agent with the same approval gate** on a new thread; anything that would
-change the records pauses until the owner approves it from `/tasks`.
+change the records pauses until the owner approves it on the run's page.
 
 The generic machinery (task files, cron slots, run lifecycle, the loop) is the workspace package
 [`@agentailor/agent-tasks`](../packages/agent-tasks/README.md). This page covers Cameron's side.
@@ -48,8 +48,9 @@ enabled.
 
 `executeTask` (`src/lib/tasks/scheduler.ts`):
 
-1. creates a thread titled `<task> · <date>` and records it on the run (`task_run.thread_id`)
-   before calling the model, so a run that fails still links to what it wrote;
+1. creates a thread titled `<task> · <date>`, of kind `task` (the run page, below), and records it
+   on the run (`task_run.thread_id`) before calling the model, so a run that fails still links to
+   what it wrote;
 2. sends one message: a short framing (`taskMessage` in `outcome.ts`: the owner is away, approvals
    wait, don't ask questions, say what's missing and stop) followed by the brief verbatim. With
    grants, the framing names the run's granted tools and asks the report to say which changes
@@ -103,22 +104,60 @@ isn't set, so a stopped dev server leaves its runs as if it had crashed (recover
 
 There is no approval bypass and no separate tool set: the run sees exactly the tools chat does.
 
+## The run page
+
+Every run has a page, `/tasks/runs/<id>` (`RunView`, backed by `GET /api/tasks/runs/{id}`). `/tasks`
+and the header's needs-you count link there, never to the thread. It shows the run's status and
+timings, its **report** (the last agent message with text, `runSummaryOf`), the tools it ran
+without asking (`task_run.granted_tools`), a failed run's error (`thread.last_error`, as described
+by `describeRunError`), and the thread folded as a read-only transcript (`fetchThreadHistory`, the
+same projection the chat loads).
+
+**A run is a record, not a chat.** A task run's thread has `kind = "task"` (set when the run
+creates it; migration `0015_thread_kind` marks the older ones from `task_run.thread_id`):
+
+- it is left out of `GET /api/agent/threads`, so the sidebar lists chats only;
+- opening `/thread/<id>` for it redirects to its run page (to `/tasks` if no run names it);
+- the chat stream refuses it (409 `task_thread`), so a run is only ever resumed from its page.
+
+A follow-up conversation about a run ("Ask about this run", a new chat linked to it) is not built.
+
 ## Resuming a paused run
 
-The package never resumes. The owner opens the run's thread from **Waiting for you** on `/tasks`
-and approves or denies on the usual card. After that turn streams, `streamResponse` calls
-`syncTaskRun`, which re-reads the checkpoint and records `done` or `paused` again. That turn
-runs inside the browser's stream request but doesn't depend on it: closing the tab right after
-approving still finishes the run and records it.
+The package never resumes; Cameron does, on the server. The run page shows what the run is paused
+on: each gated call on its own approval card (one decision per call, as in chat), or a connected
+server's question on `ElicitationCard`. Nothing is sent until every call is decided (or every
+question answered) and the owner presses **Resume run**. Then `POST /api/tasks/runs/{id}/resume`
+(`lib/tasks/resumeRun.ts` over the pure `resume.ts`):
 
-A paused thread shows its approval card on reload because `fetchThreadHistory` rebuilds
-`pendingToolCallIds` from the checkpoint's pending interrupt (`getPendingInterrupts` +
-`markPendingCalls`). Before this, the ids existed only on the live stream, so a paused thread
-opened later had no buttons; chat threads get the same fix.
+1. checks the run is `paused` and has a thread;
+2. validates the body against the checkpoint with the chat's own rules (`readPendingBatch` /
+   `resolveDecisions`, or `resolveElicitationAnswers`, through `services/resumeInputs.ts`): any
+   missing, unknown or misaligned entry is refused with 400 and nothing changes;
+3. **claims** the run, `paused` -> `running`, compare-and-set (`taskRepository.claimResume`). Of
+   two resumes of the same pause (two tabs, a double click, two processes) only one passes; the
+   other gets 409 `already_resuming`;
+4. returns 202 and runs the resume detached from the request: `invoke` with the run's grants
+   (`grantsForThread`, fixed when it started), the task's timeout, and the answers' outcomes for
+   `elicitationNoteMiddleware`. When it settles, `syncTaskRun` records `done` or `paused` again. If
+   it throws, the error is saved on the thread (`recordRunError`) and the run is `failed`.
 
-A run can also pause on a connected server's question (MCP elicitation), with reason
-`server_request`; `/tasks` says a server is asking for permission, and the thread shows the
-server's card instead of the approval card ([MCP_ELICITATION.md](MCP_ELICITATION.md)).
+The page polls while the run is `running`, so it shows the resume and then the new state; the tab
+can close right after the click. A grant never answers a server's question, and an answer is
+never an approval: a write the run requests afterwards still stops (or runs under its grant).
+
+The claim moves `started_at` to the resume's start: the scheduler recovers a `running` run whose
+`started_at` is older than its own start, and would otherwise take a resumed run for one a crashed
+process left behind. So on a resumed run `started_at` is when the latest resume began; the run page
+shows the slot (when it was scheduled or asked for) next to it. If the process dies mid-resume, the
+next start recovers the run like any interrupted one, from its last checkpoint.
+
+A resume runs outside the scheduler: it doesn't count toward **runs at once**, and a graceful
+shutdown doesn't wait for it (it is recovered on the next start).
+
+A paused thread's pending calls come from the checkpoint's pending interrupt
+(`getPendingInterrupts` + `markPendingCalls` in `fetchThreadHistory`), so the run page shows them
+whenever it is opened, not only on a live stream.
 
 ## The loop
 
