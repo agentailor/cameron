@@ -56,6 +56,25 @@ describe("taskMessage", () => {
     expect(message).toContain("not here");
     expect(message.endsWith("Summarize last week.")).toBe(true);
   });
+
+  it("without grants, says everything needing approval waits and names no granted tools", () => {
+    const message = taskMessage(makeTask());
+    expect(message).toContain("Anything that needs their approval waits for them.");
+    expect(message).not.toContain("without asking");
+  });
+
+  it("names the run's granted tools and asks the report to say what changed without asking", () => {
+    const message = taskMessage(makeTask({ brief: "Log invoices." }), [
+      "log_expense",
+      "gmail_get_message",
+    ]);
+    expect(message).toContain(
+      "These tools run without asking, because the owner granted them to this task: " +
+        "`log_expense`, `gmail_get_message`. Anything else that needs their approval waits for them.",
+    );
+    expect(message).toContain("In your report, say which changes you made without asking.");
+    expect(message.endsWith("Log invoices.")).toBe(true);
+  });
 });
 
 describe("taskThreadTitle", () => {

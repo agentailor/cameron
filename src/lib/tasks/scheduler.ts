@@ -93,7 +93,8 @@ export async function grantsForThread(threadId: string): Promise<string[]> {
 
 async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
   // First, so a missing model fails before a thread is created.
-  const agent = await ensureAgent({ preApprovedTools: await grantsForRun(task.name, run.id) });
+  const granted = await grantsForRun(task.name, run.id);
+  const agent = await ensureAgent({ preApprovedTools: granted });
   const { threadId, continuing } = await threadFor(task, run, ctx);
   const config = {
     configurable: { thread_id: threadId },
@@ -103,7 +104,7 @@ async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
 
   const step = continuing ? continuationOf(await snapshotOf(agent, threadId)) : "start";
   if (step === "start") {
-    await agent.invoke({ messages: [new HumanMessage(taskMessage(task))] }, config);
+    await agent.invoke({ messages: [new HumanMessage(taskMessage(task, granted))] }, config);
   } else if (step === "resume") {
     await agent.invoke(null, config); // from the last checkpoint
   }

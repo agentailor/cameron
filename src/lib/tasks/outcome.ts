@@ -39,11 +39,24 @@ export function continuationOf(snapshot: RunSnapshot): "start" | "resume" | "set
 }
 
 /** The first message of a task's thread: who is (not) there, then the task's own brief. */
-export function taskMessage(task: TaskDefinition): string {
+/**
+ * The run's first message. `granted` is the run's grants, fixed when it started: without them the
+ * agent reports a granted write as "submitted for approval" when it already ran.
+ */
+export function taskMessage(task: TaskDefinition, granted: readonly string[] = []): string {
+  const approval =
+    granted.length > 0
+      ? [
+          "These tools run without asking, because the owner granted them to this task: " +
+            `${granted.map((t) => `\`${t}\``).join(", ")}. Anything else that needs their approval waits for them.`,
+        ]
+      : ["Anything that needs their approval waits for them."];
   return [
     `Scheduled task: ${task.name}. The owner is not here; they will read this thread later.`,
-    "Anything that needs their approval waits for them. Don't ask questions they can't answer now:" +
-      " if something you need is missing, say what it is and stop.",
+    ...approval,
+    "Don't ask questions they can't answer now: if something you need is missing, say what it is" +
+      " and stop.",
+    ...(granted.length > 0 ? ["In your report, say which changes you made without asking."] : []),
     "",
     task.brief,
   ].join("\n");
