@@ -293,7 +293,9 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   by `useActiveThreadId()`, so there is one source of truth.
 - **Custom Hooks**: `useChatThread`, `useMCPServers`, `useThreads` for data domains
 - **Message Components**: `AIMessage` (prose only — tool calls riding on it are rendered by
-  `ToolActivityGroup`, not here), `HumanMessage`, `ErrorMessage`
+  `ToolActivityGroup`, not here), `HumanMessage`, `ErrorMessage`. Both message bodies render
+  markdown through `MessageMarkdown`; only the agent's gets KaTeX, so an owner's "$12 and $15"
+  stays text.
 - **Tool rendering** (`src/components/toolRenderers/`): `config.ts` maps each **built-in** tool to a
   view for its **arguments** and its **result** (`sql`, `table`, `receipt`, field grids); anything
   not listed — every MCP tool, anything added later — falls back to `json`. A closed catalog with an
@@ -618,6 +620,11 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   instead. The same middleware answers a call left without a result (a run that died
   mid-call) with `not_finished`, in the request only, and the chat shows such a call as
   "did not finish" once nothing is streaming (`buildThreadItems(…, { settled })`).
+- **A closed tab is not a failed run.** The stream route writes through `createSseSink`
+  (`src/app/api/agent/stream/sseSink.ts`): once the client disconnects, writes are dropped and
+  the route keeps draining the run, so it finishes and `syncTaskRun` records it. Before, the
+  first write after a disconnect threw, the run was saved as failed ("Controller is already
+  closed") and a task run stayed "waiting for you" with nothing left to review.
 - **A failed run is saved on its thread, not in the conversation.** The stream route's catch
   calls `recordRunError` (`agentService.ts`), which turns the error into
   `{ code, message, detail }` with `describeRunError` (`src/lib/agent/runErrors.ts`, a leaf the
