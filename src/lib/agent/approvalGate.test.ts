@@ -81,7 +81,7 @@ describe("the approval gate is not reachable from a request", () => {
     for (const file of [
       "../../components/MessageInput.tsx",
       "../../components/settings/ModelSettingsForm.tsx",
-      "../../app/settings/page.tsx",
+      "../../app/(app)/settings/page.tsx",
     ]) {
       const src = await read(file);
       expect(src, file).not.toContain("approveAllTools");

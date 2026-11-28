@@ -1,4 +1,3 @@
-import { BackToChat } from "@/components/BackToChat";
 import { CallbackUrl } from "@/components/connections/CallbackUrl";
 import { ConnectionsView } from "@/components/connections/ConnectionsView";
 import { oauthCallbackUrl } from "@/lib/config/app-url";
@@ -19,10 +18,8 @@ function readCallbackUrl(): string | null {
 export default function ConnectionsPage() {
   const callbackUrl = readCallbackUrl();
   return (
-    <div className="bg-muted/40 h-screen overflow-y-auto">
+    <div className="bg-muted/40 h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl px-6 py-12">
-        <BackToChat />
-
         <h1 className="text-foreground text-2xl font-semibold">Connections</h1>
         <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
           Connect MCP servers to give Cameron more tools. Cameron asks before running any of them,

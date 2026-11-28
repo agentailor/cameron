@@ -18,6 +18,7 @@ import {
 } from "@/lib/mcp/elicitation";
 import { field as inputClass, primaryButton } from "@/components/ui/formStyles";
 import { secondaryButton } from "@/components/connections/styles";
+import { ApprovalCard } from "@/components/ui/approvalCard";
 
 /**
  * A connected server's question in the middle of a tool call (MCP elicitation). The call already
@@ -176,17 +177,7 @@ export function ElicitationCard({
   const quick = only && !isUrlRequest(only[1]) ? singleChoice(only[1]) : null;
 
   return (
-    <div className="border-brand bg-card overflow-hidden rounded-lg border shadow-[0_0_0_4px_var(--brand-soft)]">
-      <div className="border-brand/30 bg-brand/[0.07] flex items-center gap-2 border-b px-3.5 py-2.5">
-        <MessageSquareWarning className="text-brand-dim h-4 w-4 shrink-0" />
-        <span className="text-brand-dim font-mono text-[11px] font-semibold tracking-[0.14em]">
-          SERVER REQUEST
-        </span>
-        <span className="text-brand-dim bg-brand/15 ml-auto rounded px-2 py-0.5 font-mono text-[11px]">
-          {elicitation.server}
-        </span>
-      </div>
-
+    <ApprovalCard icon={MessageSquareWarning} label="SERVER REQUEST" tag={elicitation.server}>
       <div className="space-y-4 px-4 py-4">
         <p className="text-muted-foreground text-sm">
           <span className="text-foreground font-medium">{elicitation.server}</span> is asking before
@@ -283,6 +274,6 @@ export function ElicitationCard({
           </p>
         )}
       </div>
-    </div>
+    </ApprovalCard>
   );
 }

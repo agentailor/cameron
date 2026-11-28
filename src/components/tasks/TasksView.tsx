@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Play, SlidersHorizontal } from "lucide-react";
+import { Hourglass, Loader2, Play, SlidersHorizontal } from "lucide-react";
 import {
   TASKS_QUERY_KEY,
   fetchTasks,
@@ -10,8 +10,10 @@ import {
   saveTaskLimits,
   updateTask,
 } from "@/lib/tasks/client";
-import { chip, linkButton, secondaryButton } from "@/components/connections/styles";
+import { linkButton, secondaryButton } from "@/components/connections/styles";
 import { primaryButton } from "@/components/ui/formStyles";
+import { ApprovalCard } from "@/components/ui/approvalCard";
+import { Panel, RUN_STATUS, Status, monoLabel, panelRow, tagClass } from "@/components/ui/panel";
 import type { TaskLimitsView, TaskRunView, TaskView } from "@/types/task";
 import { LimitInputs, toRequest, useDrafts } from "./LimitInputs";
 import { TaskGrants } from "./TaskGrants";
@@ -23,6 +25,8 @@ function inheritedOf(limits: TaskLimitsView, field: "timeoutMinutes" | "maxRetri
 }
 
 const retries = (n: number) => (n === 1 ? "1 retry" : `${n} retries`);
+
+const smallButton = `${secondaryButton} bg-card h-8 px-2.5 py-0 text-xs`;
 
 /** A task's own timeout and retries; empty inherits the value for all tasks. */
 const TaskLimitsEditor = ({
@@ -50,7 +54,7 @@ const TaskLimitsEditor = ({
   }
 
   return (
-    <div className="border-border mt-3 space-y-3 border-t pt-3">
+    <div className="border-border/70 mt-3 space-y-3 border-t pt-3">
       <LimitInputs
         idPrefix={task.name}
         drafts={drafts}
@@ -69,12 +73,7 @@ const TaskLimitsEditor = ({
         ]}
       />
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={save}
-          disabled={state.busy}
-          className={`${secondaryButton} px-2.5 py-1 text-xs`}
-        >
+        <button type="button" onClick={save} disabled={state.busy} className={smallButton}>
           {state.busy ? "Saving…" : "Save"}
         </button>
         <button type="button" onClick={onDone} className={linkButton}>
@@ -107,14 +106,13 @@ const GlobalLimits = ({ limits }: { limits: TaskLimitsView }) => {
   }
 
   return (
-    <section className="mt-10">
-      <h2 className="text-foreground text-sm font-medium">Limits</h2>
-      <p className="text-muted-foreground mt-1 text-sm leading-relaxed">
-        For every task, unless a task sets its own. A run past its timeout is stopped. Retries are
-        for errors that may pass, like a provider being briefly down. Leave a field empty for the
-        default.
-      </p>
-      <div className="border-border mt-3 space-y-3 rounded-lg border bg-white p-4">
+    <Panel
+      id="limits"
+      label="Limits"
+      aside="all tasks, unless a task sets its own"
+      note="A run past its timeout is stopped. Retries are for errors that may pass, like a provider being briefly down. Leave a field empty for the default."
+    >
+      <div className="space-y-3 px-3.5 py-3.5">
         <LimitInputs
           idPrefix="global"
           drafts={drafts}
@@ -150,62 +148,59 @@ const GlobalLimits = ({ limits }: { limits: TaskLimitsView }) => {
           )}
         </div>
       </div>
-    </section>
+    </Panel>
   );
 };
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-const STATUS_LABEL: Record<TaskRunView["status"], string> = {
-  running: "running",
-  paused: "waiting for you",
-  done: "done",
-  failed: "failed",
+const RunStatus = ({ run }: { run: TaskRunView }) => {
+  const { tone, label } = RUN_STATUS[run.status];
+  return <Status tone={tone}>{label}</Status>;
 };
 
-const ThreadLink = ({ run, children }: { run: TaskRunView; children: React.ReactNode }) =>
-  run.threadId ? (
-    <Link
-      href={`/thread/${run.threadId}`}
-      className="hover:text-foreground underline-offset-2 hover:underline"
-    >
-      {children}
-    </Link>
-  ) : (
-    <span>{children}</span>
-  );
+const pauseNote = (run: TaskRunView) =>
+  run.pauseReason === "server_request"
+    ? "a connected server is asking for your permission"
+    : run.pauseReason === "approval"
+      ? "an action needs your approval"
+      : "waiting for you";
 
 /** Runs paused on the owner (an approval, or a server's question): the one thing needing them. */
 const WaitingForYou = ({ runs }: { runs: TaskRunView[] }) => {
   if (runs.length === 0) return null;
   return (
-    <section className="mt-8">
-      <h2 className="text-foreground text-sm font-medium">Waiting for you</h2>
-      <ul className="mt-3 space-y-2">
-        {runs.map((run) => (
-          <li
-            key={run.id}
-            className="border-brand/40 bg-brand/5 flex items-center gap-3 rounded-lg border p-3"
-          >
-            <div className="min-w-0 flex-1">
-              <div className="text-foreground text-sm font-medium">{run.taskName}</div>
-              <div className="text-muted-foreground font-mono text-[11px]">
-                started {when(run.startedAt)}
-                {run.pauseReason === "approval" ? " · an action needs your approval" : ""}
-                {run.pauseReason === "server_request"
-                  ? " · a connected server is asking for your permission"
-                  : ""}
+    <section aria-labelledby="waiting-label">
+      <ApprovalCard
+        icon={Hourglass}
+        label="WAITING FOR YOU"
+        labelId="waiting-label"
+        tag={`${runs.length} ${runs.length === 1 ? "run" : "runs"}`}
+      >
+        <ul>
+          {runs.map((run) => (
+            <li
+              key={run.id}
+              className="border-brand/20 flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-3.5 py-3 first:border-t-0"
+            >
+              <div className="min-w-0 flex-[999_1_240px]">
+                <div className="text-foreground font-mono text-[13px] font-semibold">
+                  {run.taskName}
+                </div>
+                <div className="text-muted-foreground mt-0.5 text-xs">
+                  {pauseNote(run)} · started {when(run.startedAt)}
+                </div>
               </div>
-            </div>
-            {run.threadId && (
-              <Link href={`/thread/${run.threadId}`} className={`${secondaryButton} text-xs`}>
-                Review
-              </Link>
-            )}
-          </li>
-        ))}
-      </ul>
+              {run.threadId && (
+                <Link href={`/thread/${run.threadId}`} className={smallButton}>
+                  Review
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </ApprovalCard>
     </section>
   );
 };
@@ -237,10 +232,12 @@ const StartedRun = ({ run }: { run: TaskRunView }) => {
 const TaskItem = ({
   task,
   lastRun,
+  waiting,
   limits,
 }: {
   task: TaskView;
   lastRun?: TaskRunView;
+  waiting: TaskRunView[];
   limits: TaskLimitsView;
 }) => {
   const queryClient = useQueryClient();
@@ -252,6 +249,7 @@ const TaskItem = ({
   const timeout = task.limits.timeoutMinutes ?? inheritedOf(limits, "timeoutMinutes");
   const maxRetries = task.limits.maxRetries ?? inheritedOf(limits, "maxRetries");
   const ownLimits = task.limits.timeoutMinutes !== null || task.limits.maxRetries !== null;
+  const firstWaiting = waiting.find((r) => r.threadId);
 
   async function act(kind: "toggle" | "run") {
     setBusy(kind);
@@ -268,20 +266,46 @@ const TaskItem = ({
   }
 
   return (
-    <li className="border-border rounded-lg border bg-white p-4">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="text-foreground font-mono text-sm font-medium">{task.name}</div>
-          <p className="text-foreground/80 text-sm leading-relaxed">{task.description}</p>
-          <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px]">
-            <span className={chip}>{task.schedule}</span>
+    <li className={panelRow}>
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2.5">
+        <div className="min-w-0 flex-[999_1_380px]">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="text-foreground font-mono text-[13px] font-semibold">{task.name}</span>
+            {waiting.length > 0 &&
+              (firstWaiting ? (
+                <Link href={`/thread/${firstWaiting.threadId}`} className={tagClass("waiting")}>
+                  {waiting.length} WAITING
+                </Link>
+              ) : (
+                <span className={tagClass("waiting")}>{waiting.length} WAITING</span>
+              ))}
+          </div>
+          <p className="text-foreground/80 mt-1 text-[13px] leading-relaxed">{task.description}</p>
+          <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs">
+            <span className={tagClass()}>{task.schedule}</span>
             <span>{task.timezone}</span>
-            {task.nextRunAt && <span>next {when(task.nextRunAt)}</span>}
+            <span>{task.nextRunAt ? `next ${when(task.nextRunAt)}` : "off: only Run now"}</span>
             {lastRun && (
-              <ThreadLink run={lastRun}>
-                last: {STATUS_LABEL[lastRun.status]} {when(lastRun.startedAt)}
-              </ThreadLink>
+              <span className="inline-flex items-center gap-1.5">
+                last
+                {lastRun.threadId ? (
+                  <Link
+                    href={`/thread/${lastRun.threadId}`}
+                    className="hover:text-foreground inline-flex items-center gap-1.5 underline-offset-2 hover:underline"
+                  >
+                    <RunStatus run={lastRun} />
+                    {when(lastRun.startedAt)}
+                  </Link>
+                ) : (
+                  <>
+                    <RunStatus run={lastRun} />
+                    {when(lastRun.startedAt)}
+                  </>
+                )}
+              </span>
             )}
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
             <button
               type="button"
               onClick={() => setEditing((e) => !e)}
@@ -294,40 +318,40 @@ const TaskItem = ({
             </button>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2.5">
           <button
             type="button"
             onClick={() => act("run")}
             disabled={busy !== null}
-            className={`${secondaryButton} px-2.5 py-1 text-xs`}
+            className={smallButton}
           >
             {busy === "run" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-3 w-3 animate-spin" />
             ) : (
-              <Play className="h-3.5 w-3.5" />
+              <Play className="h-3 w-3" fill="currentColor" />
             )}
             Run now
           </button>
-          <label className="text-muted-foreground inline-flex cursor-pointer items-center gap-2 font-mono text-[10px]">
-            {task.enabled ? "on" : "off"}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={task.enabled}
-              aria-label={`${task.enabled ? "Disable" : "Enable"} ${task.name}`}
-              onClick={() => act("toggle")}
-              disabled={busy !== null}
-              className={`focus-visible:ring-brand relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60 ${
-                task.enabled ? "bg-foreground" : "bg-border"
+          <button
+            type="button"
+            role="switch"
+            aria-checked={task.enabled}
+            aria-label={`${task.enabled ? "Turn off" : "Turn on"} ${task.name}`}
+            onClick={() => act("toggle")}
+            disabled={busy !== null}
+            className={`focus-visible:ring-brand relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60 ${
+              task.enabled ? "bg-foreground" : "bg-border"
+            }`}
+          >
+            <span
+              className={`bg-card block h-4 w-4 rounded-full transition-transform ${
+                task.enabled ? "translate-x-[18px]" : "translate-x-0.5"
               }`}
-            >
-              <span
-                className={`bg-card block h-4 w-4 rounded-full shadow-sm transition-transform ${
-                  task.enabled ? "translate-x-[18px]" : "translate-x-0.5"
-                }`}
-              />
-            </button>
-          </label>
+            />
+          </button>
+          <span className="text-muted-foreground w-5 font-mono text-[11px]">
+            {task.enabled ? "on" : "off"}
+          </span>
         </div>
       </div>
       {failed && <p className="text-destructive mt-2 text-xs">{failed}</p>}
@@ -338,36 +362,62 @@ const TaskItem = ({
   );
 };
 
-const RecentRuns = ({ runs }: { runs: TaskRunView[] }) => {
+const th = `text-muted-foreground px-3.5 py-2 text-left font-medium ${monoLabel} text-[10px] tracking-[0.1em]`;
+
+const AllRuns = ({ runs }: { runs: TaskRunView[] }) => {
   if (runs.length === 0) return null;
   return (
-    <section className="mt-10">
-      <h2 className="text-foreground text-sm font-medium">Recent runs</h2>
-      <ul className="border-border mt-3 divide-y rounded-lg border bg-white">
-        {runs.map((run) => (
-          <li key={run.id} className="flex flex-wrap items-baseline gap-x-3 px-4 py-2.5 text-sm">
-            <span className="text-foreground font-mono">{run.taskName}</span>
-            <span
-              className={`font-mono text-[11px] ${
-                run.status === "failed" ? "text-destructive" : "text-muted-foreground"
-              }`}
-            >
-              {STATUS_LABEL[run.status]}
-              {run.trigger === "manual" ? " · manual" : ""}
-              {run.attempts > 1 ? ` · attempt ${run.attempts}` : ""}
-            </span>
-            <span className="text-muted-foreground ml-auto font-mono text-[11px]">
-              <ThreadLink run={run}>{when(run.startedAt)}</ThreadLink>
-            </span>
-            {run.error && (
-              <p className="text-destructive w-full font-mono text-[11px] break-words">
-                {run.error}
-              </p>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
+    <Panel id="runs" label="All runs" aside={`latest ${runs.length}`}>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] border-collapse text-[13px]">
+          <thead className="bg-background/50">
+            <tr>
+              <th className={th}>When</th>
+              <th className={th}>Task</th>
+              <th className={th}>Status</th>
+              <th className={th}>How</th>
+              <th className={th}>
+                <span className="sr-only">Open</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.map((run) => (
+              <tr key={run.id} className="border-border/70 border-t align-top">
+                <td className="text-foreground/80 px-3.5 py-2.5 font-mono text-xs whitespace-nowrap">
+                  {when(run.startedAt)}
+                </td>
+                <td className="px-3.5 py-2.5 font-mono text-xs">
+                  {run.taskName}
+                  {run.error && (
+                    <p className="text-destructive mt-1 max-w-md font-sans text-[11px] break-words whitespace-normal">
+                      {run.error}
+                    </p>
+                  )}
+                </td>
+                <td className="px-3.5 py-2.5">
+                  <RunStatus run={run} />
+                </td>
+                <td className="text-muted-foreground px-3.5 py-2.5 text-xs whitespace-nowrap">
+                  {run.trigger === "manual" ? "Run now" : "schedule"}
+                  {run.attempts > 1 ? ` · attempt ${run.attempts}` : ""}
+                </td>
+                <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                  {run.threadId && (
+                    <Link
+                      href={`/thread/${run.threadId}`}
+                      className="text-muted-foreground hover:text-foreground text-xs"
+                    >
+                      {run.status === "paused" ? "review →" : "open →"}
+                    </Link>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
 };
 
@@ -380,29 +430,48 @@ export const TasksView = () => {
       query.state.data?.runs.some((r) => r.status === "running") ? 3000 : false,
   });
 
-  if (isPending) return <p className="text-muted-foreground mt-8 text-sm">Loading…</p>;
-  if (isError) return <p className="text-destructive mt-8 text-sm">Couldn&apos;t load tasks.</p>;
+  if (isPending) return <p className="text-muted-foreground text-sm">Loading…</p>;
+  if (isError) return <p className="text-destructive text-sm">Couldn&apos;t load tasks.</p>;
 
   const lastRun = new Map<string, TaskRunView>();
   for (const run of data.runs) if (!lastRun.has(run.taskName)) lastRun.set(run.taskName, run);
+  const paused = data.runs.filter((r) => r.status === "paused");
 
   return (
     <>
-      <WaitingForYou runs={data.runs.filter((r) => r.status === "paused")} />
-      {data.tasks.length === 0 ? (
-        <p className="text-muted-foreground mt-8 text-sm leading-relaxed">
-          No tasks yet. Add a <code className="font-mono">tasks/&lt;name&gt;/TASK.md</code> file and
-          restart Cameron.
-        </p>
-      ) : (
-        <ul className="mt-8 space-y-3">
-          {data.tasks.map((t) => (
-            <TaskItem key={t.name} task={t} lastRun={lastRun.get(t.name)} limits={data.limits} />
-          ))}
-        </ul>
-      )}
+      <WaitingForYou runs={paused} />
+      <Panel
+        id="tasks"
+        label="Tasks"
+        aside={`${data.tasks.length} built-in`}
+        note={
+          <>
+            A task is a file, <code className="font-mono">tasks/&lt;name&gt;/TASK.md</code>, read
+            when Cameron starts. Each run gets its own conversation.
+          </>
+        }
+      >
+        {data.tasks.length === 0 ? (
+          <p className="text-muted-foreground px-3.5 py-3 text-sm leading-relaxed">
+            No tasks yet. Add a <code className="font-mono">tasks/&lt;name&gt;/TASK.md</code> file
+            and restart Cameron.
+          </p>
+        ) : (
+          <ul>
+            {data.tasks.map((t) => (
+              <TaskItem
+                key={t.name}
+                task={t}
+                lastRun={lastRun.get(t.name)}
+                waiting={paused.filter((r) => r.taskName === t.name)}
+                limits={data.limits}
+              />
+            ))}
+          </ul>
+        )}
+      </Panel>
+      <AllRuns runs={data.runs} />
       <GlobalLimits limits={data.limits} />
-      <RecentRuns runs={data.runs} />
     </>
   );
 };

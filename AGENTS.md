@@ -198,7 +198,7 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
   gate styles itself from it) and `capabilities.ts` reaches `pg` through the tool modules, so
   importing that from the browser pulls Postgres into the bundle. `tsc` does not catch this — the
   production build does.
-- **Capabilities page** (`/capabilities`, `src/app/capabilities/page.tsx`): a plain server component
+- **Capabilities page** (`/capabilities`, `src/app/(app)/capabilities/page.tsx`): a plain server component
   listing the built-in tools with their real names/descriptions and an approval badge, so the only
   way to learn what Cameron can do isn't reading the source. Data comes from
   `listCapabilities()` in `src/lib/agent/capabilities.ts`, which is derived from the same tool arrays
@@ -288,6 +288,20 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
 
 ### Key Components Structure
 
+- **App shell** (`src/app/(app)/layout.tsx` → `src/components/shell/`, full detail in
+  [docs/UI.md](docs/UI.md)): every app page shares one `AppShell`, so the sidebar and header
+  persist across navigation (the `(app)` group adds no URL segment). **The header carries
+  app-level navigation**: the mark, the Home (`/`, also active on `/thread/*`) and Tasks tabs, the
+  needs-you count (paused runs from `/api/tasks`, same query key as `/tasks`), the Setup menu
+  (`SETUP_PAGES`: links to the existing settings/connections/memory/capabilities pages, not merged)
+  and the status spot. **The sidebar is the chat list only.** Because the shell no longer remounts,
+  the mobile overlay is closed on every pathname change.
+- **Panel primitives** (`src/components/ui/panel.tsx`): `PageBar`/`PageBody`, `Panel` (mono
+  uppercase label, optional aside and footnote), `panelRow`, `Status`/`StatusDot` +
+  `RUN_STATUS`, `tagClass`. `/tasks` is built from them; use them for new screens (the run page,
+  Home) rather than one-off styles. **`ApprovalCard`** (`src/components/ui/approvalCard.tsx`) is
+  the amber border + 4px `--brand-soft` ring for anything that stops on the owner: the chat's
+  approval card, `ElicitationCard` and runs waiting on `/tasks` all render through it.
 - **Context Providers**: `UISettingsContext` (UI state + model settings persisted to `localStorage`
   under `agent_model_settings`). The active thread is NOT in a context — it is derived from the URL
   by `useActiveThreadId()`, so there is one source of truth.
@@ -420,7 +434,7 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
 
 ### MCP Server Management
 
-- **`/connections`** (`src/app/connections/page.tsx`, components in `src/components/connections/`)
+- **`/connections`** (`src/app/(app)/connections/page.tsx`, components in `src/components/connections/`)
   lists servers and adds/edits them inline — no dialogs. The add form sits behind an
   `Add server` button ABOVE the list (open by default when nothing is connected), so a growing list
   never pushes it off-screen; a filter or two-pane layout is deferred until lists actually grow. Named for connections in general, not MCP,
