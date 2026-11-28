@@ -51,7 +51,10 @@ enabled.
 1. creates a thread titled `<task> · <date>` and records it on the run (`task_run.thread_id`)
    before calling the model, so a run that fails still links to what it wrote;
 2. sends one message: a short framing (`taskMessage` in `outcome.ts`: the owner is away, approvals
-   wait, don't ask questions, say what's missing and stop) followed by the brief verbatim;
+   wait, don't ask questions, say what's missing and stop) followed by the brief verbatim. With
+   grants, the framing names the run's granted tools and asks the report to say which changes
+   were made without asking: otherwise the agent reports a granted write as "submitted for
+   approval" when it already ran. Briefs say nothing about approval;
 3. runs the agent to completion with `invoke`, passing the attempt's `signal` so a timeout or a
    shutdown really stops it, then reads the checkpoint: a pending approval is `paused`
    (`reason: "approval"`), anything else `done`. An exception is `failed`, or retried (below).

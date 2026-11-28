@@ -64,6 +64,8 @@ to show it). Many servers don't set it, so the page warns rather than refuses.
 - **Fixed per run.** A run stores the grants it started with (`task_run.granted_tools`); its
   retries, its recovery and the owner's resumes reuse them. A grant changed while a run is paused
   can't change the step it paused on, and applies from the next run.
+- **The run is told.** The task's first message lists the same grants (`taskMessage`), so the
+  agent's report can say which changes ran without asking instead of claiming they await approval.
 - **A resumed turn keeps them.** When the owner approves a paused step on the task's thread, the
   continued turn is still the task's work: `streamResponse` takes the run's grants from the thread
   (`grantsForThread`). Never from the request: `approvalGate.test.ts` pins that the stream route
