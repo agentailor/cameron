@@ -164,10 +164,13 @@ Each load still costs one miss on that prefix: measure it with the cache attribu
 A server needs the user when it is an OAuth server whose status is `REQUIRED` or `EXPIRED`
 (`needsAuth()` in `connector.ts`). That is known from stored state, without connecting.
 
-- **Never authorized** — it has no catalog row (listing its tools needs a connection), so the
-  model is not told about it until the user connects it.
+- **Never authorized** — it has no catalog row (listing its tools needs a connection), and no
+  refresh is tried. It is still listed, `sign-in required`, with its description or "its tools
+  are listed once it is signed in" (#90): unlisted, the model concluded the capability didn't
+  exist.
 - **Authorized once, now expired** — its row still exists. Its line says `sign-in required`, and
-  `load_tools` never loads its tools. When only it matches, the result is:
+  `load_tools` never loads its tools. When it matches, is scoped, or the query names it (by name
+  or description, which is all a never-authorized server can be searched by), the result is:
 
   ```json
   {
@@ -178,7 +181,14 @@ A server needs the user when it is an OAuth server whose status is `REQUIRED` or
   }
   ```
 
-  When other servers match too, their tools load and `signInRequired` names it.
+  When other servers match too, their tools load and `signInRequired` names it. When nothing
+  matches, the result names it in `signInRequired` too, and the hint says its tools are hidden,
+  not missing: tell the owner which server needs signing in, or ask whether it is the one they
+  meant, rather than conclude the capability doesn't exist (`hiddenToolsHint`).
+
+  This is wording, not a pause. In a task run the agent reports it and the run ends `done` with
+  that in its summary. Making "blocked" a pause is left to the agent's own signal (a question
+  tool), not to code reacting to each connection error.
 
 - **Expires mid-thread** — a tool call gets the same `auth_required` result.
 

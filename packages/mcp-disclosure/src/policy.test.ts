@@ -31,6 +31,16 @@ describe("renderCatalogBlock", () => {
     expect(block).not.toContain("gone");
   });
 
+  it("keeps a server needing sign-in that has no catalog row, by name and description", () => {
+    const mail = { ...makeServer("mail", { authRequired: true }), catalog: null };
+    expect(renderCatalogBlock([{ ...mail, description: "My mailbox" }])).toContain(
+      "- mail (sign-in required): My mailbox",
+    );
+    expect(renderCatalogBlock([mail])).toContain(
+      "- mail (sign-in required): its tools are listed once it is signed in",
+    );
+  });
+
   it("is null with nothing to offer", () => {
     expect(renderCatalogBlock([])).toBeNull();
     expect(renderCatalogBlock([{ ...makeServer("gone"), catalog: null }])).toBeNull();

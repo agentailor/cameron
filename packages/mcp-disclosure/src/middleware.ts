@@ -13,7 +13,12 @@ import {
   renderCatalogBlock,
   TOOL_NAME_SEPARATOR,
 } from "./policy";
-import { createToolSearchIndex, type SearchableTool, type ToolSearchIndex } from "./search";
+import {
+  createToolSearchIndex,
+  tokenize,
+  type SearchableTool,
+  type ToolSearchIndex,
+} from "./search";
 import {
   DEFAULT_DISCLOSURE_OPTIONS,
   type DisclosureOptions,
@@ -103,6 +108,30 @@ const authRequired = (server: DisclosureServer) => ({
 
 type LoadToolsArgs = { query?: unknown; server?: unknown; limit?: unknown };
 
+/** A server needing sign-in that the query names (by name or description). */
+function namedSignInServer(query: string, scope: DisclosureServer[]): DisclosureServer | undefined {
+  const terms = new Set(tokenize(query));
+  if (terms.size === 0) return undefined;
+  return scope.find(
+    (s) =>
+      s.authRequired &&
+      tokenize(`${s.name} ${s.description ?? ""} ${s.catalog?.summary ?? ""}`).some((t) =>
+        terms.has(t),
+      ),
+  );
+}
+
+/**
+ * A search that found nothing while some servers need sign-in: their tools are hidden, so
+ * "nothing matched" must not read as "no such capability".
+ */
+export const hiddenToolsHint = (names: string[]) =>
+  `Nothing matched in the servers you can see. ${names.join(", ")} ` +
+  `${names.length === 1 ? "needs" : "need"} the owner to sign in first, and ` +
+  `${names.length === 1 ? "its" : "their"} tools stay hidden until then, so one of them may ` +
+  `have what you need. Don't conclude the capability doesn't exist: tell the owner which ` +
+  `server needs signing in (on the Connections page), or ask whether it is the one they meant.`;
+
 const asLimit = (limit: unknown) =>
   typeof limit === "number" && limit >= 1
     ? Math.min(Math.floor(limit), MAX_LOAD_LIMIT)
@@ -155,19 +184,32 @@ export function planLoadTools(
   const hits = exact ? [exact] : index.search(query, scoped?.id);
 
   if (hits.length === 0) {
-    const scope = (scoped ? [scoped] : available).filter((s) => !s.authRequired);
+    const searched = scoped ? [scoped] : available;
+    // A server needing sign-in may have no catalog to search: naming it is enough.
+    const named = namedSignInServer(query, searched);
+    if (named) return { payload: authRequired(named), add: [], definitions: {} };
+    const signIn = searched.filter((s) => s.authRequired);
+    const scope = searched.filter((s) => !s.authRequired);
     return {
       payload: {
         ok: true,
         loaded: [],
         matched: 0,
-        hint: "Nothing matched. Search again with other words, or with a tool name from toolNames.",
+        hint:
+          signIn.length > 0
+            ? hiddenToolsHint(signIn.map((s) => s.name))
+            : "Nothing matched. Search again with other words, or with a tool name from toolNames.",
         toolNames: Object.fromEntries(
           scope.map((s) => [
             s.name,
-            s.catalog!.tools.slice(0, NO_MATCH_NAMES_PER_SERVER).map((t) => t.name),
+            (s.catalog?.tools ?? []).slice(0, NO_MATCH_NAMES_PER_SERVER).map((t) => t.name),
           ]),
         ),
+        ...(signIn.length > 0
+          ? {
+              signInRequired: signIn.map((s) => ({ server: s.name, message: reconnectMessage(s) })),
+            }
+          : {}),
       },
       add: [],
       definitions: {},

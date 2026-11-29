@@ -6,7 +6,7 @@ import type { ChatResult } from "@langchain/core/outputs";
 import { MemorySaver } from "@langchain/langgraph";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import { z } from "zod";
-import { mcpServerDisclosureMiddleware, MAX_LOAD_LIMIT } from "./middleware";
+import { hiddenToolsHint, mcpServerDisclosureMiddleware, MAX_LOAD_LIMIT } from "./middleware";
 import { makeServer } from "./testing";
 import type { DisclosureOptions, DisclosureServer, ResolveMcpTool } from "./types";
 
@@ -464,5 +464,61 @@ describe("connecting on demand", () => {
     const { run } = build([{ tools: [["bank_drop_tables", {}]] }]);
     expect(toolResult(await run("t1"))).toMatchObject({ error: "unknown_tool" });
     expect(connected).toEqual([]);
+  });
+});
+
+describe("a server needing sign-in with no catalog (never signed in)", () => {
+  const mail: DisclosureServer = {
+    ...makeServer("mail", { authRequired: true }),
+    description: "Read my mailbox",
+    catalog: null,
+  };
+  const using = [makeServer("notes", { toolNames: ["search_notes"] }), mail];
+
+  it("is listed, marked as needing sign-in", async () => {
+    const { model, run } = build([], { using });
+    await run("t1");
+    expect(model.seen[0].system).toContain("- mail (sign-in required): Read my mailbox");
+    expect(model.seen[0].tools).toContain("load_tools");
+  });
+
+  it("is listed with no catalog and no description too", async () => {
+    const { model, run } = build([], { using: [{ ...mail, description: null }] });
+    await run("t1");
+    expect(model.seen[0].system).toContain("- mail (sign-in required): its tools are listed");
+  });
+
+  it("answers auth_required when load_tools is scoped to it", async () => {
+    const { run } = build([{ tools: [["load_tools", { query: "invoices", server: "mail" }]] }], {
+      using,
+    });
+    expect(toolResult(await run("t1"))).toMatchObject({ error: "auth_required", server: "mail" });
+  });
+
+  it("answers auth_required when the query names it, by name or description", async () => {
+    for (const query of ["mail invoices", "read my mailbox"]) {
+      const { run } = build([{ tools: [["load_tools", { query }]] }], { using });
+      expect(toolResult(await run("t1"))).toMatchObject({ error: "auth_required" });
+    }
+  });
+
+  it("is named in an unscoped search that matched nothing", async () => {
+    const { run } = build([{ tools: [["load_tools", { query: "kubernetes" }]] }], { using });
+    const result = toolResult(await run("t1"));
+    expect(result).toMatchObject({ ok: true, matched: 0 });
+    expect(result.signInRequired).toEqual([expect.objectContaining({ server: "mail" })]);
+    expect(result.toolNames).toEqual({ notes: ["search_notes"] });
+    // Hidden tools must not read as "no such capability".
+    expect(result.hint).toBe(hiddenToolsHint(["mail"]));
+    expect(result.hint).toContain("Don't conclude the capability doesn't exist");
+  });
+
+  it("keeps the plain hint when every server is signed in", async () => {
+    const { run } = build([{ tools: [["load_tools", { query: "kubernetes" }]] }], {
+      using: [makeServer("notes", { toolNames: ["search_notes"] })],
+    });
+    const result = toolResult(await run("t1"));
+    expect(result.signInRequired).toBeUndefined();
+    expect(result.hint).toMatch(/^Nothing matched\. Search again/);
   });
 });
