@@ -249,6 +249,8 @@ export const taskRuns = pgTable(
     grantedTools: text("granted_tools").array(),
     // Set when the owner deleted the run's thread from its page; `thread_id` is cleared then.
     threadDeletedAt: timestamp("thread_deleted_at", { precision: 3, mode: "string" }),
+    // The run's last agent message with text, saved when it settles; Home shows it.
+    summary: text("summary"),
   },
   (table) => [uniqueIndex("task_run_slot_key").on(table.taskName, table.slot)],
 );

@@ -5,18 +5,27 @@ import { useChatThread } from "@/hooks/useChatThread";
 import { useThreads } from "@/hooks/useThreads";
 import { Loader2 } from "lucide-react";
 import { ScrollArea } from "./ui/scroll-area";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ElicitationCallbacks, MessageOptions, ToolApprovalCallbacks } from "@/types/message";
 import { useModelSettings } from "@/hooks/useModelSettings";
 import { NotConfiguredNotice } from "./NotConfiguredNotice";
 import { deriveThreadTitle } from "@/lib/format/threadTitle";
+import { ChatHero, type SendMessage } from "./home/ChatHero";
+
+export interface EmptyThreadProps {
+  onSend: SendMessage;
+  isSending: boolean;
+  isConfigured: boolean;
+}
 
 interface ThreadProps {
   /** null on the new-chat screen: no thread exists until the first message is sent. */
   threadId: string | null;
+  /** Shown until the first message; the chat hero by default. Home passes itself. */
+  renderEmpty?: (props: EmptyThreadProps) => ReactNode;
 }
 
-export const Thread = ({ threadId }: ThreadProps) => {
+export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
   // The thread this screen is showing. On `/` it starts null and is adopted at send time.
   const [activeId, setActiveId] = useState<string | null>(threadId);
   useEffect(() => setActiveId(threadId), [threadId]);
@@ -122,46 +131,10 @@ export const Thread = ({ threadId }: ThreadProps) => {
             </div>
           </div>
         </>
+      ) : renderEmpty ? (
+        renderEmpty({ onSend: handleSendMessage, isSending, isConfigured })
       ) : (
-        <div className="flex flex-1 items-center justify-center">
-          <div className="w-full max-w-3xl px-4">
-            <div className="mb-6">
-              <p className="text-brand-dim mb-2 font-mono text-[11px] tracking-[0.2em] uppercase">
-                Cameron
-              </p>
-              <h1 className="text-foreground text-3xl font-bold tracking-tight">
-                Ask anything about your money.
-              </h1>
-              <p className="text-muted-foreground mt-2.5 leading-relaxed">
-                Log expenses, import a bank export, or dig into where it all went. Nothing is
-                written without your approval, and your data never leaves this machine.
-              </p>
-            </div>
-            {isConfigured ? (
-              <>
-                <MessageInput onSendMessage={handleSendMessage} isLoading={isSending} />
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {[
-                    "What did I spend on dining last month?",
-                    "Log a €12 coffee at Blue Bottle",
-                    "Top 5 merchants this year",
-                  ].map((example) => (
-                    <button
-                      key={example}
-                      type="button"
-                      onClick={() => handleSendMessage(example, { tools: [] })}
-                      className="border-border text-muted-foreground hover:border-brand hover:text-foreground cursor-pointer rounded-full border px-3 py-1.5 text-[13px] transition-colors"
-                    >
-                      {example}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <NotConfiguredNotice />
-            )}
-          </div>
-        </div>
+        <ChatHero onSend={handleSendMessage} isSending={isSending} isConfigured={isConfigured} />
       )}
     </div>
   );

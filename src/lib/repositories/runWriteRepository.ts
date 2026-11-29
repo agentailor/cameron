@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import db from "@/lib/database/db";
 import { taskRunWrites } from "@/lib/database/schema";
 import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
-import type { NewRunWrite, RunWrite, RunWriteSource, UndoTarget } from "@/types/runWrite";
+import type {
+  NewRunWrite,
+  RunWrite,
+  RunWriteOutline,
+  RunWriteSource,
+  UndoTarget,
+} from "@/types/runWrite";
 
 /** The writes task runs made (`task_run_write`). The ONLY ORM seam for that table. */
 
@@ -67,4 +73,23 @@ export async function markUndone(id: string, at = new Date()): Promise<boolean> 
     .where(and(eq(taskRunWrites.id, id), isNull(taskRunWrites.undoneAt)))
     .returning({ id: taskRunWrites.id });
   return rows.length > 0;
+}
+
+/** Enough of each write to count it: source, and the result's `ok` and `error` fields only. */
+export async function outlinesForRuns(runIds: string[]): Promise<RunWriteOutline[]> {
+  if (runIds.length === 0) return [];
+  const rows = await db
+    .select({
+      runId: taskRunWrites.runId,
+      source: taskRunWrites.source,
+      ok: sql<unknown>`${taskRunWrites.result} -> 'ok'`,
+      error: sql<unknown>`${taskRunWrites.result} -> 'error'`,
+    })
+    .from(taskRunWrites)
+    .where(inArray(taskRunWrites.runId, runIds));
+  return rows.map((r) => ({
+    runId: r.runId,
+    source: r.source as RunWriteSource,
+    result: { ok: r.ok ?? undefined, error: r.error ?? undefined },
+  }));
 }

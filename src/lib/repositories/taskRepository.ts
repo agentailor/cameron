@@ -138,7 +138,8 @@ export async function getThreadDeletedAt(runId: string): Promise<Date | null> {
 export async function detachThread(runId: string, threadId: string, at: Date): Promise<boolean> {
   const rows = await db
     .update(taskRuns)
-    .set({ threadId: null, threadDeletedAt: column(at) })
+    // The summary is read from the thread, so it goes with it.
+    .set({ threadId: null, threadDeletedAt: column(at), summary: null })
     .where(
       and(
         eq(taskRuns.id, runId),
@@ -158,6 +159,32 @@ export async function listRuns(options: { limit?: number } = {}): Promise<TaskRu
     .orderBy(desc(taskRuns.startedAt), desc(taskRuns.id))
     .limit(options.limit ?? 50);
   return rows.map(toDomain);
+}
+
+/** A run and the summary saved when it last settled. */
+export interface RunWithSummary {
+  run: TaskRun;
+  summary: string | null;
+}
+
+/** Most recent first, in these statuses; every one unless `limit` is given. */
+export async function listRunsWithSummary(options: {
+  status: readonly RunStatus[];
+  limit?: number;
+}): Promise<RunWithSummary[]> {
+  if (options.status.length === 0) return [];
+  const query = db
+    .select()
+    .from(taskRuns)
+    .where(inArray(taskRuns.status, [...options.status]))
+    .orderBy(desc(taskRuns.startedAt), desc(taskRuns.id));
+  const rows = options.limit === undefined ? await query : await query.limit(options.limit);
+  return rows.map((row) => ({ run: toDomain(row), summary: row.summary ?? null }));
+}
+
+/** Saved where a run settles (paused or done). */
+export async function setRunSummary(runId: string, summary: string | null): Promise<void> {
+  await db.update(taskRuns).set({ summary }).where(eq(taskRuns.id, runId));
 }
 
 /** The paused or running run that wrote to this thread, if any. */

@@ -24,6 +24,14 @@ export interface RunWrite {
   undoneAt: Date | null;
 }
 
+/** A write reduced to what counting it needs (Home). */
+export interface RunWriteOutline {
+  runId: string;
+  source: RunWriteSource;
+  /** Only the result's `ok` and `error` fields. */
+  result: { ok?: unknown; error?: unknown };
+}
+
 export type NewRunWrite = Omit<RunWrite, "id" | "createdAt" | "undoneAt">;
 
 /** One row of the run page's "Written by this run". */

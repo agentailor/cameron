@@ -1,4 +1,4 @@
-/** Browser-side access to `/api/tasks`, for the /tasks page and the sidebar. */
+/** Browser-side access to `/api/tasks` and `/api/home`. */
 import type {
   GrantsView,
   TaskLimitsView,
@@ -9,9 +9,20 @@ import type {
 } from "@/types/task";
 import type { ApprovalDecision } from "@/types/message";
 import type { RunWriteView } from "@/types/runWrite";
+import type { HomeResponse } from "@/types/home";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
 
 export const TASKS_QUERY_KEY = ["tasks"] as const;
+
+// Under TASKS_QUERY_KEY, so whatever refreshes the tasks (Run now, a resume) refreshes Home too.
+export const HOME_QUERY_KEY = [...TASKS_QUERY_KEY, "home"] as const;
+
+/** Home and the header's needs-you count. */
+export async function fetchHome(): Promise<HomeResponse> {
+  const res = await fetch("/api/home");
+  if (!res.ok) throw new Error("Failed to load home");
+  return res.json();
+}
 
 export async function fetchTasks(): Promise<TasksResponse> {
   const res = await fetch("/api/tasks");
