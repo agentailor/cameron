@@ -122,6 +122,34 @@ export async function setRunGrants(runId: string, tools: string[]): Promise<void
   await db.update(taskRuns).set({ grantedTools: tools }).where(eq(taskRuns.id, runId));
 }
 
+/** When the owner deleted this run's thread, or null. */
+export async function getThreadDeletedAt(runId: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ at: taskRuns.threadDeletedAt })
+    .from(taskRuns)
+    .where(eq(taskRuns.id, runId));
+  return row?.at ? columnToDate(row.at) : null;
+}
+
+/**
+ * The run keeps its record without its thread: `thread_id` cleared, `thread_deleted_at` set.
+ * Only a finished run: a paused or running one still needs its thread. False otherwise.
+ */
+export async function detachThread(runId: string, threadId: string, at: Date): Promise<boolean> {
+  const rows = await db
+    .update(taskRuns)
+    .set({ threadId: null, threadDeletedAt: column(at) })
+    .where(
+      and(
+        eq(taskRuns.id, runId),
+        eq(taskRuns.threadId, threadId),
+        inArray(taskRuns.status, ["done", "failed"]),
+      ),
+    )
+    .returning({ id: taskRuns.id });
+  return rows.length > 0;
+}
+
 /** Most recent first. */
 export async function listRuns(options: { limit?: number } = {}): Promise<TaskRun[]> {
   const rows = await db

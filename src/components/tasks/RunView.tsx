@@ -2,8 +2,22 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Loader2, Play } from "lucide-react";
-import { TASKS_QUERY_KEY, fetchRun, resumeRun, runQueryKey } from "@/lib/tasks/client";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  Loader2,
+  Play,
+  Trash2,
+} from "lucide-react";
+import {
+  TASKS_QUERY_KEY,
+  deleteRunThread,
+  fetchRun,
+  resumeRun,
+  runQueryKey,
+} from "@/lib/tasks/client";
 import { buildThreadItems, pendingElicitationsIn } from "@/services/toolActivity";
 import type { ToolActivity } from "@/services/toolActivity";
 import type { ElicitationResponses, PendingElicitation } from "@/lib/mcp/elicitation";
@@ -20,6 +34,7 @@ import { ToolActivityGroupCard } from "@/components/ToolActivityGroup";
 import { ElicitationCard } from "@/components/ElicitationCard";
 import { PageBar, Panel, RUN_STATUS, Status, monoLabel, panelRow } from "@/components/ui/panel";
 import { primaryButton } from "@/components/ui/formStyles";
+import { RunWrites } from "./RunWrites";
 
 /**
  * One task run: its report, what it waits on, and its transcript folded. A paused run is resumed
@@ -71,6 +86,9 @@ export function RunView({ runId }: { runId: string }) {
   const [decisions, setDecisions] = useState<Record<string, RecordedDecision>>({});
   const [answers, setAnswers] = useState<Record<string, ElicitationResponses>>({});
   const [transcriptOpen, setTranscriptOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: runQueryKey(runId),
@@ -117,7 +135,20 @@ export function RunView({ runId }: { runId: string }) {
     );
   }
 
-  const { run, task, grantedTools, summary, lastError, messages } = data;
+  const { run, task, grantedTools, summary, lastError, messages, writes, threadDeletedAt } = data;
+  const reload = () => queryClient.invalidateQueries({ queryKey: runQueryKey(runId) });
+  const canDeleteThread = !!run.threadId && (run.status === "done" || run.status === "failed");
+
+  async function deleteThread() {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const result = await deleteRunThread(runId);
+    if (!result.ok) setDeleteError(result.error);
+    setConfirmDelete(false);
+    await reload();
+    setDeleting(false);
+  }
   const { tone, label } = RUN_STATUS[run.status];
 
   const approvalCallbacks: ToolApprovalCallbacks = {
@@ -231,7 +262,9 @@ export function RunView({ runId }: { runId: string }) {
                   <p className="text-muted-foreground m-0">
                     {run.status === "running"
                       ? "Nothing yet: the run is working."
-                      : "This run left no report."}
+                      : threadDeletedAt
+                        ? "The report was deleted with the transcript."
+                        : "This run left no report."}
                   </p>
                 )}
               </div>
@@ -313,6 +346,8 @@ export function RunView({ runId }: { runId: string }) {
               </p>
             )}
 
+            <RunWrites runId={runId} writes={writes} onChanged={reload} />
+
             <section
               aria-labelledby="transcript-label"
               className="border-border bg-card overflow-hidden rounded-lg border"
@@ -332,7 +367,9 @@ export function RunView({ runId }: { runId: string }) {
                   Transcript
                 </h2>
                 <span className="text-muted-foreground ml-auto text-xs">
-                  {messages.length} {messages.length === 1 ? "message" : "messages"} · read-only
+                  {threadDeletedAt
+                    ? `deleted ${when(threadDeletedAt)}`
+                    : `${messages.length} ${messages.length === 1 ? "message" : "messages"} · read-only`}
                 </span>
               </button>
               {transcriptOpen && (
@@ -344,7 +381,11 @@ export function RunView({ runId }: { runId: string }) {
                       autoScroll={false}
                     />
                   ) : (
-                    <p className="text-muted-foreground m-0 text-sm">Nothing was written yet.</p>
+                    <p className="text-muted-foreground m-0 text-sm">
+                      {threadDeletedAt
+                        ? "You deleted this run's transcript. The run and what it wrote are kept."
+                        : "Nothing was written yet."}
+                    </p>
                   )}
                 </div>
               )}
@@ -417,6 +458,55 @@ export function RunView({ runId }: { runId: string }) {
               <p className="text-muted-foreground m-0 px-1 text-[11px]">
                 A run is a record: it isn&apos;t a chat, and it can&apos;t be continued as one.
               </p>
+            )}
+
+            {canDeleteThread && (
+              <div className="flex flex-col gap-2 px-1">
+                {confirmDelete ? (
+                  <div
+                    role="alertdialog"
+                    aria-label="Delete the transcript?"
+                    className="border-destructive/50 bg-card flex flex-col gap-2 rounded-lg border px-3.5 py-3"
+                  >
+                    <p className="text-foreground m-0 text-[13px]">
+                      Delete this run&apos;s transcript and Cameron&apos;s report? The run and what
+                      it wrote stay. This can&apos;t be undone.
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={deleteThread}
+                        className="bg-destructive inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 font-mono text-[11px] text-white disabled:opacity-50"
+                      >
+                        {deleting && <Loader2 className="h-3 w-3 animate-spin" />}
+                        Delete transcript
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={() => setConfirmDelete(false)}
+                        className="border-border hover:bg-accent inline-flex h-7 cursor-pointer items-center rounded-md border px-2.5 font-mono text-[11px]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="text-muted-foreground hover:text-destructive inline-flex w-fit cursor-pointer items-center gap-1.5 text-[11px] underline-offset-2 hover:underline"
+                  >
+                    <Trash2 className="h-3 w-3" /> Delete transcript
+                  </button>
+                )}
+                {deleteError && (
+                  <p role="alert" className="text-destructive m-0 text-xs">
+                    {deleteError}
+                  </p>
+                )}
+              </div>
             )}
           </aside>
         </div>

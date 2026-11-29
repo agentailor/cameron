@@ -256,7 +256,15 @@ LangChain.
   from its checkpoint (`continuationOf`); the executor **returns** (so the package
   never retries) running out of steps and a missing model; anything it throws is retried. The Docker image sets `NEXT_MANUAL_SIG_HANDLE` so SIGTERM stops runs
   gracefully.
-- `task_setting` / `task_run` are not granted to `cameron_analytics`.
+- **What a run wrote is recorded** in `task_run_write` (`runWritesMiddleware`, outermost, only
+  for task runs): every gated call that returned, `granted` or `approved`, MCP included, with its
+  arguments and result; the run page shows it as "Written by this run". **Undo is a closed
+  catalog** (`src/lib/tasks/undo.ts`: `log_expense`, `log_from_document`; MCP tools never), the
+  owner's click only (`POST …/writes/{writeId}/undo`), through `removeManyIfUnchanged` at the
+  version recorded after the write, so a row edited since is refused. A finished run's transcript
+  can be deleted from its page (`DELETE …/thread`, both stores; the run keeps its record and
+  `thread_deleted_at`). See [docs/TASKS.md](docs/TASKS.md#what-a-run-wrote).
+- `task_setting` / `task_run` / `task_run_write` are not granted to `cameron_analytics`.
 
 ### Skills (`skills/` + `src/lib/skills/`)
 
@@ -361,7 +369,7 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   `drizzle.config.ts`.
 - **Repository seam**: application code NEVER imports Drizzle directly. All DB access goes through
   the `src/lib/repositories/` files (`threadRepository`, `mcpServerRepository`, `transactionRepository`,
-  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`), which return **plain domain objects**
+  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `runWriteRepository`), which return **plain domain objects**
   (`ThreadRecord`, `MCPServer` in `src/types/mcp.ts`; `Transaction`, `Category` in
   `src/types/finance.ts`; `ConfigEntry` in `src/types/config.ts`; `Memory` in `src/types/memory.ts`), not Drizzle row types. This keeps the persistence layer swappable — replacing the ORM touches only these files.
   Add new DB access as repository functions, not inline queries.

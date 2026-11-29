@@ -26,7 +26,10 @@ const deps: ResumeDeps = {
   async prepare(run, input) {
     const threadId = run.ref;
     // The run's own grants, fixed when it started; never from the request.
-    const agent = await ensureAgent({ preApprovedTools: await grantsForThread(threadId) });
+    const agent = await ensureAgent({
+      preApprovedTools: await grantsForThread(threadId),
+      recordWritesFor: run.id,
+    });
 
     let command: Command;
     let outcomes: Record<string, ElicitationAction> = {};

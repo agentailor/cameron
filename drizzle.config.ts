@@ -27,5 +27,6 @@ export default defineConfig({
     "task_setting",
     "task_run",
     "tool_grant",
+    "task_run_write",
   ],
 });

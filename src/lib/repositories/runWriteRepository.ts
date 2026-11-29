@@ -1,0 +1,70 @@
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import db from "@/lib/database/db";
+import { taskRunWrites } from "@/lib/database/schema";
+import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
+import type { NewRunWrite, RunWrite, RunWriteSource, UndoTarget } from "@/types/runWrite";
+
+/** The writes task runs made (`task_run_write`). The ONLY ORM seam for that table. */
+
+type Row = typeof taskRunWrites.$inferSelect;
+
+function toDomain(row: Row): RunWrite {
+  return {
+    id: row.id,
+    runId: row.runId,
+    toolCallId: row.toolCallId,
+    tool: row.tool,
+    source: row.source as RunWriteSource,
+    args: row.args,
+    result: row.result ?? null,
+    targets: (row.targets as UndoTarget[] | null) ?? null,
+    createdAt: columnToDate(row.createdAt),
+    undoneAt: row.undoneAt ? columnToDate(row.undoneAt) : null,
+  };
+}
+
+const column = (date: Date) => toColumnTimestamp(date.toISOString())!;
+
+export async function record(input: NewRunWrite, at = new Date()): Promise<RunWrite> {
+  const [row] = await db
+    .insert(taskRunWrites)
+    .values({
+      id: randomUUID(),
+      runId: input.runId,
+      toolCallId: input.toolCallId,
+      tool: input.tool,
+      source: input.source,
+      args: input.args ?? {},
+      result: input.result ?? null,
+      targets: input.targets,
+      createdAt: column(at),
+    })
+    .returning();
+  return toDomain(row);
+}
+
+/** In the order they ran. */
+export async function listForRun(runId: string): Promise<RunWrite[]> {
+  const rows = await db
+    .select()
+    .from(taskRunWrites)
+    .where(eq(taskRunWrites.runId, runId))
+    .orderBy(asc(taskRunWrites.createdAt), asc(taskRunWrites.id));
+  return rows.map(toDomain);
+}
+
+export async function get(id: string): Promise<RunWrite | null> {
+  const [row] = await db.select().from(taskRunWrites).where(eq(taskRunWrites.id, id)).limit(1);
+  return row ? toDomain(row) : null;
+}
+
+/** Compare-and-set: false when it was already marked undone. */
+export async function markUndone(id: string, at = new Date()): Promise<boolean> {
+  const rows = await db
+    .update(taskRunWrites)
+    .set({ undoneAt: column(at) })
+    .where(and(eq(taskRunWrites.id, id), isNull(taskRunWrites.undoneAt)))
+    .returning({ id: taskRunWrites.id });
+  return rows.length > 0;
+}

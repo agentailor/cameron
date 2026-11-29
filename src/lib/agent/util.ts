@@ -22,6 +22,8 @@ export interface AgentConfigOptions {
    * (docs/TASKS.md). Built-in writes pause anyway. Never set from a request's own input.
    */
   preApprovedTools?: readonly string[];
+  /** The task run whose gated calls are recorded (docs/TASKS.md). Never from a request's input. */
+  recordWritesFor?: string;
   /**
    * In-process mock MCP servers, used instead of the stored ones. FOR THE EVAL HARNESS ONLY: those
    * cases test whether the model finds and uses capabilities, not MCP plumbing.

@@ -56,12 +56,19 @@ status, then a main column and an aside (one column below `lg`).
 - **Main**: a failed run's error first; **Cameron's report** (the run's last agent message, as
   markdown); while paused, what it waits on and a **Resume run** bar; the **Transcript**, folded
   and read-only (the chat's `MessageList`, without approval callbacks, not auto-scrolling).
+- **Written by this run** (`RunWrites.tsx`), between the waiting bar and the transcript: one row
+  per recorded write, MCP calls included: what it did in plain words (`describeWrite`), the tool,
+  "ran without asking" or "approved by you", and the time. A write with an undo has an **Undo**
+  button (a plain bordered button, not amber: it is not an approval); an undone one is struck
+  through and tagged `undone`; a refusal shows under its row. Arguments and result sit behind
+  "details".
 - **Aside**: the run's facts (trigger, when it was scheduled or asked for, started, finished,
-  attempts, the task's description) and **Ran without asking**, the run's fixed grants.
+  attempts, the task's description) and **Ran without asking**, the run's fixed grants. A finished
+  run with a thread has **Delete transcript**, which asks inline before deleting.
 - **Waiting for you** reuses the chat's cards: `ToolActivityGroupCard` for the gated calls (one
   decision per call, `change` to undo) and `ElicitationCard` for a server's question. Decisions
   stay local until every call has one; **Resume run** sends them together (it reads **Send back to
   Cameron** when one is a denial, since a denial sends the step back). A refusal is shown on the
   bar and the decisions reset.
 - While the run is `running` the page polls every 2 s and says it can be closed.
-- Not yet: "Written by this run" with undo, and "Ask about this run".
+- Not yet: "Ask about this run".
