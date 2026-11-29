@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   upsert: vi.fn(),
   openSession: vi.fn(),
+  needsAuth: vi.fn(),
   createServerSummarizer: vi.fn(),
 }));
 
@@ -19,7 +20,7 @@ vi.mock("@/lib/repositories/mcpServerCatalogRepository", () => ({
 }));
 vi.mock("@/lib/mcp/connector", () => ({
   ConnectError: class extends Error {},
-  needsAuth: () => false,
+  needsAuth: mocks.needsAuth,
   openSession: mocks.openSession,
 }));
 vi.mock("@/lib/mcp/summarize", () => ({ createServerSummarizer: mocks.createServerSummarizer }));
@@ -61,6 +62,7 @@ describe("loadDisclosureServers with no catalog row", () => {
     mocks.listEnabled.mockResolvedValue([server]);
     mocks.listByServerIds.mockResolvedValue([]);
     mocks.get.mockResolvedValue(null);
+    mocks.needsAuth.mockReturnValue(false);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -116,5 +118,12 @@ describe("loadDisclosureServers with no catalog row", () => {
     expect(mocks.openSession).toHaveBeenCalledTimes(1);
     connect(session);
     await vi.advanceTimersByTimeAsync(0);
+  });
+
+  it("lists a server needing sign-in without trying to list its tools", async () => {
+    mocks.needsAuth.mockReturnValue(true);
+    const { servers } = await loadDisclosureServers();
+    expect(mocks.openSession).not.toHaveBeenCalled();
+    expect(servers[0]).toMatchObject({ name: "notion", authRequired: true, catalog: null });
   });
 });

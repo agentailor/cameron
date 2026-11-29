@@ -8,10 +8,16 @@ export function prefixedToolName(serverName: string, toolName: string): string {
   return `${serverName}${TOOL_NAME_SEPARATOR}${toolName}`;
 }
 
-/** Servers the model can be told about: a server with no catalog row is unavailable. */
+/**
+ * Servers the model can be told about. A server with no catalog row is unavailable, unless it
+ * needs sign-in: listing its tools needs the sign-in too, so it is named without them.
+ */
 export function catalogedServers(servers: DisclosureServer[]): DisclosureServer[] {
-  return servers.filter((s) => s.catalog !== null);
+  return servers.filter((s) => s.catalog !== null || s.authRequired);
 }
+
+/** Shown for a server needing sign-in that has no catalog yet. */
+export const NO_CATALOG_SUMMARY = "its tools are listed once it is signed in";
 
 const byName = (a: DisclosureServer, b: DisclosureServer) =>
   a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
@@ -26,7 +32,7 @@ export function renderCatalogBlock(servers: DisclosureServer[]): string | null {
   if (available.length === 0) return null;
   const lines = available.sort(byName).map((s) => {
     const auth = s.authRequired ? " (sign-in required)" : "";
-    return `- ${s.name}${auth}: ${s.description || s.catalog!.summary}`;
+    return `- ${s.name}${auth}: ${s.description || s.catalog?.summary || NO_CATALOG_SUMMARY}`;
   });
   return [CATALOG_HEADER, ...lines].join("\n");
 }
