@@ -264,6 +264,11 @@ LangChain.
   version recorded after the write, so a row edited since is refused. A finished run's transcript
   can be deleted from its page (`DELETE …/thread`, both stores; the run keeps its record and
   `thread_deleted_at`). See [docs/TASKS.md](docs/TASKS.md#what-a-run-wrote).
+- **Home (`/`) leads with what needs the owner** (`src/components/home/`, `GET /api/home`,
+  [docs/UI.md](docs/UI.md#home)): every paused run tagged APPROVE or ANSWER, recent runs with
+  what they wrote, Coming up, and the message box; with no run and no task on, it is the chat
+  hero. A run's summary there is `task_run.summary` (migration `0017_task_run_summary`), saved
+  where the run settles, so Home reads no checkpoint.
 - `task_setting` / `task_run` / `task_run_write` are not granted to `cameron_analytics`.
 
 ### Skills (`skills/` + `src/lib/skills/`)
@@ -294,7 +299,8 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
 
 - **A thread row is created by the first message, never by opening a screen.** `/` is the new-chat
   screen and renders `<Thread threadId={null} />`; `Thread` creates the thread inside its first
-  `handleSendMessage`. "New" in the sidebar navigates to `/` rather than POSTing. Creating on mount
+  `handleSendMessage`. "New" in the sidebar navigates to `/` rather than POSTing. Home is that
+  screen's empty state (`renderEmpty`), not a separate page, so it changes none of this. Creating on mount
   is what filled the DB with empty "New thread" rows, one per refresh.
 - **The title is derived from that first message** (`deriveThreadTitle`, word-boundary truncated)
   and passed to `POST /api/agent/threads`. The body is optional and the title falls back to
@@ -312,7 +318,7 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   [docs/UI.md](docs/UI.md)): every app page shares one `AppShell`, so the sidebar and header
   persist across navigation (the `(app)` group adds no URL segment). **The header carries
   app-level navigation**: the mark, the Home (`/`, also active on `/thread/*`) and Tasks tabs, the
-  needs-you count (paused runs from `/api/tasks`, same query key as `/tasks`), the Setup menu
+  needs-you count (every paused run from `/api/home`, Home's own query, linking to Home), the Setup menu
   (`SETUP_PAGES`: links to the existing settings/connections/memory/capabilities pages, not merged)
   and the status spot. **The sidebar is the chat list only.** Because the shell no longer remounts,
   the mobile overlay is closed on every pathname change.

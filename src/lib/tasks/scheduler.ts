@@ -19,6 +19,7 @@ import {
   continuationOf,
   outcomeOf,
   permanentFailureOf,
+  summaryOf,
   taskMessage,
   taskThreadTitle,
   type RunSnapshot,
@@ -108,7 +109,9 @@ async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
   } else if (step === "resume") {
     await agent.invoke(null, config); // from the last checkpoint
   }
-  return outcomeOf(await snapshotOf(agent, threadId));
+  const snapshot = await snapshotOf(agent, threadId);
+  await taskRepo.setRunSummary(run.id, summaryOf(snapshot));
+  return outcomeOf(snapshot);
 }
 
 /** The task's own limits, else the ones for all tasks; undefined leaves the package default. */
@@ -157,7 +160,9 @@ export async function stopScheduler(): Promise<void> {
 export async function syncTaskRun(agent: Agent, threadId: string): Promise<void> {
   const run = await taskRepo.findOpenRunByThread(threadId);
   if (!run) return;
-  const outcome = outcomeOf(await snapshotOf(agent, threadId));
+  const snapshot = await snapshotOf(agent, threadId);
+  const outcome = outcomeOf(snapshot);
+  await taskRepo.setRunSummary(run.id, summaryOf(snapshot));
   await taskRepo.updateStatus(
     run.id,
     allowedFrom(outcome.status),

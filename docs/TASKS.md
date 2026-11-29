@@ -107,7 +107,7 @@ There is no approval bypass and no separate tool set: the run sees exactly the t
 ## The run page
 
 Every run has a page, `/tasks/runs/<id>` (`RunView`, backed by `GET /api/tasks/runs/{id}`). `/tasks`
-and the header's needs-you count link there, never to the thread. It shows the run's status and
+and Home link there, never to the thread. It shows the run's status and
 timings, its **report** (the last agent message with text, `runSummaryOf`), the tools it ran
 without asking (`task_run.granted_tools`), a failed run's error (`thread.last_error`, as described
 by `describeRunError`), and the thread folded as a read-only transcript (`fetchThreadHistory`, the
@@ -170,7 +170,15 @@ run's thread from both stores, checkpoints first (`deleteThreadCheckpoints`, the
 `threadRepo.remove`), as the chat's delete does. A paused or running run is refused: it still
 needs its thread. The run keeps its record and its writes; `thread_id` is cleared and
 `thread_deleted_at` set, so the page says the transcript was deleted rather than never written.
-The report goes with the thread, since it is read from it.
+The report goes with the thread, since it is read from it, and so does the summary Home shows
+(`task_run.summary`, cleared too).
+
+## Home
+
+Home (`/`, docs/UI.md) shows every paused run under **Needs you**, the latest runs with what they
+wrote, and the enabled tasks with their next run, from `GET /api/home`. A run's short summary
+there is `task_run.summary`, saved when the run settles (the end of `executeTask`, and
+`syncTaskRun` after a resume), so Home reads no checkpoint.
 
 ## Resuming a paused run
 

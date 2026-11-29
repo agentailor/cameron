@@ -14,11 +14,11 @@ group only shares the layout; URLs are unchanged.
   chat threads too; Tasks is `/tasks`.
 - **The sidebar is the chat list only.** The old footer of page links moved into the header. A
   task run's thread is not a chat and isn't listed (docs/TASKS.md).
-- **Needs you** counts paused task runs from `GET /api/tasks`, the only "waiting on the owner"
-  the server knows today. It polls every 30 s and shares the `/tasks` page's query cache. It reads
-  the runs that endpoint returns (the latest 50), so an older paused run is not counted. Chats
-  left on an approval are not counted: nothing stores that per thread yet. One paused run links
-  straight to its run page; several link to `/tasks`.
+- **Needs you** counts every paused task run, the only "waiting on the owner" the server knows
+  today. It reads `GET /api/home` with Home's own query (`HOME_QUERY_KEY`, polled every 30 s), so
+  the count and Home's Needs you never disagree, and it always links to Home. The endpoint lists
+  paused runs by status with no limit, unlike `/api/tasks`' latest 50. Chats left on an approval
+  are not counted: nothing stores that per thread yet.
 - **Setup** is a menu linking to the existing pages (Model, Connections, Memory, Capabilities).
   Each stays its own page until they are merged; the header shows `/ setup / <page>` on them.
 - The shell persists across navigation, so the mobile sidebar overlay closes on every route
@@ -45,8 +45,42 @@ of the app (`globals.css`).
   the same thing in a row.
 - Rejected: big type, warm section bands, soft drop shadows.
 
-`/tasks` and the run page are built this way. The chat thread and the Setup pages still use the
+`/tasks`, Home and the run page are built this way. The chat thread and the Setup pages still use the
 older look.
+
+## Home
+
+`/` (`src/components/home/Home.tsx`), from `GET /api/home`. It is the new-chat screen too: the
+page renders `<Thread threadId={null} renderEmpty={…Home…} />`, so Home is the thread's empty
+state and the thread lifecycle is unchanged. The first message creates the thread, the URL is
+adopted with `replaceState`, and the same `Thread` shows the conversation with no remount.
+
+- **Needs you** (the only amber block, `ApprovalCard`): every paused run, tagged **APPROVE** (an
+  approval) or **ANSWER** (a connected server's question; an answer is never an approval), with
+  the task, what it waits on, when the run started, what it wrote so far, its summary, and
+  **Review** / **Answer** to the run page. A pause of any other kind is tagged **REVIEW**, so a
+  tag never claims an approval it isn't. There is no paused-at time yet: the line says when the
+  run (or its latest resume) started.
+- **Recent runs**: the latest five runs that aren't paused, each with its status, time, what it
+  wrote (`writesLine`: "wrote nothing", "3 written · 2 without asking", failures always named)
+  and its summary, or a failed run's error. They link to the run page.
+- **Coming up**: enabled tasks, soonest first, with their next run; the number of tasks turned
+  off is a footnote.
+- **The message box** is pinned at the bottom with the example prompts.
+- **The fallback** (`showsTasks`): with no paused run, no run at all and no task turned on, Home
+  is today's chat hero (`ChatHero`), so a new owner sees what they always saw. Tasks that exist
+  but are all off don't count. While the data loads Home is blank, not the hero, so it doesn't
+  flash; an error shows the hero.
+
+**The summary is stored, not read from the thread.** Home would otherwise load a checkpoint per
+run on every poll. `task_run.summary` (migration `0017_task_run_summary`) is the run's last agent
+message with text, capped at 1,000 characters, saved where a run settles: at the end of
+`executeTask` and in `syncTaskRun` after a resume. It is cleared with the transcript. The run
+page still reads the full report from the thread. Runs from before the column have none.
+
+The write counts come from `task_run_write`, reading only each row's source and its result's
+`ok` / `error` fields (`outlinesForRuns`), counted by `countWrites` with the run page's own
+failure rule (`failureOf`).
 
 ## The run page
 

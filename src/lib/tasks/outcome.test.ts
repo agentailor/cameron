@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { AIMessage, HumanMessage } from "@langchain/core/messages";
+import { AIMessage, HumanMessage, type BaseMessage } from "@langchain/core/messages";
 import { makeTask } from "@agentailor/agent-tasks/testing";
 import {
+  MAX_SUMMARY_CHARS,
+  summaryOf,
   continuationOf,
   outcomeOf,
   permanentFailureOf,
@@ -128,5 +130,34 @@ describe("permanentFailureOf", () => {
   it("leaves everything else to be thrown, and retried", () => {
     expect(permanentFailureOf(new Error("429"))).toBeNull();
     expect(permanentFailureOf("not an error")).toBeNull();
+  });
+});
+
+describe("summaryOf", () => {
+  const snap = (...messages: BaseMessage[]): GraphSnapshot => ({ values: { messages } });
+
+  it("is the last agent message with text, skipping a call-only one", () => {
+    const report = new AIMessage("Spent €412.30 last week.");
+    const calls = new AIMessage({
+      content: "",
+      tool_calls: [{ id: "c1", name: "log_expense", args: {} }],
+    });
+    expect(summaryOf(snap(new HumanMessage("brief"), report, calls))).toBe(
+      "Spent €412.30 last week.",
+    );
+  });
+
+  it("reads text blocks and is null with no agent text", () => {
+    expect(summaryOf(snap(new AIMessage({ content: [{ type: "text", text: " Done. " }] })))).toBe(
+      "Done.",
+    );
+    expect(summaryOf(snap(new HumanMessage("only the brief")))).toBeNull();
+    expect(summaryOf({})).toBeNull();
+  });
+
+  it("caps a long report", () => {
+    const out = summaryOf(snap(new AIMessage("x".repeat(MAX_SUMMARY_CHARS + 50))));
+    expect(out).toHaveLength(MAX_SUMMARY_CHARS);
+    expect(out?.endsWith("…")).toBe(true);
   });
 });

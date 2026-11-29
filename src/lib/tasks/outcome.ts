@@ -78,3 +78,33 @@ export function permanentFailureOf(error: unknown): ExecutionOutcome | null {
   if (error.name === "ModelNotConfiguredError") return { status: "failed", error: error.message };
   return null;
 }
+
+/** Longest summary kept on the run; the run page reads the full report from the thread. */
+export const MAX_SUMMARY_CHARS = 1_000;
+
+function textOfContent(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((b) =>
+      (b as { type?: string }).type === "text" ? ((b as { text?: string }).text ?? "") : "",
+    )
+    .join("");
+}
+
+const isAgentMessage = (m: unknown) => {
+  const msg = m as { type?: unknown; getType?: () => string } | null;
+  return (typeof msg?.getType === "function" ? msg.getType() : msg?.type) === "ai";
+};
+
+/** The run's last agent message with text, capped: what Home shows for it. */
+export function summaryOf(snapshot: GraphSnapshot): string | null {
+  const messages = snapshot.values?.messages ?? [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (!isAgentMessage(messages[i])) continue;
+    const text = textOfContent(messages[i].content).trim();
+    if (!text) continue;
+    return text.length > MAX_SUMMARY_CHARS ? `${text.slice(0, MAX_SUMMARY_CHARS - 1)}…` : text;
+  }
+  return null;
+}
