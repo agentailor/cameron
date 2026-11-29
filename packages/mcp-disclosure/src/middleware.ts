@@ -13,7 +13,12 @@ import {
   renderCatalogBlock,
   TOOL_NAME_SEPARATOR,
 } from "./policy";
-import { createToolSearchIndex, type SearchableTool, type ToolSearchIndex } from "./search";
+import {
+  createToolSearchIndex,
+  tokenize,
+  type SearchableTool,
+  type ToolSearchIndex,
+} from "./search";
 import {
   DEFAULT_DISCLOSURE_OPTIONS,
   type DisclosureOptions,
@@ -85,6 +90,23 @@ export interface DisclosureMiddlewareConfig {
   resolveTool: ResolveMcpTool;
   options?: Partial<DisclosureOptions>;
   log?: (line: string) => void;
+  /**
+   * Called just before the model is told a server can't be used (`auth_required`,
+   * `server_unavailable`). It may throw to stop the call there instead, e.g. to pause the run
+   * until the owner fixes the access; returning lets the model see the error as usual.
+   */
+  onMissingAccess?: (event: MissingAccessEvent) => void | Promise<void>;
+}
+
+/** A call that found its server unusable: signed out, or removed or turned off. */
+export interface MissingAccessEvent {
+  error: "auth_required" | "server_unavailable";
+  /** The server's name; for a tool saved before definitions were, its own name instead. */
+  server: string;
+  serverId?: string;
+  /** The tool called: `load_tools` or a `server_tool` name. */
+  tool: string;
+  toolCallId?: string;
 }
 
 const json = (value: unknown) => JSON.stringify(value);
@@ -102,6 +124,19 @@ const authRequired = (server: DisclosureServer) => ({
 });
 
 type LoadToolsArgs = { query?: unknown; server?: unknown; limit?: unknown };
+
+/** A server needing sign-in that the query names (by name or description), for a search with no hit. */
+function namedSignInServer(query: string, scope: DisclosureServer[]): DisclosureServer | undefined {
+  const terms = new Set(tokenize(query));
+  if (terms.size === 0) return undefined;
+  return scope.find(
+    (s) =>
+      s.authRequired &&
+      tokenize(`${s.name} ${s.description ?? ""} ${s.catalog?.summary ?? ""}`).some((t) =>
+        terms.has(t),
+      ),
+  );
+}
 
 const asLimit = (limit: unknown) =>
   typeof limit === "number" && limit >= 1
@@ -155,6 +190,10 @@ export function planLoadTools(
   const hits = exact ? [exact] : index.search(query, scoped?.id);
 
   if (hits.length === 0) {
+    // A server needing sign-in may have no catalog to search: naming it is enough.
+    const named = namedSignInServer(query, scoped ? [scoped] : available);
+    if (named) return { payload: authRequired(named), add: [], definitions: {} };
+    const signIn = (scoped ? [scoped] : available).filter((s) => s.authRequired);
     const scope = (scoped ? [scoped] : available).filter((s) => !s.authRequired);
     return {
       payload: {
@@ -165,9 +204,14 @@ export function planLoadTools(
         toolNames: Object.fromEntries(
           scope.map((s) => [
             s.name,
-            s.catalog!.tools.slice(0, NO_MATCH_NAMES_PER_SERVER).map((t) => t.name),
+            (s.catalog?.tools ?? []).slice(0, NO_MATCH_NAMES_PER_SERVER).map((t) => t.name),
           ]),
         ),
+        ...(signIn.length > 0
+          ? {
+              signInRequired: signIn.map((s) => ({ server: s.name, message: reconnectMessage(s) })),
+            }
+          : {}),
       },
       add: [],
       definitions: {},
@@ -287,6 +331,20 @@ export function mcpServerDisclosureMiddleware(config: DisclosureMiddlewareConfig
   };
   const catalogBlock = renderCatalogBlock(servers);
 
+  const missingAccess = async (
+    request: ToolCallLike,
+    error: MissingAccessEvent["error"],
+    server: string,
+    serverId?: string,
+  ) =>
+    config.onMissingAccess?.({
+      error,
+      server,
+      ...(serverId ? { serverId } : {}),
+      tool: request.toolCall.name,
+      ...(request.toolCall.id ? { toolCallId: request.toolCall.id } : {}),
+    });
+
   /** Runs an MCP tool call on the real tool, connecting to its server if needed. */
   const runMcpTool = async <R extends ToolCallLike>(
     request: R,
@@ -308,7 +366,10 @@ export function mcpServerDisclosureMiddleware(config: DisclosureMiddlewareConfig
     if (!resolved.ok) {
       log(`[mcp-disclosure] ${server.name}: ${resolved.error} — ${resolved.message}`);
       // A token can expire after the tool was loaded; same instruction as load_tools gives.
-      if (resolved.error === "auth_required") return errorMessage(request, authRequired(server));
+      if (resolved.error === "auth_required") {
+        await missingAccess(request, "auth_required", server.name, server.id);
+        return errorMessage(request, authRequired(server));
+      }
       return errorMessage(request, {
         ok: false,
         error: resolved.error,
@@ -353,13 +414,17 @@ export function mcpServerDisclosureMiddleware(config: DisclosureMiddlewareConfig
     wrapToolCall: async (request, handler) => {
       const name = request.toolCall.name;
       if (name === LOAD_TOOLS_TOOL) {
-        const result = await handler(request);
-        const { add, definitions } = planLoadTools(
+        const { add, definitions, payload } = planLoadTools(
           request.toolCall.args,
           servers,
           index,
           request.state,
         );
+        if (payload.error === "auth_required") {
+          const blocked = findServer(servers, String(payload.server));
+          await missingAccess(request, "auth_required", String(payload.server), blocked?.id);
+        }
+        const result = await handler(request);
         if ((add.length === 0 && Object.keys(definitions).length === 0) || isCommand(result)) {
           return result;
         }
@@ -373,6 +438,7 @@ export function mcpServerDisclosureMiddleware(config: DisclosureMiddlewareConfig
         // A loaded tool whose server is gone: say so, rather than fall through to "unknown tool".
         const definition = request.state.toolDefinitions?.[name];
         if (definition || (request.state.activeTools ?? []).includes(name)) {
+          await missingAccess(request, "server_unavailable", definition?.server ?? name);
           return errorMessage(request, serverUnavailable(definition?.server, name));
         }
         return handler(request);

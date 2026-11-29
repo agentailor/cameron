@@ -164,8 +164,12 @@ Each load still costs one miss on that prefix: measure it with the cache attribu
 A server needs the user when it is an OAuth server whose status is `REQUIRED` or `EXPIRED`
 (`needsAuth()` in `connector.ts`). That is known from stored state, without connecting.
 
-- **Never authorized** — it has no catalog row (listing its tools needs a connection), so the
-  model is not told about it until the user connects it.
+- **Never authorized** — it has no catalog row (listing its tools needs the sign-in too), and no
+  refresh is tried for it. It is still listed, `- mail (sign-in required): <description>`, or
+  "its tools are listed once it is signed in" with no description. `load_tools` scoped to it, or
+  with a query naming it (its name or description), answers `auth_required`; an unscoped search
+  matching nothing names it in `signInRequired`. Before, such a server was invisible and the agent
+  said no such server existed.
 - **Authorized once, now expired** — its row still exists. Its line says `sign-in required`, and
   `load_tools` never loads its tools. When only it matches, the result is:
 
@@ -182,8 +186,13 @@ A server needs the user when it is an OAuth server whose status is `REQUIRED` or
 
 - **Expires mid-thread** — a tool call gets the same `auth_required` result.
 
-The user reconnects on the Connections page and asks again. Resuming the run in place (an
-interrupt carrying the authorization URL, with a Connect button in the chat) is deferred.
+The user reconnects on the Connections page and asks again. In chat, resuming in place (an
+interrupt carrying the authorization URL, with a Connect button) is deferred.
+
+**`onMissingAccess`** (config): called just before the model is told `auth_required` or
+`server_unavailable`, with the server, the tool and the call id. It may throw to stop the call
+there. Cameron's task runs throw an interrupt, so the run pauses as missing access and the call
+runs again on Continue ([TASKS.md](TASKS.md#missing-access)). Chat leaves it unset.
 
 ## Tools without connections
 

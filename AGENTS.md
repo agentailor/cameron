@@ -233,6 +233,17 @@ LangChain.
 - **A run is the same agent and approval gate on a new thread** (`executeTask` in
   `src/lib/tasks/scheduler.ts`). A pending approval or server question leaves it `paused`.
   The package never resumes a run; Cameron's server does (below).
+- **Missing access pauses the run, never the model's guess** ([docs/TASKS.md](docs/TASKS.md#missing-access)):
+  before the run, a server its `tools:` or MCP grants need that is missing, off or OAuth
+  `REQUIRED`/`EXPIRED` (`checkTaskAccess`, stored state only) pauses it as `missing_access` with
+  no thread or model call; mid-run, the disclosure hook `onMissingAccess` throws a
+  `GraphInterrupt` on `auth_required` / `server_unavailable` (task runs only,
+  `pauseOnMissingAccess`), so the model never sees the error and the call re-runs on continue.
+  Thrown, not `interrupt()`, so it consumes no resume value a server's question would read; it
+  continues with `invoke(null)`. The servers are saved in `task_run.missing_access` (migration
+  `0018_task_run_missing_access`). **Continue** (`{ continue: true }` on the resume endpoint,
+  `prepareContinue`) re-checks first and refuses with 409 `access_missing` while anything is
+  still unusable; a grant never answers it.
 - **A run has its own page, `/tasks/runs/[id]`** (`RunView`, `GET /api/tasks/runs/{id}`): report
   (`runSummaryOf`), grants, `last_error`, and the thread folded read-only. `/tasks` and the
   needs-you count link there. **Its thread is not a chat**: `thread.kind = "task"` (migration
@@ -265,7 +276,7 @@ LangChain.
   can be deleted from its page (`DELETE …/thread`, both stores; the run keeps its record and
   `thread_deleted_at`). See [docs/TASKS.md](docs/TASKS.md#what-a-run-wrote).
 - **Home (`/`) leads with what needs the owner** (`src/components/home/`, `GET /api/home`,
-  [docs/UI.md](docs/UI.md#home)): every paused run tagged APPROVE or ANSWER, recent runs with
+  [docs/UI.md](docs/UI.md#home)): every paused run tagged APPROVE, ANSWER or CONNECT (missing access), recent runs with
   what they wrote, Coming up, and the message box; with no run and no task on, it is the chat
   hero. A run's summary there is `task_run.summary` (migration `0017_task_run_summary`), saved
   where the run settles, so Home reads no checkpoint.
@@ -529,7 +540,9 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
   tool's definition is saved in the thread (`toolDefinitions`), so it stays offered after its
   server is removed or turned off, and a call to it returns `server_unavailable`. The logic
   is the workspace package `packages/mcp-disclosure`, which must not import app code or the MCP
-  client library; `src/lib/mcp/connector.ts` is the only file using the adapters.
+  client library; `src/lib/mcp/connector.ts` is the only file using the adapters. A server
+  needing sign-in is listed `(sign-in required)` even with no catalog (it can't be listed before
+  sign-in), so `load_tools` naming it answers `auth_required` instead of finding nothing.
 
 ### Server questions (MCP elicitation)
 

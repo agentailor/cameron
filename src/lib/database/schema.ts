@@ -13,6 +13,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { MissingAccess } from "../tasks/missingAccess";
 
 /**
  * Drizzle table definitions.
@@ -251,6 +252,8 @@ export const taskRuns = pgTable(
     threadDeletedAt: timestamp("thread_deleted_at", { precision: 3, mode: "string" }),
     // The run's last agent message with text, saved when it settles; Home shows it.
     summary: text("summary"),
+    // While paused as missing access: the servers it waits on (lib/tasks/missingAccess.ts).
+    missingAccess: jsonb("missing_access").$type<MissingAccess[]>(),
   },
   (table) => [uniqueIndex("task_run_slot_key").on(table.taskName, table.slot)],
 );

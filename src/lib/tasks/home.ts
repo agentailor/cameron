@@ -27,7 +27,7 @@ export function countWrites(outlines: RunWriteOutline[]): Map<string, WriteCount
   return counts;
 }
 
-function runOf(run: TaskRun): Omit<HomeRun, "summary" | "writes"> {
+function runOf(run: TaskRun): Omit<HomeRun, "summary" | "writes" | "missingAccess"> {
   return {
     id: run.id,
     taskName: run.taskName,
@@ -41,10 +41,10 @@ function runOf(run: TaskRun): Omit<HomeRun, "summary" | "writes"> {
 }
 
 export function toHomeRun(
-  { run, summary }: RunWithSummary,
+  { run, summary, missingAccess }: RunWithSummary,
   counts: Map<string, WriteCounts>,
 ): HomeRun {
-  return { ...runOf(run), summary, writes: counts.get(run.id) ?? NONE };
+  return { ...runOf(run), summary, missingAccess, writes: counts.get(run.id) ?? NONE };
 }
 
 /** Enabled tasks soonest first, and how many are off. */

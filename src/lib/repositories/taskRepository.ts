@@ -12,6 +12,7 @@ import type {
 import db from "@/lib/database/db";
 import { taskRuns, taskSettings } from "@/lib/database/schema";
 import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
+import type { MissingAccess } from "@/lib/tasks/missingAccess";
 
 /**
  * Persistence for scheduled tasks: the owner's on/off choice per task, and every run. The ONLY ORM
@@ -165,6 +166,8 @@ export async function listRuns(options: { limit?: number } = {}): Promise<TaskRu
 export interface RunWithSummary {
   run: TaskRun;
   summary: string | null;
+  /** While paused as missing access: the servers it waits on. */
+  missingAccess: MissingAccess[] | null;
 }
 
 /** Most recent first, in these statuses; every one unless `limit` is given. */
@@ -179,12 +182,35 @@ export async function listRunsWithSummary(options: {
     .where(inArray(taskRuns.status, [...options.status]))
     .orderBy(desc(taskRuns.startedAt), desc(taskRuns.id));
   const rows = options.limit === undefined ? await query : await query.limit(options.limit);
-  return rows.map((row) => ({ run: toDomain(row), summary: row.summary ?? null }));
+  return rows.map((row) => ({
+    run: toDomain(row),
+    summary: row.summary ?? null,
+    missingAccess: row.missingAccess ?? null,
+  }));
 }
 
 /** Saved where a run settles (paused or done). */
 export async function setRunSummary(runId: string, summary: string | null): Promise<void> {
   await db.update(taskRuns).set({ summary }).where(eq(taskRuns.id, runId));
+}
+
+/** Saved where a run settles: the servers it pauses on, or null for any other outcome. */
+export async function setRunMissingAccess(
+  runId: string,
+  missing: MissingAccess[] | null,
+): Promise<void> {
+  await db
+    .update(taskRuns)
+    .set({ missingAccess: missing && missing.length > 0 ? missing : null })
+    .where(eq(taskRuns.id, runId));
+}
+
+export async function getRunMissingAccess(runId: string): Promise<MissingAccess[] | null> {
+  const [row] = await db
+    .select({ missingAccess: taskRuns.missingAccess })
+    .from(taskRuns)
+    .where(eq(taskRuns.id, runId));
+  return row?.missingAccess ?? null;
 }
 
 /** The paused or running run that wrote to this thread, if any. */
@@ -221,7 +247,13 @@ export async function findRunByThread(threadId: string): Promise<TaskRun | null>
 export async function claimResume(runId: string, now: Date): Promise<boolean> {
   const rows = await db
     .update(taskRuns)
-    .set({ status: "running", pauseReason: null, error: null, startedAt: column(now) })
+    .set({
+      status: "running",
+      pauseReason: null,
+      error: null,
+      missingAccess: null,
+      startedAt: column(now),
+    })
     .where(and(eq(taskRuns.id, runId), eq(taskRuns.status, "paused")))
     .returning({ id: taskRuns.id });
   return rows.length > 0;

@@ -15,8 +15,11 @@ import { tracingEnabled } from "@/lib/tracing/config";
 import { defaultTimezone, listTasks } from "./registry";
 import { isGrantable } from "./grants";
 import * as grantRepo from "@/lib/repositories/toolGrantRepository";
+import { checkTaskAccess, describePaused } from "./accessCheck";
+import { MISSING_ACCESS } from "./missingAccess";
 import {
   continuationOf,
+  missingAccessOf,
   outcomeOf,
   permanentFailureOf,
   summaryOf,
@@ -92,10 +95,33 @@ export async function grantsForThread(threadId: string): Promise<string[]> {
   return run ? grantsForRun(run.taskName, run.id) : [];
 }
 
+/** Saves what a settled run waits on: the servers, when it paused on missing access. */
+async function recordAccess(
+  runId: string,
+  outcome: ReturnType<typeof outcomeOf>,
+  snapshot: RunSnapshot,
+) {
+  const paused = outcome.status === "paused" && outcome.reason === MISSING_ACCESS;
+  await taskRepo.setRunMissingAccess(
+    runId,
+    paused ? await describePaused(missingAccessOf(snapshot)) : null,
+  );
+}
+
 async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
   // First, so a missing model fails before a thread is created.
   const granted = await grantsForRun(task.name, run.id);
-  const agent = await ensureAgent({ preApprovedTools: granted, recordWritesFor: run.id });
+  // A server the task needs that can't be used: pause before the model is called.
+  const missing = await checkTaskAccess(task);
+  if (missing.length > 0) {
+    await taskRepo.setRunMissingAccess(run.id, missing);
+    return { status: "paused" as const, reason: MISSING_ACCESS };
+  }
+  const agent = await ensureAgent({
+    preApprovedTools: granted,
+    recordWritesFor: run.id,
+    pauseOnMissingAccess: true,
+  });
   const { threadId, continuing } = await threadFor(task, run, ctx);
   const config = {
     configurable: { thread_id: threadId },
@@ -111,7 +137,9 @@ async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
   }
   const snapshot = await snapshotOf(agent, threadId);
   await taskRepo.setRunSummary(run.id, summaryOf(snapshot));
-  return outcomeOf(snapshot);
+  const outcome = outcomeOf(snapshot);
+  await recordAccess(run.id, outcome, snapshot);
+  return outcome;
 }
 
 /** The task's own limits, else the ones for all tasks; undefined leaves the package default. */
@@ -163,6 +191,7 @@ export async function syncTaskRun(agent: Agent, threadId: string): Promise<void>
   const snapshot = await snapshotOf(agent, threadId);
   const outcome = outcomeOf(snapshot);
   await taskRepo.setRunSummary(run.id, summaryOf(snapshot));
+  await recordAccess(run.id, outcome, snapshot);
   await taskRepo.updateStatus(
     run.id,
     allowedFrom(outcome.status),

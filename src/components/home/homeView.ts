@@ -1,18 +1,31 @@
 import type { HomeResponse, WriteCounts } from "@/types/home";
+import { MISSING_ACCESS, describeAll, type MissingAccess } from "@/lib/tasks/missingAccess";
 
 /** Pure: what Home says about runs and when it shows at all. See docs/UI.md. */
 
-/** A paused run's tag: an approval, or a connected server's question (an answer, never an approval). */
-export function needsYouTag(pauseReason: string | null): "APPROVE" | "ANSWER" | "REVIEW" {
+export type NeedsYouTag = "APPROVE" | "ANSWER" | "CONNECT" | "REVIEW";
+
+/**
+ * A paused run's tag: an approval, a connected server's question (an answer, never an approval),
+ * or a server it can't use until the owner connects or turns it on.
+ */
+export function needsYouTag(pauseReason: string | null): NeedsYouTag {
   if (pauseReason === "server_request") return "ANSWER";
   if (pauseReason === "approval") return "APPROVE";
+  if (pauseReason === MISSING_ACCESS) return "CONNECT";
   return "REVIEW";
 }
 
-export function pauseLine(pauseReason: string | null): string {
+export function pauseLine(
+  pauseReason: string | null,
+  missingAccess: readonly MissingAccess[] | null = null,
+): string {
   const tag = needsYouTag(pauseReason);
   if (tag === "ANSWER") return "a connected server is asking you something";
   if (tag === "APPROVE") return "an action needs your approval";
+  if (tag === "CONNECT") {
+    return missingAccess?.length ? describeAll(missingAccess) : "a server it needs can't be used";
+  }
   return "waiting for you";
 }
 

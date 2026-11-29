@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TaskRun } from "@agentailor/agent-tasks";
-import { ALREADY_RESUMING, createResumer, type ResumeDeps } from "./resume";
+import {
+  ALREADY_RESUMING,
+  NOT_MISSING_ACCESS,
+  createResumer,
+  prepareContinue,
+  type ContinueDeps,
+  type ResumeDeps,
+} from "./resume";
 import { ResumeRunRequest } from "@/app/api/tasks/runs/[id]/resume/schema";
 
 const paused: TaskRun = {
@@ -123,6 +130,66 @@ describe("createResumer", () => {
   });
 });
 
+describe("Continue on a run paused as missing access", () => {
+  const { ref: _ref, ...beforeStart } = { ...paused, pauseReason: "missing_access" };
+  void _ref;
+  const mail = { server: "mail", serverId: "id-mail", problem: "sign_in" as const };
+  const task = { name: "monthly-invoices", description: "", schedule: "0 9 1 * *", brief: "" };
+
+  function continueDeps(stillMissing: (typeof mail)[] = []) {
+    const deps: ContinueDeps = {
+      task: vi.fn(() => task),
+      recorded: vi.fn(async () => [mail]),
+      recheck: vi.fn(async () => stillMissing),
+      run: vi.fn(async () => {}),
+    };
+    return deps;
+  }
+
+  it("starts a run that paused before it had a thread", async () => {
+    const access = continueDeps();
+    const { deps } = fakeDeps(beforeStart, { prepare: (run) => prepareContinue(run, access) });
+    const resumer = createResumer(deps);
+    expect(await resumer.resume("run-1", { continue: true })).toEqual({ ok: true });
+    await Promise.all(resumer.running());
+    expect(access.recheck).toHaveBeenCalledWith(task, [mail]);
+    expect(access.run).toHaveBeenCalledWith(beforeStart, task);
+  });
+
+  it("refuses while access is still missing, naming it, and claims nothing", async () => {
+    const access = continueDeps([mail]);
+    const { deps } = fakeDeps(beforeStart, { prepare: (run) => prepareContinue(run, access) });
+    const result = await createResumer(deps).resume("run-1", { continue: true });
+    expect(result).toMatchObject({ ok: false, code: "access_missing" });
+    expect(!result.ok && result.message).toContain("mail needs sign-in");
+    expect(deps.claim).not.toHaveBeenCalled();
+    expect(access.run).not.toHaveBeenCalled();
+  });
+
+  it("refuses a run paused on something else: a grant or a click never answers it", async () => {
+    for (const pauseReason of ["approval", "server_request"]) {
+      const access = continueDeps();
+      expect(await prepareContinue({ ...paused, pauseReason }, access)).toEqual({
+        ok: false,
+        error: NOT_MISSING_ACCESS,
+      });
+      expect(access.recheck).not.toHaveBeenCalled();
+    }
+  });
+
+  it("refuses when the task's file is gone", async () => {
+    const access = { ...continueDeps(), task: () => undefined };
+    expect(await prepareContinue(beforeStart, access)).toMatchObject({ ok: false });
+  });
+
+  it("refuses approvals on a run with no thread", async () => {
+    const { deps } = fakeDeps(beforeStart);
+    expect(await createResumer(deps).resume("run-1", decisions)).toMatchObject({
+      code: "not_paused",
+    });
+  });
+});
+
 describe("ResumeRunRequest", () => {
   it("takes decisions or answers, never both and never neither", () => {
     const answers = { answers: { "int-1": { q: { action: "decline" } } } };
@@ -132,6 +199,9 @@ describe("ResumeRunRequest", () => {
     expect(ResumeRunRequest.safeParse({}).success).toBe(false);
     expect(ResumeRunRequest.safeParse({ decisions: {} }).success).toBe(false);
     expect(ResumeRunRequest.safeParse({ decisions: { call_1: "maybe" } }).success).toBe(false);
+    expect(ResumeRunRequest.safeParse({ continue: true }).success).toBe(true);
+    expect(ResumeRunRequest.safeParse({ continue: false }).success).toBe(false);
+    expect(ResumeRunRequest.safeParse({ continue: true, ...decisions }).success).toBe(false);
   });
 
   it("can't carry grants", () => {

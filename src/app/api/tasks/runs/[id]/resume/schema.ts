@@ -4,22 +4,31 @@ import { ApprovalDecisions, ElicitationAnswersParam } from "@/app/api/agent/stre
 
 const jsonBody = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schema } } });
 
-/** Exactly one of the two: a run pauses on approvals or on a server's question, never both. */
+/** Exactly one: a run pauses on approvals, on a server's question, or on missing access. */
 export const ResumeRunRequest = z
   .union([
     z.strictObject({ decisions: ApprovalDecisions }),
     z.strictObject({ answers: ElicitationAnswersParam }),
+    z.strictObject({ continue: z.literal(true) }),
   ])
   .openapi("ResumeRunRequest", {
     description:
       "`decisions`: every pending call id to allow or deny. `answers`: every waiting server " +
       "request, by interrupt id then request key. A missing, unknown or extra entry is refused " +
-      "and nothing resumes.",
+      "and nothing resumes. `continue`: a run paused as missing access, once the server it " +
+      "needs is usable again; it re-checks first.",
   });
 
 const ResumeRefusal = z
   .object({
-    error: z.enum(["not_found", "not_paused", "already_resuming", "refused", "invalid"]),
+    error: z.enum([
+      "not_found",
+      "not_paused",
+      "already_resuming",
+      "refused",
+      "access_missing",
+      "invalid",
+    ]),
     message: z.string(),
   })
   .openapi("ResumeRunRefusal");
@@ -46,7 +55,10 @@ registry.registerPath({
     },
     400: { description: "Malformed, or refused against the pause", ...jsonBody(ResumeRefusal) },
     404: { description: "Run not found", ...jsonBody(ResumeRefusal) },
-    409: { description: "Not paused, or already being resumed", ...jsonBody(ResumeRefusal) },
+    409: {
+      description: "Not paused, already being resumed, or access still missing (`continue`)",
+      ...jsonBody(ResumeRefusal),
+    },
     500: { description: "Couldn't read the pause", ...jsonBody(ResumeRefusal) },
   },
 });

@@ -4,6 +4,7 @@ import { ErrorResponse } from "@/lib/api/openapi/common";
 import { HistoryMessage } from "@/app/api/agent/history/[threadId]/schema";
 import { TaskRunResponse } from "../../schema";
 import { RunWriteResponse } from "./writes/[writeId]/undo/schema";
+import { MissingAccessResponse } from "@/app/api/home/schema";
 
 const jsonBody = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schema } } });
 
@@ -34,6 +35,9 @@ export const TaskRunDetailResponse = z
     }),
     threadDeletedAt: z.string().nullable().openapi({
       description: "When the owner deleted the run's transcript; null while it has one",
+    }),
+    missingAccess: z.array(MissingAccessResponse).nullable().openapi({
+      description: "While paused as missing access: the servers it waits on",
     }),
   })
   .openapi("TaskRunDetail");

@@ -133,7 +133,7 @@ async function refreshWithinWait(server: MCPServer): Promise<ServerCatalogEntry 
  * Every enabled server with its catalog row. Nothing connects here unless a server has no row
  * (the first request after it was added, or a refresh that never ran) — then a refresh runs, and
  * a server it can't finish in time is returned with `catalog: null`: unavailable for this
- * message, never an error.
+ * message, never an error. A server needing sign-in is not refreshed (it can't be listed yet).
  */
 export async function loadDisclosureServers(): Promise<LoadedServers> {
   try {
@@ -143,7 +143,9 @@ export async function loadDisclosureServers(): Promise<LoadedServers> {
     const servers = await Promise.all(
       records.map(async (server) => {
         let catalog = catalogs.get(server.id) ?? null;
-        if (!catalog) {
+        const authRequired = needsAuth(server);
+        // Listing tools needs the sign-in too; such a server is shown without them.
+        if (!catalog && !authRequired) {
           catalog = await refreshWithinWait(server);
           if (catalog) catalogs.set(server.id, catalog);
         }
@@ -151,7 +153,7 @@ export async function loadDisclosureServers(): Promise<LoadedServers> {
           id: server.id,
           name: server.name,
           description: server.description,
-          authRequired: needsAuth(server),
+          authRequired,
           catalog,
         };
       }),

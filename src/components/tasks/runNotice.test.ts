@@ -37,6 +37,9 @@ describe("runNotice", () => {
     expect(runNotice(run({ status: "paused", pauseReason: "server_request" })).text).toContain(
       "server",
     );
+    expect(runNotice(run({ status: "paused", pauseReason: "missing_access" })).text).toBe(
+      "Run paused: a server it needs can't be used.",
+    );
   });
 
   it("reports the end, with the error when it failed", () => {

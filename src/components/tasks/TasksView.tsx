@@ -18,6 +18,7 @@ import type { TaskLimitsView, TaskRunView, TaskView } from "@/types/task";
 import { LimitInputs, toRequest, useDrafts } from "./LimitInputs";
 import { TaskGrants } from "./TaskGrants";
 import { runHref, runNotice } from "./runNotice";
+import { MISSING_ACCESS } from "@/lib/tasks/missingAccess";
 
 /** The global value, else the default: what a task inherits when it sets nothing. */
 function inheritedOf(limits: TaskLimitsView, field: "timeoutMinutes" | "maxRetries"): number {
@@ -165,7 +166,9 @@ const pauseNote = (run: TaskRunView) =>
     ? "a connected server is asking for your permission"
     : run.pauseReason === "approval"
       ? "an action needs your approval"
-      : "waiting for you";
+      : run.pauseReason === MISSING_ACCESS
+        ? "a server it needs can't be used"
+        : "waiting for you";
 
 /** Runs paused on the owner (an approval, or a server's question): the one thing needing them. */
 const WaitingForYou = ({ runs }: { runs: TaskRunView[] }) => {

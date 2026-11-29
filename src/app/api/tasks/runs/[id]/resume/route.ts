@@ -11,6 +11,7 @@ const STATUS: Record<ResumeRefusalCode, number> = {
   not_paused: 409,
   already_resuming: 409,
   refused: 400,
+  access_missing: 409,
 };
 
 /** Resume a paused run on the server; the page that asked may close right after. */
@@ -21,7 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json(
       {
         error: "invalid",
-        message: "Send every pending decision, or every answer. Nothing was resumed.",
+        message: "Send every pending decision, every answer, or continue. Nothing was resumed.",
       },
       { status: 400 },
     );

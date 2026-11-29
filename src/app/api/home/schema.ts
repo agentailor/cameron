@@ -4,6 +4,16 @@ import { ErrorResponse } from "@/lib/api/openapi/common";
 
 const jsonBody = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schema } } });
 
+/** A server a run paused on as missing access (lib/tasks/missingAccess.ts). */
+export const MissingAccessResponse = z
+  .object({
+    server: z.string().nullable().openapi({ description: "Null when only a tool name is known" }),
+    serverId: z.string().nullable(),
+    problem: z.enum(["missing", "off", "sign_in"]),
+    tool: z.string().optional(),
+  })
+  .openapi("MissingAccess");
+
 export const HomeRunResponse = z
   .object({
     id: z.string(),
@@ -16,6 +26,9 @@ export const HomeRunResponse = z
     finishedAt: z.iso.datetime().nullable(),
     summary: z.string().nullable().openapi({
       description: "The run's last agent message with text, saved when it settled",
+    }),
+    missingAccess: z.array(MissingAccessResponse).nullable().openapi({
+      description: "While paused as missing access: the servers it waits on",
     }),
     writes: z.object({
       written: z.number().int(),

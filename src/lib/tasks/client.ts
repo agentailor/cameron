@@ -98,7 +98,10 @@ export async function fetchRun(id: string): Promise<TaskRunDetail | null> {
 /** Resume a paused run on the server: every pending decision, or every answer. */
 export function resumeRun(
   id: string,
-  body: { decisions: Record<string, ApprovalDecision> } | { answers: ElicitationAnswers },
+  body:
+    | { decisions: Record<string, ApprovalDecision> }
+    | { answers: ElicitationAnswers }
+    | { continue: true },
 ) {
   return send<{ status: "running" }>(
     `/api/tasks/runs/${encodeURIComponent(id)}/resume`,

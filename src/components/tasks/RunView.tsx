@@ -35,6 +35,8 @@ import { ElicitationCard } from "@/components/ElicitationCard";
 import { PageBar, Panel, RUN_STATUS, Status, monoLabel, panelRow } from "@/components/ui/panel";
 import { primaryButton } from "@/components/ui/formStyles";
 import { RunWrites } from "./RunWrites";
+import { MissingAccessCard } from "./MissingAccessCard";
+import { MISSING_ACCESS } from "@/lib/tasks/missingAccess";
 
 /**
  * One task run: its report, what it waits on, and its transcript folded. A paused run is resumed
@@ -49,7 +51,9 @@ const pauseLine = (run: TaskRunView) =>
     ? "A connected server is asking you something before a call can finish."
     : run.pauseReason === "approval"
       ? "Cameron stopped before an action that needs your approval."
-      : "This run is waiting for you.";
+      : run.pauseReason === MISSING_ACCESS
+        ? "Cameron stopped: a connected server this run needs can't be used."
+        : "This run is waiting for you.";
 
 /** The gated calls and server questions the run is paused on, from the marked messages. */
 function pendingOf(detail: TaskRunDetail | null | undefined): {
@@ -135,7 +139,18 @@ export function RunView({ runId }: { runId: string }) {
     );
   }
 
-  const { run, task, grantedTools, summary, lastError, messages, writes, threadDeletedAt } = data;
+  const {
+    run,
+    task,
+    grantedTools,
+    summary,
+    lastError,
+    messages,
+    writes,
+    threadDeletedAt,
+    missingAccess,
+  } = data;
+  const waitsOnAccess = run.status === "paused" && run.pauseReason === MISSING_ACCESS;
   const reload = () => queryClient.invalidateQueries({ queryKey: runQueryKey(runId) });
   const canDeleteThread = !!run.threadId && (run.status === "done" || run.status === "failed");
 
@@ -190,6 +205,17 @@ export function RunView({ runId }: { runId: string }) {
       setDecisions({});
       setAnswers({});
     }
+    await queryClient.invalidateQueries({ queryKey: runQueryKey(runId) });
+    setSending(false);
+  }
+
+  /** Continue: the server checks the access again, then starts or continues the run. */
+  async function continueRun() {
+    if (sending) return;
+    setSending(true);
+    setRefusal(null);
+    const result = await resumeRun(runId, { continue: true });
+    if (!result.ok) setRefusal(result.error);
     await queryClient.invalidateQueries({ queryKey: runQueryKey(runId) });
     setSending(false);
   }
@@ -262,15 +288,29 @@ export function RunView({ runId }: { runId: string }) {
                   <p className="text-muted-foreground m-0">
                     {run.status === "running"
                       ? "Nothing yet: the run is working."
-                      : threadDeletedAt
-                        ? "The report was deleted with the transcript."
-                        : "This run left no report."}
+                      : waitsOnAccess && !run.threadId
+                        ? "Nothing ran yet: it paused before starting."
+                        : threadDeletedAt
+                          ? "The report was deleted with the transcript."
+                          : "This run left no report."}
                   </p>
                 )}
               </div>
             </Panel>
 
-            {run.status === "paused" && (
+            {waitsOnAccess && (
+              <section aria-label="Waiting for you" className="flex flex-col gap-3">
+                <p className="text-foreground m-0 text-sm">{pauseLine(run)}</p>
+                <MissingAccessCard
+                  missing={missingAccess}
+                  sending={sending}
+                  refusal={refusal}
+                  onContinue={continueRun}
+                />
+              </section>
+            )}
+
+            {run.status === "paused" && !waitsOnAccess && (
               <section aria-label="Waiting for you" className="flex flex-col gap-3">
                 <p className="text-foreground m-0 text-sm">{pauseLine(run)}</p>
                 {pending.calls.length > 0 && (

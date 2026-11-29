@@ -25,6 +25,11 @@ export interface AgentConfigOptions {
   /** The task run whose gated calls are recorded (docs/TASKS.md). Never from a request's input. */
   recordWritesFor?: string;
   /**
+   * A task run: a call finding its server signed out or gone pauses the run as missing access
+   * instead of answering the model (docs/TASKS.md). Never in chat, never from a request's input.
+   */
+  pauseOnMissingAccess?: boolean;
+  /**
    * In-process mock MCP servers, used instead of the stored ones. FOR THE EVAL HARNESS ONLY: those
    * cases test whether the model finds and uses capabilities, not MCP plumbing.
    */

@@ -5,6 +5,7 @@ import {
   MAX_SUMMARY_CHARS,
   summaryOf,
   continuationOf,
+  missingAccessOf,
   outcomeOf,
   permanentFailureOf,
   taskMessage,
@@ -35,6 +36,25 @@ describe("outcomeOf", () => {
       ],
     };
     expect(outcomeOf(snapshot)).toEqual({ status: "paused", reason: "server_request" });
+  });
+
+  it("is paused as missing access when a call found its server unusable", () => {
+    const access = (server: string, error: string) => ({
+      interrupts: [{ value: { type: "missing_access", error, server, tool: `${server}_x` } }],
+    });
+    const snapshot = {
+      tasks: [access("mail", "auth_required"), access("notes", "server_unavailable")],
+    };
+    expect(outcomeOf(snapshot)).toEqual({ status: "paused", reason: "missing_access" });
+    expect(missingAccessOf(snapshot)).toEqual([
+      { server: "mail", serverId: null, problem: "sign_in" },
+      { server: "notes", serverId: null, problem: "missing" },
+    ]);
+    // A server's question in the same step is answered first.
+    const asking = { interrupts: [{ value: { type: "mcp_elicitation", requests: {} } }] };
+    expect(outcomeOf({ tasks: [...snapshot.tasks, asking] })).toMatchObject({
+      reason: "server_request",
+    });
   });
 
   it("is paused, not done, on any other interrupt", () => {
@@ -104,6 +124,16 @@ describe("continuationOf", () => {
 
   it("resumes when the graph stopped between steps", () => {
     expect(continuationOf({ values: { messages: [brief] }, next: ["model"] })).toBe("resume");
+  });
+
+  it("resumes a run paused on missing access only, re-running the calls that paused", () => {
+    const access = { interrupts: [{ value: { type: "missing_access", server: "mail" } }] };
+    const messages = [brief];
+    expect(continuationOf({ values: { messages }, tasks: [access], next: ["tools"] })).toBe(
+      "resume",
+    );
+    const asking = { interrupts: [{ value: { type: "mcp_elicitation" } }] };
+    expect(continuationOf({ values: { messages }, tasks: [access, asking] })).toBe("settled");
   });
 
   it("only records the outcome when it already finished or paused", () => {

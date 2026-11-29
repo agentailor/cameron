@@ -1,4 +1,5 @@
 import type { TaskRunView } from "@/types/task";
+import { MISSING_ACCESS } from "@/lib/tasks/missingAccess";
 
 /** A run's own page: its record, and where a paused run is resumed. */
 export const runHref = (runId: string) => `/tasks/runs/${encodeURIComponent(runId)}`;
@@ -26,7 +27,9 @@ export function runNotice(run: TaskRunView): RunNotice {
         text:
           run.pauseReason === "server_request"
             ? "Run paused: a connected server is asking for your permission."
-            : "Run paused: an action needs your approval.",
+            : run.pauseReason === MISSING_ACCESS
+              ? "Run paused: a server it needs can't be used."
+              : "Run paused: an action needs your approval.",
         pending: false,
         link: to("Review"),
       };

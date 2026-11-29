@@ -37,7 +37,7 @@ const NeedsYou = ({ runs }: { runs: HomeRun[] }) => {
         <StatusDot tone="ok" />
         <span className="text-foreground text-sm font-semibold">Nothing needs you.</span>
         <span className="text-muted-foreground text-[13px]">
-          Approvals and questions from task runs land here.
+          Approvals, questions and missing access from task runs land here.
         </span>
       </div>
     );
@@ -62,7 +62,7 @@ const NeedsYou = ({ runs }: { runs: HomeRun[] }) => {
                     </span>
                   </div>
                   <div className="text-muted-foreground mt-1 text-xs">
-                    {pauseLine(run.pauseReason)} · started {when(run.startedAt)}
+                    {pauseLine(run.pauseReason, run.missingAccess)} · started {when(run.startedAt)}
                     {written + failed > 0 && ` · so far ${writesLine(run.writes)}`}
                   </div>
                   {run.summary && (

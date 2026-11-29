@@ -11,6 +11,17 @@ describe("needsYouTag", () => {
     expect(needsYouTag("server_request")).toBe("ANSWER");
   });
 
+  it("tags missing access CONNECT, naming the servers", () => {
+    expect(needsYouTag("missing_access")).toBe("CONNECT");
+    expect(
+      pauseLine("missing_access", [
+        { server: "mail", serverId: "id-mail", problem: "sign_in" },
+        { server: "notes", serverId: "id-notes", problem: "off" },
+      ]),
+    ).toBe("mail needs sign-in; notes is turned off");
+    expect(pauseLine("missing_access")).toBe("a server it needs can't be used");
+  });
+
   it("never claims an approval for a pause it doesn't recognise", () => {
     expect(needsYouTag("interrupt")).toBe("REVIEW");
     expect(needsYouTag(null)).toBe("REVIEW");

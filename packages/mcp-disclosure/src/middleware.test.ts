@@ -6,7 +6,11 @@ import type { ChatResult } from "@langchain/core/outputs";
 import { MemorySaver } from "@langchain/langgraph";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import { z } from "zod";
-import { mcpServerDisclosureMiddleware, MAX_LOAD_LIMIT } from "./middleware";
+import {
+  mcpServerDisclosureMiddleware,
+  MAX_LOAD_LIMIT,
+  type MissingAccessEvent,
+} from "./middleware";
 import { makeServer } from "./testing";
 import type { DisclosureOptions, DisclosureServer, ResolveMcpTool } from "./types";
 
@@ -87,10 +91,12 @@ function build(
     options = {},
     resolveTool = fakeResolver,
     using = servers,
+    onMissingAccess,
   }: {
     options?: Partial<DisclosureOptions>;
     resolveTool?: ResolveMcpTool;
     using?: DisclosureServer[];
+    onMissingAccess?: (event: MissingAccessEvent) => void;
   } = {},
 ) {
   const model = new ScriptedModel(script);
@@ -101,7 +107,9 @@ function build(
     tools: [fakeTool("log_expense")],
     systemPrompt: "You are Cameron.",
     checkpointer: new MemorySaver(),
-    middleware: [mcpServerDisclosureMiddleware({ servers: using, resolveTool, options, log })],
+    middleware: [
+      mcpServerDisclosureMiddleware({ servers: using, resolveTool, options, log, onMissingAccess }),
+    ],
   });
   const run = (thread: string, content = "hi") =>
     agent.invoke(
@@ -319,7 +327,12 @@ describe("disclosure", () => {
   describe("a loaded tool outlives its server", () => {
     const config = { configurable: { thread_id: "t1" } };
     const input = { messages: [{ role: "user", content: "hi" }] };
-    const make = (checkpointer: MemorySaver, using: DisclosureServer[], model: ScriptedModel) =>
+    const make = (
+      checkpointer: MemorySaver,
+      using: DisclosureServer[],
+      model: ScriptedModel,
+      onMissingAccess?: (event: MissingAccessEvent) => void,
+    ) =>
       createAgent({
         model,
         tools: [fakeTool("log_expense")],
@@ -329,6 +342,7 @@ describe("disclosure", () => {
             servers: using,
             resolveTool: fakeResolver,
             log: vi.fn(),
+            onMissingAccess,
           }),
         ],
       });
@@ -371,6 +385,20 @@ describe("disclosure", () => {
         server: "notes",
       });
       expect(connected).toEqual([]);
+    });
+
+    it("tells onMissingAccess, naming the server the definition was saved under", async () => {
+      const checkpointer = new MemorySaver();
+      await loadNotes(checkpointer);
+      const events: MissingAccessEvent[] = [];
+      const next = new ScriptedModel([{ tools: [["notes_search_notes", {}]] }]);
+      await make(checkpointer, [servers[0]], next, (e) => void events.push(e)).invoke(
+        input,
+        config,
+      );
+      expect(events).toEqual([
+        expect.objectContaining({ error: "server_unavailable", server: "notes" }),
+      ]);
     });
 
     it("handles a thread saved before definitions were, by name only", async () => {
@@ -464,5 +492,109 @@ describe("connecting on demand", () => {
     const { run } = build([{ tools: [["bank_drop_tables", {}]] }]);
     expect(toolResult(await run("t1"))).toMatchObject({ error: "unknown_tool" });
     expect(connected).toEqual([]);
+  });
+});
+
+describe("a server needing sign-in with no catalog (never signed in)", () => {
+  const mail: DisclosureServer = {
+    ...makeServer("mail", { authRequired: true }),
+    description: "Read my mailbox",
+    catalog: null,
+  };
+  const using = [makeServer("notes", { toolNames: ["search_notes"] }), mail];
+
+  it("is listed, marked as needing sign-in", async () => {
+    const { model, run } = build([], { using });
+    await run("t1");
+    expect(model.seen[0].system).toContain("- mail (sign-in required): Read my mailbox");
+    expect(model.seen[0].tools).toContain("load_tools");
+  });
+
+  it("is listed with no catalog and no description too", async () => {
+    const { model, run } = build([], { using: [{ ...mail, description: null }] });
+    await run("t1");
+    expect(model.seen[0].system).toContain("- mail (sign-in required): its tools are listed");
+  });
+
+  it("answers auth_required when load_tools is scoped to it", async () => {
+    const { run } = build([{ tools: [["load_tools", { query: "invoices", server: "mail" }]] }], {
+      using,
+    });
+    expect(toolResult(await run("t1"))).toMatchObject({ error: "auth_required", server: "mail" });
+  });
+
+  it("answers auth_required when the query names it, by name or description", async () => {
+    for (const query of ["mail invoices", "read my mailbox"]) {
+      const { run } = build([{ tools: [["load_tools", { query }]] }], { using });
+      expect(toolResult(await run("t1"))).toMatchObject({ error: "auth_required" });
+    }
+  });
+
+  it("is named in an unscoped search that matched nothing", async () => {
+    const { run } = build([{ tools: [["load_tools", { query: "kubernetes" }]] }], { using });
+    const result = toolResult(await run("t1"));
+    expect(result).toMatchObject({ ok: true, matched: 0 });
+    expect(result.signInRequired).toEqual([expect.objectContaining({ server: "mail" })]);
+    expect(result.toolNames).toEqual({ notes: ["search_notes"] });
+  });
+});
+
+describe("onMissingAccess", () => {
+  it("is told about load_tools answering auth_required, before the model sees it", async () => {
+    const events: MissingAccessEvent[] = [];
+    const { run } = build([{ tools: [["load_tools", { query: "read_file" }]] }], {
+      onMissingAccess: (e) => void events.push(e),
+    });
+    expect(toolResult(await run("t1"))).toMatchObject({ error: "auth_required" });
+    expect(events).toEqual([
+      expect.objectContaining({
+        error: "auth_required",
+        server: "files",
+        serverId: "id-files",
+        tool: "load_tools",
+      }),
+    ]);
+  });
+
+  it("is told about a call whose token expired", async () => {
+    const events: MissingAccessEvent[] = [];
+    const expired: ResolveMcpTool = async () => ({
+      ok: false,
+      error: "auth_required",
+      message: "Connect this server with OAuth first.",
+    });
+    const { run } = build([{ tools: [["notes_search_notes", {}]] }], {
+      resolveTool: expired,
+      onMissingAccess: (e) => void events.push(e),
+    });
+    await run("t1");
+    expect(events).toEqual([
+      expect.objectContaining({
+        server: "notes",
+        serverId: "id-notes",
+        tool: "notes_search_notes",
+      }),
+    ]);
+  });
+
+  it("is not called for a connection failure", async () => {
+    const onMissingAccess = vi.fn();
+    const failing: ResolveMcpTool = async () => ({ ok: false, error: "timeout", message: "slow" });
+    const { run } = build([{ tools: [["notes_search_notes", {}]] }], {
+      resolveTool: failing,
+      onMissingAccess,
+    });
+    await run("t1");
+    expect(onMissingAccess).not.toHaveBeenCalled();
+  });
+
+  it("stops the call when it throws: the error reaches the caller, not the model", async () => {
+    const { run, model } = build([{ tools: [["load_tools", { query: "read_file" }]] }], {
+      onMissingAccess: () => {
+        throw new Error("paused");
+      },
+    });
+    await expect(run("t1")).rejects.toThrow("paused");
+    expect(model.seen).toHaveLength(1);
   });
 });

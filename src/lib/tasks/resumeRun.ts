@@ -1,4 +1,10 @@
-import { DEFAULT_TASK_POLICY, toStatusWrite } from "@agentailor/agent-tasks";
+import {
+  DEFAULT_TASK_POLICY,
+  allowedFrom,
+  toStatusWrite,
+  type TaskDefinition,
+  type TaskRun,
+} from "@agentailor/agent-tasks";
 import type { Command } from "@langchain/langgraph";
 import { ensureAgent } from "@/lib/agent";
 import * as taskRepo from "@/lib/repositories/taskRepository";
@@ -9,9 +15,11 @@ import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import { tracingEnabled } from "@/lib/tracing/config";
 import { buildElicitationResume, buildResumeCommand } from "@/services/resumeInputs";
 import { recordRunError } from "@/services/agentService";
-import { grantsForThread, policyFor, syncTaskRun } from "./scheduler";
+import { executeTask, grantsForThread, policyFor, syncTaskRun } from "./scheduler";
 import { permanentFailureOf } from "./outcome";
-import { createResumer, type ResumeDeps } from "./resume";
+import { recheckRunAccess } from "./accessCheck";
+import { getTask } from "./registry";
+import { createResumer, prepareContinue, type ResumeDeps } from "./resume";
 
 /**
  * A paused task run resumed by the server, not by a browser tab: the run page posts the owner's
@@ -19,16 +27,42 @@ import { createResumer, type ResumeDeps } from "./resume";
  * See docs/TASKS.md.
  */
 
+/** Continue: the run goes through the task executor, as the scheduler runs it. */
+async function continueRun(run: TaskRun, task: TaskDefinition): Promise<void> {
+  const { timeoutMs } = await policyFor(run.taskName);
+  const outcome = await executeTask(task, run, {
+    attachRef: (ref) => taskRepo.attachRef(run.id, ref),
+    signal: AbortSignal.timeout(timeoutMs ?? DEFAULT_TASK_POLICY.timeoutMs),
+    attempt: run.attempts,
+    ...(run.ref ? { previousRef: run.ref } : {}),
+  });
+  await taskRepo.updateStatus(
+    run.id,
+    allowedFrom(outcome.status),
+    toStatusWrite(outcome, new Date()),
+  );
+}
+
 const deps: ResumeDeps = {
   getRun: taskRepo.getRun,
   claim: (runId) => taskRepo.claimResume(runId, new Date()),
 
   async prepare(run, input) {
+    if ("continue" in input) {
+      return prepareContinue(run, {
+        task: getTask,
+        recorded: taskRepo.getRunMissingAccess,
+        recheck: recheckRunAccess,
+        run: continueRun,
+      });
+    }
+    if (!run.ref) return { ok: false, error: "This run has no transcript to resume." };
     const threadId = run.ref;
     // The run's own grants, fixed when it started; never from the request.
     const agent = await ensureAgent({
       preApprovedTools: await grantsForThread(threadId),
       recordWritesFor: run.id,
+      pauseOnMissingAccess: true,
     });
 
     let command: Command;
@@ -61,8 +95,12 @@ const deps: ResumeDeps = {
   },
 
   async onError(run, error) {
-    const described = await recordRunError(run.ref, error);
+    // Continue may have started the run's thread after `run` was read.
+    const ref = run.ref ?? (await taskRepo.getRun(run.id))?.ref;
     const permanent = permanentFailureOf(error);
+    const described = ref
+      ? await recordRunError(ref, error)
+      : { message: error instanceof Error ? error.message : String(error) };
     const message = permanent?.status === "failed" ? permanent.error : described.message;
     await taskRepo.updateStatus(
       run.id,

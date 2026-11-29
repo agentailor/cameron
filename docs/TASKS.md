@@ -48,6 +48,8 @@ enabled.
 
 `executeTask` (`src/lib/tasks/scheduler.ts`):
 
+0. checks the servers the task needs ([Missing access](#missing-access), below): one that is
+   missing, turned off or signed out pauses the run there, before any thread or model call;
 1. creates a thread titled `<task> · <date>`, of kind `task` (the run page, below), and records it
    on the run (`task_run.thread_id`) before calling the model, so a run that fails still links to
    what it wrote;
@@ -58,7 +60,8 @@ enabled.
    approval" when it already ran. Briefs say nothing about approval;
 3. runs the agent to completion with `invoke`, passing the attempt's `signal` so a timeout or a
    shutdown really stops it, then reads the checkpoint: a pending approval is `paused`
-   (`reason: "approval"`), anything else `done`. An exception is `failed`, or retried (below).
+   (`reason: "approval"`), a server's question `server_request`, a call whose server can't be
+   used `missing_access`, anything else `done`. An exception is `failed`, or retried (below).
 
 The model is resolved first, so a missing model setup fails the run before any thread is made.
 
@@ -216,6 +219,59 @@ shutdown doesn't wait for it (it is recovered on the next start).
 A paused thread's pending calls come from the checkpoint's pending interrupt
 (`getPendingInterrupts` + `markPendingCalls` in `fetchThreadHistory`), so the run page shows them
 whenever it is opened, not only on a live stream.
+
+## Missing access
+
+A task run that needs a connected server it can't use pauses with `reason: "missing_access"`
+instead of letting the agent improvise (it used to report "there is no such server" and end
+`done`). The servers it waits on are saved on the run (`task_run.missing_access`, migration
+`0018_task_run_missing_access`), so Home and the run page name them without reading a checkpoint.
+Each entry is `{ server, serverId, problem }`, `problem` being `missing`, `off` or `sign_in`
+(`lib/tasks/missingAccess.ts`, a zero-import leaf the UI renders).
+
+**Before the run** (`checkTaskAccess` in `accessCheck.ts`, over the pure `access.ts`): the servers
+come from the task's `tools:` (a name that isn't Cameron's own is `server_tool`, matched to the
+longest server name prefixing it) and from its MCP grants (by the grant's server id, so a renamed
+server still counts). Every server is read, enabled or not, from stored state only: nothing
+connects. Missing, turned off, or OAuth `REQUIRED`/`EXPIRED` pauses the run without creating a
+thread or calling the model. A task that declares no server (one that finds its server with
+`load_tools`) is covered by the next part instead.
+
+**During the run**: the disclosure middleware calls `onMissingAccess` just before it would answer
+a call with `auth_required` (from `load_tools` or a tool call) or `server_unavailable`. For a task
+run (`pauseOnMissingAccess`, set by the executor and the server's resume, never in chat), it
+throws a `GraphInterrupt` whose value is `{ type: "missing_access", server, serverId, error,
+tool, toolCallId }` (`lib/agent/missingAccessPause.ts`). The model never sees the error. A
+connection failure or a timeout is not missing access: the model sees it as before.
+
+Why an interrupt, and why thrown rather than `interrupt()`:
+
+- **The call runs again.** A result the model already read can't be taken back; an interrupt
+  leaves the call without a result, so continuing re-runs it from the start. Each tool call is its
+  own task, so a sibling call's result is kept and not run twice.
+- **Continuing is `invoke(null)`, not a resume value.** `interrupt()` returns a resume value on
+  the next run and counts calls per task; the same call, once signed in, may hit a server's own
+  question (`mcp_elicitation`, also `interrupt()`), which would read Cameron's resume value as its
+  answer. A thrown interrupt consumes nothing: still signed out, the re-run throws again and the
+  run pauses again.
+
+**Precedence**: an approval, then a server's question, then missing access (`outcomeOf`). A
+question in the same step is answered first; the call missing access pauses again after.
+
+**Continue** is the third resume input, `{ "continue": true }` on the same endpoint with the same
+claim (`prepareContinue` in `resume.ts`):
+
+1. refused (400) unless the run paused on missing access: a grant, an approval or an answer never
+   continues it;
+2. the access is checked again (`recheckRunAccess`): what the run recorded (by server id, else by
+   name, since a server added back has a new id) and what its task needs now. Anything still
+   unusable is refused with 409 `access_missing`, naming it, and nothing is claimed;
+3. claimed like any resume, then run through `executeTask` with the task's timeout. That checks
+   access once more, then starts the run normally (it paused before it had a thread) or continues
+   it from its checkpoint (`continuationOf` reads a pause on missing access only as `resume`). The
+   outcome is recorded as the scheduler would.
+
+Nothing here signs in: the owner connects or turns the server on at `/connections`.
 
 ## The loop
 

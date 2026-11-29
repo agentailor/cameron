@@ -1,6 +1,7 @@
 /** The `/api/tasks` wire shapes. Type imports only, so client components can use them. */
 import type { MessageResponse } from "./message";
 import type { RunWriteView } from "./runWrite";
+import type { MissingAccess } from "@/lib/tasks/missingAccess";
 
 export interface TaskView {
   name: string;
@@ -91,6 +92,8 @@ export interface TaskRunDetail {
   writes: RunWriteView[];
   /** When the owner deleted the transcript; null while it has one. */
   threadDeletedAt: string | null;
+  /** While paused as missing access: the servers it waits on. */
+  missingAccess: MissingAccess[] | null;
 }
 
 export interface TasksResponse {

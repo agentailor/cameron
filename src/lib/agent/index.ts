@@ -27,6 +27,7 @@ import { loadDisclosureServers } from "@/lib/mcp/catalog";
 import { createToolResolver } from "@/lib/mcp/pool";
 import { approvalGateMiddleware } from "./approvalGate";
 import { runWritesMiddleware } from "./runWrites";
+import { pauseOnMissingAccess } from "./missingAccessPause";
 import * as runWriteRepo from "@/lib/repositories/runWriteRepository";
 import * as transactionRepo from "@/lib/repositories/transactionRepository";
 import { AGENT_RECURSION_LIMIT } from "./recursion";
@@ -98,7 +99,11 @@ async function buildAgent(cfg?: AgentConfigOptions) {
     : [approvalGateMiddleware({ preApproved: cfg?.preApprovedTools })];
   // Shows the model a list of capabilities and a tool once a search has loaded it, and runs a call
   // on a pooled connection. load_tools is not gated: it only changes visibility.
-  const disclosure = mcpServerDisclosureMiddleware(mcp);
+  // A task run pauses on a signed-out or gone server instead of letting the model improvise.
+  const disclosure = mcpServerDisclosureMiddleware({
+    ...mcp,
+    ...(cfg?.pauseOnMissingAccess ? { onMissingAccess: pauseOnMissingAccess } : {}),
+  });
   // Inside disclosure, so the retry sees the full tool list, loaded MCP tools included.
   // Context editing is innermost, so retries are trimmed too; it never touches the saved thread.
   // Tool failures is outermost, so it catches a throw from any tool or middleware below it.

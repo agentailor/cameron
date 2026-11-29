@@ -56,7 +56,9 @@ state and the thread lifecycle is unchanged. The first message creates the threa
 adopted with `replaceState`, and the same `Thread` shows the conversation with no remount.
 
 - **Needs you** (the only amber block, `ApprovalCard`): every paused run, tagged **APPROVE** (an
-  approval) or **ANSWER** (a connected server's question; an answer is never an approval), with
+  approval), **ANSWER** (a connected server's question; an answer is never an approval) or
+  **CONNECT** (a server it needs is missing, off or signed out, named from
+  `task_run.missing_access`: "mail needs sign-in"), with
   the task, what it waits on, when the run started, what it wrote so far, its summary, and
   **Review** / **Answer** to the run page. A pause of any other kind is tagged **REVIEW**, so a
   tag never claims an approval it isn't. There is no paused-at time yet: the line says when the
@@ -104,5 +106,10 @@ status, then a main column and an aside (one column below `lg`).
   stay local until every call has one; **Resume run** sends them together (it reads **Send back to
   Cameron** when one is a denial, since a denial sends the step back). A refusal is shown on the
   bar and the decisions reset.
+- **Missing access** (`MissingAccessCard.tsx`, amber like the other stops): the servers the run
+  waits on, each with what to do ("mail needs sign-in · connect it in Connections"), **Open Connections** and
+  **Continue**. Continue posts `{ continue: true }`; the server checks again first, and a
+  refusal ("Still can't continue: mail needs sign-in…") shows under the bar. The paused call shows
+  in the transcript as not finished: Continue runs it again.
 - While the run is `running` the page polls every 2 s and says it can be closed.
 - Not yet: "Ask about this run".

@@ -1,5 +1,6 @@
 /** The `GET /api/home` wire shape. Type imports only, so client components can use them. */
 import type { TaskRunStatus } from "./task";
+import type { MissingAccess } from "@/lib/tasks/missingAccess";
 
 /** What a run wrote, from its recorded writes. */
 export interface WriteCounts {
@@ -22,6 +23,8 @@ export interface HomeRun {
   finishedAt: string | null;
   /** The run's last agent message with text, saved when it settled; null before then. */
   summary: string | null;
+  /** While paused as missing access: the servers it waits on. */
+  missingAccess: MissingAccess[] | null;
   writes: WriteCounts;
 }
 

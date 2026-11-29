@@ -1,4 +1,5 @@
-import type { TaskRun } from "@agentailor/agent-tasks";
+import type { TaskDefinition, TaskRun } from "@agentailor/agent-tasks";
+import { MISSING_ACCESS, describeAll, type MissingAccess } from "./missingAccess";
 import type { ApprovalDecision } from "@/types/message";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
 
@@ -8,28 +9,41 @@ import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
  * without a database. See docs/TASKS.md.
  */
 
-/** The owner's answer to what the run is paused on: approvals or a server's question, never both. */
+/**
+ * The owner's answer to what the run is paused on: approvals, a server's question, or Continue
+ * once the access it was missing is fixed. Never more than one.
+ */
 export type ResumeInput =
   | { decisions: Record<string, ApprovalDecision> }
-  | { answers: ElicitationAnswers };
+  | { answers: ElicitationAnswers }
+  | { continue: true };
 
-export type ResumeRefusalCode = "not_found" | "not_paused" | "already_resuming" | "refused";
+export type ResumeRefusalCode =
+  | "not_found"
+  | "not_paused"
+  | "already_resuming"
+  | "refused"
+  /** Continue while a server the run needs still can't be used. */
+  | "access_missing";
 
 export type ResumeResult = { ok: true } | { ok: false; code: ResumeRefusalCode; message: string };
 
 /** What a validated resume runs; `prepare` builds it before anything is claimed. */
 export type PreparedResume =
   | { ok: true; execute: () => Promise<void> }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: "refused" | "access_missing" };
 
 export interface ResumeDeps {
   getRun(runId: string): Promise<TaskRun | null>;
-  /** Checks the input against what the run's thread is paused on; refuses on any doubt. */
-  prepare(run: TaskRun & { ref: string }, input: ResumeInput): Promise<PreparedResume>;
+  /**
+   * Checks the input against what the run is paused on; refuses on any doubt. `ref` is absent
+   * only for Continue on a run that paused before it started.
+   */
+  prepare(run: TaskRun, input: ResumeInput): Promise<PreparedResume>;
   /** `paused` -> `running`, compare-and-set: false when another resume took it first. */
   claim(runId: string): Promise<boolean>;
   /** The detached run threw: record it on the run and its thread. */
-  onError(run: TaskRun & { ref: string }, error: unknown): Promise<void>;
+  onError(run: TaskRun, error: unknown): Promise<void>;
 }
 
 export const ALREADY_RESUMING =
@@ -46,14 +60,17 @@ export function createResumer(deps: ResumeDeps) {
     if (run.status === "running") {
       return { ok: false, code: "already_resuming", message: "This run is already running." };
     }
-    if (run.status !== "paused" || !run.ref) {
+    // A run paused before it started has no thread: only Continue can start it.
+    if (run.status !== "paused" || (!run.ref && !("continue" in input))) {
       return { ok: false, code: "not_paused", message: "This run isn't waiting for you." };
     }
-    const target = run as TaskRun & { ref: string };
+    const target = run;
 
     // Validated before the claim, so a refused answer leaves the run paused and untouched.
     const prepared = await deps.prepare(target, input);
-    if (!prepared.ok) return { ok: false, code: "refused", message: prepared.error };
+    if (!prepared.ok) {
+      return { ok: false, code: prepared.code ?? "refused", message: prepared.error };
+    }
 
     // The database decides between two resumes of the same pause; only one gets past this.
     if (!(await deps.claim(runId))) {
@@ -76,4 +93,36 @@ export function createResumer(deps: ResumeDeps) {
     /** Resumes still running in this process. */
     running: () => [...inFlight.values()],
   };
+}
+
+export interface ContinueDeps {
+  task(name: string): TaskDefinition | null | undefined;
+  /** What the run recorded when it paused. */
+  recorded(runId: string): Promise<MissingAccess[] | null>;
+  /** The recorded servers and the task's own, checked again now; the unusable ones. */
+  recheck(task: TaskDefinition, recorded: MissingAccess[]): Promise<MissingAccess[]>;
+  /** Runs the task as a run does: from the start, or from its checkpoint. */
+  run(run: TaskRun, task: TaskDefinition): Promise<void>;
+}
+
+export const NOT_MISSING_ACCESS =
+  "This run isn't waiting on access to a server: answer what it is waiting on instead.";
+
+export const stillMissing = (missing: readonly MissingAccess[]) =>
+  `Still can't continue: ${describeAll(missing)}. Fix it on the Connections page, then Continue.`;
+
+/**
+ * Continue on a run paused as missing access: refused while anything it needs still can't be
+ * used, so nothing is claimed. A run that paused before it started starts normally; one that
+ * paused mid-run continues from its checkpoint, re-running the calls that paused.
+ */
+export async function prepareContinue(run: TaskRun, deps: ContinueDeps): Promise<PreparedResume> {
+  if (run.pauseReason !== MISSING_ACCESS) return { ok: false, error: NOT_MISSING_ACCESS };
+  const task = deps.task(run.taskName);
+  if (!task) return { ok: false, error: "The task's file is gone, so the run can't continue." };
+  const missing = await deps.recheck(task, (await deps.recorded(run.id)) ?? []);
+  if (missing.length > 0) {
+    return { ok: false, code: "access_missing", error: stillMissing(missing) };
+  }
+  return { ok: true, execute: () => deps.run(run, task) };
 }
