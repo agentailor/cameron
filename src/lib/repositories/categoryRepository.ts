@@ -70,6 +70,32 @@ export async function create(input: CreateCategoryInput): Promise<Category> {
   }
 }
 
+/**
+ * The category with this name, created if missing. Never throws on a concurrent create of the
+ * same name: the loser reads the winner's row (parallel tool calls in one step, #95).
+ */
+export async function getOrCreate(name: string): Promise<{ category: Category; created: boolean }> {
+  const existing = await getByName(name);
+  if (existing) return { category: existing, created: false };
+  const timestamp = now();
+  const [row] = await db
+    .insert(categories)
+    .values({
+      id: crypto.randomUUID(),
+      name,
+      icon: null,
+      color: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    })
+    .onConflictDoNothing({ target: categories.name })
+    .returning();
+  if (row) return { category: toDomain(row), created: true };
+  const raced = await getByName(name);
+  if (!raced) throw new Error(`Category "${name}" conflicted but could not be read back`);
+  return { category: raced, created: false };
+}
+
 /** Delete a category. Returns true if a row was removed, false if it did not exist. */
 export async function remove(id: string): Promise<boolean> {
   const rows = await db

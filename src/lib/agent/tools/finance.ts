@@ -21,10 +21,8 @@ async function resolveCategory(
 ): Promise<{ id: string | null; name: string | null; created: boolean }> {
   const trimmed = name?.trim();
   if (!trimmed) return { id: null, name: null, created: false };
-  const existing = await categoryRepo.getByName(trimmed);
-  if (existing) return { id: existing.id, name: existing.name, created: false };
-  const created = await categoryRepo.create({ name: trimmed });
-  return { id: created.id, name: created.name, created: true };
+  const { category, created } = await categoryRepo.getOrCreate(trimmed);
+  return { id: category.id, name: category.name, created };
 }
 
 const accountEnum = z.enum(["CHECKING", "SAVINGS", "CREDIT", "CASH"]);

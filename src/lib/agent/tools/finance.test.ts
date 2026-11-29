@@ -10,8 +10,8 @@ vi.mock("@/lib/repositories/transactionRepository", () => ({
   list: vi.fn(),
 }));
 vi.mock("@/lib/repositories/categoryRepository", () => ({
-  create: vi.fn(),
   getByName: vi.fn(),
+  getOrCreate: vi.fn(),
 }));
 
 const transactionRepo = await import("@/lib/repositories/transactionRepository");
@@ -117,7 +117,10 @@ describe("query_transactions", () => {
 describe("log_expense", () => {
   it("echoes back everything it recorded so the agent can confirm it", async () => {
     const occurredAt = new Date("2026-07-05T09:30:00.000Z");
-    vi.mocked(categoryRepo.getByName).mockResolvedValue(makeCategory({ name: "Coffee" }));
+    vi.mocked(categoryRepo.getOrCreate).mockResolvedValue({
+      category: makeCategory({ name: "Coffee" }),
+      created: false,
+    });
     vi.mocked(transactionRepo.create).mockResolvedValue(
       makeTransaction({ amount: 4.5, note: "Café du coin", occurredAt, currency: "EUR" }),
     );
@@ -171,8 +174,10 @@ describe("log_expense", () => {
 
   // log_expense creates categories inline, while create_category is approval-gated.
   it("reports when logging created a new category as a side effect", async () => {
-    vi.mocked(categoryRepo.getByName).mockResolvedValue(null);
-    vi.mocked(categoryRepo.create).mockResolvedValue(makeCategory({ name: "Coffee Shops" }));
+    vi.mocked(categoryRepo.getOrCreate).mockResolvedValue({
+      category: makeCategory({ name: "Coffee Shops" }),
+      created: true,
+    });
     vi.mocked(transactionRepo.create).mockResolvedValue(makeTransaction());
 
     const result = await callTool(logExpense, {
@@ -184,5 +189,33 @@ describe("log_expense", () => {
     });
 
     expect(result.categoryCreated).toBe("Coffee Shops");
+  });
+
+  // #95: several calls in one step with the same new category used to fail all but one.
+  it("logs every parallel call that names the same new category", async () => {
+    const probe = makeCategory({ id: "cat-probe", name: "Probe" });
+    vi.mocked(categoryRepo.getOrCreate)
+      .mockResolvedValueOnce({ category: probe, created: true })
+      .mockResolvedValue({ category: probe, created: false });
+    vi.mocked(transactionRepo.create).mockResolvedValue(makeTransaction());
+
+    const results = await Promise.all(
+      [1, 2, 3].map((n) =>
+        callTool(logExpense, {
+          amount: n,
+          type: "expense",
+          note: `probe ${n}`,
+          account: "CASH",
+          category: "Probe",
+        }),
+      ),
+    );
+
+    expect(results.every((r) => r.ok === true)).toBe(true);
+    expect(results.filter((r) => r.categoryCreated === "Probe")).toHaveLength(1);
+    expect(transactionRepo.create).toHaveBeenCalledTimes(3);
+    for (const call of vi.mocked(transactionRepo.create).mock.calls) {
+      expect(call[0]).toMatchObject({ categoryId: "cat-probe" });
+    }
   });
 });
