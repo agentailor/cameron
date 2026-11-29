@@ -10,6 +10,7 @@ import {
   jsonb,
   timestamp,
   uniqueIndex,
+  index,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -246,6 +247,8 @@ export const taskRuns = pgTable(
     attempts: integer("attempts").default(1).notNull(),
     // The grants this run started with, kept for its retries and resumes; NULL until it starts.
     grantedTools: text("granted_tools").array(),
+    // Set when the owner deleted the run's thread from its page; `thread_id` is cleared then.
+    threadDeletedAt: timestamp("thread_deleted_at", { precision: 3, mode: "string" }),
   },
   (table) => [uniqueIndex("task_run_slot_key").on(table.taskName, table.slot)],
 );
@@ -268,4 +271,32 @@ export const toolGrants = pgTable(
       .notNull(),
   },
   (table) => [uniqueIndex("tool_grant_key").on(table.scopeKind, table.scopeId, table.tool)],
+);
+
+/**
+ * A write a task run made: a gated tool that ran because the run was granted it, or because the
+ * owner approved it on the run page. Written where the call returns (`runWritesMiddleware`), so
+ * the record never depends on the agent's report. Not granted to `cameron_analytics`.
+ * See docs/TASKS.md.
+ */
+export const taskRunWrites = pgTable(
+  "task_run_write",
+  {
+    id: text("id").primaryKey().notNull(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => taskRuns.id, { onDelete: "cascade" }),
+    toolCallId: text("tool_call_id").notNull(),
+    tool: text("tool").notNull(),
+    // `granted`: ran without asking. `approved`: the owner approved it on the run page.
+    source: text("source").notNull(),
+    args: jsonb("args").notNull(),
+    result: jsonb("result"),
+    // What an undo removes: `{ id, version }[]`, the rows as they were right after the write.
+    // NULL for a tool with no undo.
+    targets: jsonb("targets"),
+    createdAt: timestamp("created_at", { precision: 3, mode: "string" }).notNull(),
+    undoneAt: timestamp("undone_at", { precision: 3, mode: "string" }),
+  },
+  (table) => [index("task_run_write_run_id_idx").on(table.runId)],
 );

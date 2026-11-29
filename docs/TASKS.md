@@ -122,6 +122,56 @@ creates it; migration `0015_thread_kind` marks the older ones from `task_run.thr
 
 A follow-up conversation about a run ("Ask about this run", a new chat linked to it) is not built.
 
+## What a run wrote
+
+The agent's report can't be relied on to say what a run wrote while the owner was away, so the
+run keeps its own record: **`task_run_write`** (migration `0016_task_run_writes`), one row per
+gated call that ran, shown on the run page as **Written by this run**.
+
+- **Written where the call returns.** `runWritesMiddleware` (`src/lib/agent/runWrites.ts`) is
+  installed only for a task run (`recordWritesFor: run.id`, by the scheduler and the server-owned
+  resume) and sits outermost, so it records the result the model saw, a `tool_failed` one
+  included. It records a call only if `requiresApproval(name)`: built-in writes and every MCP tool,
+  never a read.
+- **Granted or approved.** `source` is `granted` when the run's grants let it through
+  (`pausesFor` says no pause, the gate's own rule) and `approved` when the owner approved it on the
+  run page. A denied call never runs, so it is never recorded. Chat writes aren't recorded.
+- **Each row keeps** the tool, its arguments, its result (parsed JSON, else the text), the time,
+  and for a write with an undo the rows it created with their `version` (`updated_at`) read right
+  after the write. A failure to record is logged, not thrown: the write already happened, and
+  failing the run would retry it.
+- A call interrupted mid-way (a server's question, an abort) is recorded only if and when it
+  returns.
+
+### Undo
+
+**Undo is a closed catalog**, `UNDO_CATALOG` in `src/lib/tasks/undo.ts` (a zero-import leaf,
+keyed by tool name like the tool renderers): a tool not listed has no undo. It holds
+`log_expense` and `log_from_document`, each one transaction row, undone by deleting that row. An
+MCP tool never gets one: it may write where Cameron can't see or reverse it (send mail, create an
+event), so its row says what happened and reversing it is the owner's job in that service.
+`undo.test.ts` pins the catalog to registered built-in writes.
+
+- **The owner's action only**: a button on the run page, `POST
+/api/tasks/runs/{id}/writes/{writeId}/undo`. No tool calls it and no grant covers it.
+- **Guarded**: `undoWrite` (`src/lib/tasks/writes.ts`, pure) goes through
+  `transactionRepository.removeManyIfUnchanged` with the versions recorded after the write. A row
+  the owner edited since is `changed` and one already deleted is `already_deleted`, and nothing is
+  deleted (409). A done undo sets `undone_at`; a second one is `already_undone`.
+- Undoing a logged expense leaves a category it created, and a document's row: a deleted
+  transaction frees its document, so the receipt can be logged again.
+- Later: `import_transactions_csv` (its imported rows) and `update_transaction` (needs a
+  before-snapshot). Not planned: `create_category`, `set_config`.
+
+### Deleting a run's transcript
+
+`DELETE /api/tasks/runs/{id}/thread` (the run page, after a confirm) deletes a **done or failed**
+run's thread from both stores, checkpoints first (`deleteThreadCheckpoints`, then
+`threadRepo.remove`), as the chat's delete does. A paused or running run is refused: it still
+needs its thread. The run keeps its record and its writes; `thread_id` is cleared and
+`thread_deleted_at` set, so the page says the transcript was deleted rather than never written.
+The report goes with the thread, since it is read from it.
+
 ## Resuming a paused run
 
 The package never resumes; Cameron does, on the server. The run page shows what the run is paused

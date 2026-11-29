@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Account, TransactionType } from "@/types/finance";
 import { callTool, makeCategory, makeTransaction, makeTransactions } from "./testing";
+import { undoFor } from "@/lib/tasks/undo";
 
 /** Contract tests for the finance tools — repositories stubbed. See docs/TESTING.md. */
 
@@ -139,6 +140,18 @@ describe("log_expense", () => {
       category: "Coffee",
       occurredAt: occurredAt.toISOString(),
     });
+  });
+
+  // A task run's undo deletes the row its result names (lib/tasks/undo.ts).
+  it("names the row it created the way the undo catalog reads it", async () => {
+    vi.mocked(transactionRepo.create).mockResolvedValue(makeTransaction({ id: "txn-9" }));
+    const result = await callTool(logExpense, {
+      amount: 1,
+      type: "expense",
+      note: "x",
+      account: "CASH",
+    });
+    expect(undoFor("log_expense")!.createdTransactions(result)).toEqual(["txn-9"]);
   });
 
   it("writes the amount in major units, as given", async () => {

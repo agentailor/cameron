@@ -71,6 +71,8 @@ to show it). Many servers don't set it, so the page warns rather than refuses.
   the run's grants from its thread (`grantsForThread`). Never from the request:
   `approvalGate.test.ts` pins that neither the resume route nor the stream route can carry them.
   Ordinary chat has none, and the stream refuses a task's thread.
+- **What ran under a grant is recorded**, per run, as `granted` (approved calls as `approved`),
+  MCP tools included, and shown on the run page. See [TASKS.md](TASKS.md#what-a-run-wrote).
 - **A grant never answers a server's question.** A granted MCP call skips the approval gate, but
   a question its server asks mid-call (MCP elicitation) still pauses the run, with reason
   `server_request`. See [MCP_ELICITATION.md](MCP_ELICITATION.md).
@@ -88,5 +90,6 @@ refused every resume.
 - Conditions on a call ("import up to 10 rows", "expenses up to €100"), checked against the call's
   real arguments. That deliberately changes the rule that approval never depends on arguments,
   which exists so a _model-written_ flag can't decide approval; an owner-set bound is different.
-- A record of what ran under a grant, with undo where it can be done: the review side of "an
-  approval queue for actions taken while unattended".
+- Undo for more than one-row writes. What ran under a grant is recorded per run, with undo for
+  `log_expense` and `log_from_document` only: see
+  [TASKS.md](TASKS.md#what-a-run-wrote).

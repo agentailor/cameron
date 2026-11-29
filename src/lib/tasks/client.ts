@@ -8,6 +8,7 @@ import type {
   TaskView,
 } from "@/types/task";
 import type { ApprovalDecision } from "@/types/message";
+import type { RunWriteView } from "@/types/runWrite";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
 
 export const TASKS_QUERY_KEY = ["tasks"] as const;
@@ -93,4 +94,17 @@ export function resumeRun(
     "POST",
     body,
   );
+}
+
+/** The owner's undo of one write the run made; refused with a message, deleting nothing. */
+export function undoRunWrite(runId: string, writeId: string) {
+  return send<RunWriteView>(
+    `/api/tasks/runs/${encodeURIComponent(runId)}/writes/${encodeURIComponent(writeId)}/undo`,
+    "POST",
+  );
+}
+
+/** Delete a finished run's transcript; the run's record and writes stay. */
+export function deleteRunThread(runId: string) {
+  return send<{ success: true }>(`/api/tasks/runs/${encodeURIComponent(runId)}/thread`, "DELETE");
 }

@@ -3,6 +3,7 @@ import { registry } from "@/lib/api/openapi/registry";
 import { ErrorResponse } from "@/lib/api/openapi/common";
 import { HistoryMessage } from "@/app/api/agent/history/[threadId]/schema";
 import { TaskRunResponse } from "../../schema";
+import { RunWriteResponse } from "./writes/[writeId]/undo/schema";
 
 const jsonBody = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schema } } });
 
@@ -27,6 +28,12 @@ export const TaskRunDetailResponse = z
       .openapi({ description: "Why the run's last turn failed, as saved on its thread" }),
     messages: z.array(HistoryMessage).openapi({
       description: "The run's thread, with pending approvals and server questions marked",
+    }),
+    writes: z.array(RunWriteResponse).openapi({
+      description: "Every gated call the run made, granted or approved, in the order they ran",
+    }),
+    threadDeletedAt: z.string().nullable().openapi({
+      description: "When the owner deleted the run's transcript; null while it has one",
     }),
   })
   .openapi("TaskRunDetail");

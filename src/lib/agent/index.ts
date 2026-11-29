@@ -26,6 +26,9 @@ import { elicitationNoteMiddleware } from "./elicitationNotes";
 import { loadDisclosureServers } from "@/lib/mcp/catalog";
 import { createToolResolver } from "@/lib/mcp/pool";
 import { approvalGateMiddleware } from "./approvalGate";
+import { runWritesMiddleware } from "./runWrites";
+import * as runWriteRepo from "@/lib/repositories/runWriteRepository";
+import * as transactionRepo from "@/lib/repositories/transactionRepository";
 import { AGENT_RECURSION_LIMIT } from "./recursion";
 
 async function loadStoredMcp() {
@@ -100,7 +103,24 @@ async function buildAgent(cfg?: AgentConfigOptions) {
   // Context editing is innermost, so retries are trimmed too; it never touches the saved thread.
   // Tool failures is outermost, so it catches a throw from any tool or middleware below it.
   // Elicitation notes mark a result whose server request the owner declined.
+  // A task run's writes are recorded where they return; outermost, so it sees the final result.
+  const runWrites =
+    cfg?.recordWritesFor && !cfg.bypassApprovalForEval
+      ? [
+          runWritesMiddleware({
+            runId: cfg.recordWritesFor,
+            preApproved: cfg.preApprovedTools ?? [],
+            record: runWriteRepo.record,
+            versionsOf: async (ids) =>
+              (await transactionRepo.getManyByIds(ids)).map((r) => ({
+                id: r.id,
+                version: r.version,
+              })),
+          }),
+        ]
+      : [];
   const middleware = [
+    ...runWrites,
     toolFailureMiddleware(),
     elicitationNoteMiddleware(),
     disclosure,
