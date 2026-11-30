@@ -271,13 +271,14 @@ LangChain.
   where the run settles, so Home reads no checkpoint.
 - `task_setting` / `task_run` / `task_run_write` are not granted to `cameron_analytics`.
 
-### Channels (`packages/agent-channels`, v9, in progress)
+### Channels (`packages/agent-channels`, v9)
 
-Email to and from the owner, over Resend Inboxes. The package, its Resend adapter
-(`@agentailor/agent-channels/resend`), storage, the `/email` Setup page, outbound alerts and the
-inbox (an email from the owner becomes a run, answered in its thread) exist —
-[README](packages/agent-channels/README.md). Same rules as `agent-tasks`: no app code,
-no database client, no LangChain, no dependencies.
+Email to and from the owner, over Resend Inboxes: an email from the owner becomes a run on its
+own thread, answered in that conversation, and Cameron alerts the owner about task runs. The
+whole picture is [docs/CHANNELS.md](docs/CHANNELS.md); adding another email provider is
+[docs/EMAIL_PROVIDERS.md](docs/EMAIL_PROVIDERS.md). The generic half is the workspace package
+([README](packages/agent-channels/README.md)). Same rules as `agent-tasks`: no app code, no
+database client, no LangChain, no dependencies.
 
 - **Sending has no recipient parameter**: `createChannel` always writes to the owner, read on
   every send. **The owner can have several addresses** (`OwnerSource` returns one or a list;
