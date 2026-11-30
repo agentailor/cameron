@@ -294,11 +294,15 @@ no database client, no LangChain, no dependencies.
 - **Email runs are runs** (migration `0020`): `task_run.source_kind` is `task` or `channel`; a
   channel run has `task_name` = the channel, `trigger` = `message` and `source_ref` = the
   provider's message id (unique per channel). The table keeps its v8 name. **Every task-only query
-  filters `source_kind = 'task'`** (`listRunning`, `hasOpenRun`, `listRuns`, the outbox's
+  filters `source_kind = 'task'`** (`listRunning`, `hasOpenRun`, the outbox's
   `listNotifiable`): the scheduler would otherwise recover an email run as a task whose file is
-  gone. The slot index is partial, so `claimRun`'s ON CONFLICT names its predicate. Grants and
-  limits follow the source (`grantScopeOf`, `policyForRun`); the run page and Home label it
-  (`runSource.ts`). `channel_message.run_thread_id` maps a provider thread to the Cameron thread
+  gone. **So email runs recover themselves**: `startChannels` fails every channel run still
+  `running` from before boot (`failInterruptedChannelRuns`), or it would stay running forever.
+  The outbox does not alert email runs yet; their in-thread replies come with the inbox handler.
+  The slot index is partial, so `claimRun`'s ON CONFLICT names its predicate. Grants and
+  limits follow the source (`grantScopeOf`, `policyForRun`); `/tasks`' run list includes email
+  runs, and the run page, Home and `/tasks` label them (`runSource.ts`, `runTitle`); per-task
+  views filter on `source`. `channel_message.run_thread_id` maps a provider thread to the Cameron thread
   (`findRunThread`), so a reply continues the conversation.
 - **Storage** (migration `0018_channels`): `channel_setting`, one row per channel (addresses,
   alert toggles, `include_figures`, `enabled_at` = the poller's `notBefore`), via

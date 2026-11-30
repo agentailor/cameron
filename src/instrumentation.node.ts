@@ -36,5 +36,17 @@ export async function startTasks() {
 /** The email outbox. Email is off until the owner turns it on, so this sends nothing by default. */
 export async function startChannels() {
   const { startNotifier } = await import("./lib/channels/notifier");
+  const { failInterruptedChannelRuns } = await import("./lib/repositories/taskRepository");
+  // A channel run runs in this process; one still running at startup lost it (the scheduler
+  // recovers task runs only).
+  try {
+    const failed = await failInterruptedChannelRuns(
+      new Date(),
+      "Interrupted: Cameron restarted while this run was working.",
+    );
+    if (failed > 0) console.warn(`[channels] Marked ${failed} interrupted email run(s) failed.`);
+  } catch (error) {
+    console.error("[channels] Failing interrupted runs failed:", error);
+  }
   startNotifier();
 }

@@ -3,6 +3,11 @@ import type { TaskRunView } from "@/types/task";
 /** How a run's origin reads on screen. Pure: the run page, Home and /tasks share it. */
 type RunOrigin = Pick<TaskRunView, "source" | "trigger">;
 
+/** The run's name in a list: its task, or "email message" for a message on the email channel. */
+export function runTitle(run: RunOrigin & { taskName: string }): string {
+  return run.source === "channel" ? `${run.taskName} message` : run.taskName;
+}
+
 /** The short trigger word: "Run now", "email", "schedule". */
 export function triggerLabel(run: RunOrigin): string {
   if (run.trigger === "manual") return "Run now";

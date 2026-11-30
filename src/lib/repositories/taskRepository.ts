@@ -178,12 +178,11 @@ export async function detachThread(runId: string, threadId: string, at: Date): P
   return rows.length > 0;
 }
 
-/** Task runs, most recent first. */
+/** Every run, task or channel, most recent first. */
 export async function listRuns(options: { limit?: number } = {}): Promise<AppRun[]> {
   const rows = await db
     .select()
     .from(taskRuns)
-    .where(isTask)
     .orderBy(desc(taskRuns.startedAt), desc(taskRuns.id))
     .limit(options.limit ?? 50);
   return rows.map(toDomain);
@@ -228,7 +227,7 @@ export async function listNotifiable(options: {
     .leftJoin(taskSettings, eq(taskSettings.taskName, taskRuns.taskName))
     .where(
       and(
-        isTask, // a channel run replies in its own thread instead
+        isTask, // channel runs are not alerted yet: replies in their thread come with the inbox handler
         inArray(taskRuns.status, ["paused", "failed", "done"]),
         gt(taskRuns.statusChangedAt, column(options.after)),
       ),
@@ -397,6 +396,26 @@ export async function listRunning(): Promise<AppRun[]> {
     .where(and(isTask, eq(taskRuns.status, "running")))
     .orderBy(asc(taskRuns.startedAt), asc(taskRuns.id));
   return rows.map(toDomain);
+}
+
+/**
+ * Fail every channel run still `running` that started before `before`. Channel runs run inside the
+ * process and the scheduler recovers task runs only, so at startup these have nothing behind them.
+ */
+export async function failInterruptedChannelRuns(before: Date, error: string): Promise<number> {
+  const now = column(new Date());
+  const rows = await db
+    .update(taskRuns)
+    .set({ status: "failed", pauseReason: null, error, finishedAt: now, statusChangedAt: now })
+    .where(
+      and(
+        eq(taskRuns.sourceKind, "channel"),
+        eq(taskRuns.status, "running"),
+        sql`${taskRuns.startedAt} < ${column(before)}`,
+      ),
+    )
+    .returning({ id: taskRuns.id });
+  return rows.length;
 }
 
 export async function restartRun(

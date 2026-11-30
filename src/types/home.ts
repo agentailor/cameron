@@ -17,7 +17,9 @@ export interface HomeRun {
   status: TaskRunStatus;
   pauseReason: string | null;
   error: string | null;
-  trigger: "schedule" | "manual";
+  /** What started it: a task, or a message on a channel. */
+  source: "task" | "channel";
+  trigger: "schedule" | "manual" | "message";
   startedAt: string;
   finishedAt: string | null;
   /** The run's last agent message with text, saved when it settled; null before then. */

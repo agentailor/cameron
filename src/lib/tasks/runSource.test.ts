@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { grantsHref, runKindLabel, slotLabel, triggerLabel } from "./runSource";
+import { grantsHref, runKindLabel, runTitle, slotLabel, triggerLabel } from "./runSource";
 
 const task = { source: "task", trigger: "schedule" } as const;
 const now = { source: "task", trigger: "manual" } as const;
@@ -19,5 +19,10 @@ describe("run origin labels", () => {
   it("sends an email run's grants to the email page", () => {
     expect(grantsHref(email)).toBe("/email");
     expect(grantsHref(task)).toBe("/tasks");
+  });
+
+  it("names an email run after its channel, never as a task", () => {
+    expect(runTitle({ ...email, taskName: "email" })).toBe("email message");
+    expect(runTitle({ ...task, taskName: "weekly-review" })).toBe("weekly-review");
   });
 });

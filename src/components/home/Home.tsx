@@ -10,6 +10,7 @@ import { ApprovalCard } from "@/components/ui/approvalCard";
 import { primaryButton } from "@/components/ui/formStyles";
 import { Panel, RUN_STATUS, StatusDot, tagClass } from "@/components/ui/panel";
 import { runHref } from "@/components/tasks/runNotice";
+import { runTitle } from "@/lib/tasks/runSource";
 import type { HomeResponse, HomeRun, HomeTask } from "@/types/home";
 import { ChatHero, ExamplePrompts } from "./ChatHero";
 import { needsYouTag, pauseLine, plainSummary, showsTasks, writesLine } from "./homeView";
@@ -37,7 +38,7 @@ const NeedsYou = ({ runs }: { runs: HomeRun[] }) => {
         <StatusDot tone="ok" />
         <span className="text-foreground text-sm font-semibold">Nothing needs you.</span>
         <span className="text-muted-foreground text-[13px]">
-          Approvals and questions from task runs land here.
+          Approvals and questions from task runs and email land here.
         </span>
       </div>
     );
@@ -58,7 +59,7 @@ const NeedsYou = ({ runs }: { runs: HomeRun[] }) => {
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className={tagClass("waiting")}>{tag}</span>
                     <span className="text-foreground font-mono text-[13px] font-semibold">
-                      {run.taskName}
+                      {runTitle(run)}
                     </span>
                   </div>
                   <div className="text-muted-foreground mt-1 text-xs">
@@ -93,7 +94,7 @@ const RecentRun = ({ run }: { run: HomeRun }) => {
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-          <span className="text-foreground font-mono text-[13px] font-medium">{run.taskName}</span>
+          <span className="text-foreground font-mono text-[13px] font-medium">{runTitle(run)}</span>
           <span
             className={`text-xs ${run.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
           >
