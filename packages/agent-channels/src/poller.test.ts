@@ -211,6 +211,9 @@ describe("tick", () => {
     expect(adapter.listCalls).toEqual([{ since }]);
     expect(handledIds(handle)).toEqual(["new"]);
     expect(store.find("email", "old")).toBeUndefined();
+
+    await poller.tick();
+    expect(adapter.fetches.filter((id) => id === "old")).toHaveLength(1); // not fetched again
   });
 
   it("skips a channel that can't receive", async () => {

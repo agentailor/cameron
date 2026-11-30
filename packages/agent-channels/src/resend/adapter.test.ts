@@ -134,6 +134,112 @@ describe("listRecent", () => {
     expect(await a.listRecent(signal)).toEqual(["em-1", "em-2"]);
   });
 
+  it("lists every thread active since the cutoff, across pages, so a burst isn't lost", async () => {
+    const all = Array.from({ length: 150 }, (_, i) =>
+      thread(`th-${i}`, new Date(Date.UTC(2026, 10, 30, 9, 59) - i * 1000).toISOString()),
+    );
+    const routes: Record<string, unknown> = {
+      ...baseRoutes(),
+      "GET /inboxes/inbox-1/threads": (call: Call) =>
+        call.url.searchParams.get("after") === "th-99"
+          ? list(all.slice(100))
+          : list(all.slice(0, 100), true),
+    };
+    for (const t of all) {
+      routes[`GET /inboxes/inbox-1/threads/${t.id}/emails`] = list([
+        threadEmail(`em-${t.id}`, "inbound"),
+      ]);
+    }
+    const { adapter: a, calls } = adapter(routes);
+
+    const ids = await a.listRecent(signal, { since: new Date("2026-11-30T09:00:00Z") });
+
+    expect(ids).toHaveLength(150);
+    const pages = calls.filter((c) => c.url.pathname === "/inboxes/inbox-1/threads");
+    expect(pages.map((c) => c.url.searchParams.get("limit"))).toEqual(["100", "100"]);
+  });
+
+  it("stops paging at the first thread idle since the cutoff", async () => {
+    const { adapter: a, calls } = adapter(
+      baseRoutes({
+        "GET /inboxes/inbox-1/threads": list(
+          [
+            thread("th-1", "2026-11-30T09:05:00.000Z"),
+            thread("th-old", "2026-11-01T00:00:00.000Z"),
+          ],
+          true,
+        ),
+      }),
+    );
+
+    expect(await a.listRecent(signal, { since: new Date("2026-11-30T09:00:00Z") })).toEqual([
+      "em-1",
+    ]);
+    expect(calls.filter((c) => c.url.pathname === "/inboxes/inbox-1/threads")).toHaveLength(1);
+    expect(calls.some((c) => c.url.pathname.includes("th-old"))).toBe(false);
+  });
+
+  it("leaves out a thread's emails from before the cutoff", async () => {
+    const { adapter: a } = adapter(
+      baseRoutes({
+        "GET /inboxes/inbox-1/threads/th-1/emails": list([
+          { id: "em-old", direction: "inbound", received_at: "2026-11-01T00:00:00.000Z" },
+          threadEmail("em-1", "inbound"),
+        ]),
+      }),
+    );
+
+    expect(await a.listRecent(signal, { since: new Date("2026-11-30T08:00:00Z") })).toEqual([
+      "em-1",
+    ]);
+  });
+
+  it("reads a new reply in a known thread from where it left off", async () => {
+    let active = "2026-11-30T09:05:00.000Z";
+    const { adapter: a, calls } = adapter(
+      baseRoutes({
+        "GET /inboxes/inbox-1/threads": () => list([thread("th-1", active)]),
+        "GET /inboxes/inbox-1/threads/th-1/emails": (call: Call) =>
+          call.url.searchParams.get("after") === "out-1"
+            ? list([threadEmail("em-2", "inbound")])
+            : list([threadEmail("em-1", "inbound"), threadEmail("out-1", "outbound")]),
+      }),
+    );
+
+    await a.listRecent(signal);
+    active = "2026-11-30T09:20:00.000Z";
+    expect(await a.listRecent(signal)).toEqual(["em-1", "em-2"]);
+    const reads = calls.filter((c) => c.url.pathname.endsWith("/th-1/emails"));
+    expect(reads.map((c) => c.url.searchParams.get("after"))).toEqual([null, "out-1"]);
+  });
+
+  it("continues a thread longer than one poll's pages on the next poll", async () => {
+    let n = 0;
+    const { adapter: a } = adapter(
+      baseRoutes({
+        "GET /inboxes/inbox-1/threads/th-1/emails": () => {
+          n++;
+          return list([threadEmail(`em-${n}`, "inbound")], n < 7);
+        },
+      }),
+    );
+
+    expect(await a.listRecent(signal)).toHaveLength(5); // MAX_EMAIL_PAGES
+    expect(await a.listRecent(signal)).toHaveLength(7); // same thread, unchanged, still read on
+  });
+
+  it("forgets threads that left the listing", async () => {
+    let listed = [thread("th-1", "2026-11-30T09:05:00.000Z")];
+    const { adapter: a } = adapter(
+      baseRoutes({ "GET /inboxes/inbox-1/threads": () => list(listed) }),
+    );
+
+    await a.listRecent(signal);
+    listed = [];
+    expect(await a.listRecent(signal)).toEqual([]);
+    await expect(a.fetch("em-1", signal)).rejects.toMatchObject({ code: "unknown_thread" });
+  });
+
   it("refuses to poll while the inbox's own agent has actions on, and re-checks later", async () => {
     let actions = ["archive"];
     const { adapter: a, clock } = adapter(
@@ -307,6 +413,7 @@ describe("mapping helpers", () => {
 
   it("reads the virus verdict as a fail unless every value is PASS", () => {
     expect(toMalwareScan({ "x-ses-virus-verdict": "PASS" })).toBe("pass");
+    expect(toMalwareScan({ "X-SES-Virus-Verdict": "FAIL" })).toBe("fail");
     expect(toMalwareScan({ "x-ses-virus-verdict": "FAIL" })).toBe("fail");
     expect(toMalwareScan({ "x-ses-virus-verdict": ["PASS", "FAIL"] })).toBe("fail");
     expect(toMalwareScan({ "x-ses-virus-verdict": "GRAY" })).toBe("fail");

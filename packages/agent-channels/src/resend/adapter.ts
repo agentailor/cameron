@@ -18,19 +18,30 @@ import type {
   ResendThreadEmail,
 } from "./types";
 
-export const DEFAULT_THREADS_PER_POLL = 10;
 /** The inbox's own agent is re-checked this often; it can be switched on at any time. */
 export const AGENT_CHECK_TTL_MS = 10 * 60_000;
-const MAX_THREAD_PAGES = 5;
+/** Pages of 100 threads read per poll: every thread active since the cutoff, up to 1,000. */
+export const MAX_THREAD_PAGES = 10;
+/** Pages of 100 emails read per thread per poll; a longer thread continues next poll. */
+export const MAX_EMAIL_PAGES = 5;
+const PAGE_SIZE = 100;
 const LISTED_FOLDERS = "inbox,archive,spam";
+
+interface ThreadState {
+  /** The thread's last activity when it was last read. */
+  receivedAt: string;
+  ids: string[];
+  /** The newest email read so far: the next read continues after it. */
+  lastId?: string;
+  /** False while a long thread still has unread pages. */
+  complete: boolean;
+}
 
 export interface ResendAdapterOptions extends ClientOptions {
   /** The inbox's id or email address. */
   inbox: string;
   /** The channel's name in the store and grants. Default `email`. */
   name?: string;
-  /** Most recently active threads read per poll. Default 10. */
-  threadsPerPoll?: number;
   /** For tests. */
   now?: () => number;
   /** For tests: a client other than the fetch-based one. */
@@ -40,16 +51,12 @@ export interface ResendAdapterOptions extends ClientOptions {
 export function createResendAdapter(opts: ResendAdapterOptions): ChannelAdapter {
   const client = opts.client ?? createResendClient(opts);
   const inbox = encodeURIComponent(opts.inbox);
-  const threadsPerPoll = Math.min(
-    Math.max(1, opts.threadsPerPoll ?? DEFAULT_THREADS_PER_POLL),
-    100,
-  );
   const now = opts.now ?? Date.now;
 
-  // Which thread each listed message is in: the receiving API doesn't say.
-  const threadOf = new Map<string, string>();
-  // A thread's inbound ids as of its last activity, so an unchanged thread isn't re-read.
-  const threadCache = new Map<string, { receivedAt: string; ids: string[] }>();
+  // Which thread each message of the last listing is in: the receiving API doesn't say.
+  let threadOf = new Map<string, string>();
+  // Threads of the last listing, so an unchanged thread isn't re-read. Pruned every listing.
+  let threads = new Map<string, ThreadState>();
   let agentCheckedAt = -Infinity;
   let inboxInfo: Promise<ResendInbox> | undefined;
 
@@ -66,24 +73,36 @@ export function createResendAdapter(opts: ResendAdapterOptions): ChannelAdapter 
     agentCheckedAt = now();
   }
 
-  async function inboundIds(thread: ResendThread, signal: AbortSignal): Promise<string[]> {
-    const cached = threadCache.get(thread.id);
-    if (cached && cached.receivedAt === thread.received_at) return cached.ids;
-    const ids: string[] = [];
-    let after: string | undefined;
-    for (let page = 0; page < MAX_THREAD_PAGES; page++) {
+  /** The thread's inbound ids since `since`, reading only emails newer than the last read. */
+  async function inboundIds(
+    thread: ResendThread,
+    state: ThreadState | undefined,
+    since: Date | undefined,
+    signal: AbortSignal,
+  ): Promise<ThreadState> {
+    if (state?.complete && state.receivedAt === thread.received_at) return state;
+    const next: ThreadState = {
+      receivedAt: thread.received_at,
+      ids: [...(state?.ids ?? [])],
+      lastId: state?.lastId,
+      complete: false,
+    };
+    for (let page = 0; page < MAX_EMAIL_PAGES; page++) {
       const list = await client.request<ResendList<ResendThreadEmail>>(
         `/inboxes/${inbox}/threads/${encodeURIComponent(thread.id)}/emails`,
-        { query: { limit: 100, after }, signal },
+        { query: { limit: PAGE_SIZE, after: next.lastId }, signal }, // after = newer, oldest first
       );
       for (const email of list.data) {
-        if (email.direction === "inbound") ids.push(email.id);
+        next.lastId = email.id;
+        const recent = !since || Date.parse(email.received_at) >= since.getTime();
+        if (email.direction === "inbound" && recent) next.ids.push(email.id);
       }
-      if (!list.has_more || list.data.length === 0) break;
-      after = list.data[list.data.length - 1].id;
+      if (!list.has_more || list.data.length === 0) {
+        next.complete = true;
+        break;
+      }
     }
-    threadCache.set(thread.id, { receivedAt: thread.received_at, ids });
-    return ids;
+    return next;
   }
 
   async function download(emailId: string, attachmentId: string, signal?: AbortSignal) {
@@ -118,19 +137,28 @@ export function createResendAdapter(opts: ResendAdapterOptions): ChannelAdapter 
 
     async listRecent(signal, { since } = {}) {
       await assertAgentOff(signal);
-      const threads = await client.request<ResendList<ResendThread>>(`/inboxes/${inbox}/threads`, {
-        query: { folders: LISTED_FOLDERS, limit: threadsPerPoll },
-        signal,
-      });
-      const ids: string[] = [];
-      for (const thread of threads.data) {
-        if (since && Date.parse(thread.received_at) < since.getTime()) continue;
-        for (const id of await inboundIds(thread, signal)) {
-          threadOf.set(id, thread.id);
-          ids.push(id);
+      const seen = new Map<string, ThreadState>();
+      const where = new Map<string, string>();
+      let after: string | undefined;
+      // Most recently active first: page until a thread idle since the cutoff, or the end.
+      pages: for (let page = 0; page < MAX_THREAD_PAGES; page++) {
+        const list = await client.request<ResendList<ResendThread>>(`/inboxes/${inbox}/threads`, {
+          query: { folders: LISTED_FOLDERS, limit: PAGE_SIZE, after },
+          signal,
+        });
+        for (const thread of list.data) {
+          if (since && Date.parse(thread.received_at) < since.getTime()) break pages;
+          const state = await inboundIds(thread, threads.get(thread.id), since, signal);
+          threads.set(thread.id, state); // kept even if a later page fails
+          seen.set(thread.id, state);
+          for (const id of state.ids) where.set(id, thread.id);
         }
+        if (!list.has_more || list.data.length === 0) break;
+        after = list.data[list.data.length - 1].id;
       }
-      return ids;
+      threads = seen;
+      threadOf = where;
+      return [...where.keys()];
     },
 
     async fetch(id, signal) {
@@ -190,7 +218,8 @@ export function toAuthResult(value: ResendAuthResult | undefined): AuthResult {
 
 /** SES's virus verdict. Advisory: only a FAIL is acted on (a sender could add a fake PASS). */
 export function toMalwareScan(headers: ResendReceivedEmail["headers"]): ScanResult {
-  const raw = headers?.["x-ses-virus-verdict"];
+  const key = Object.keys(headers ?? {}).find((k) => k.toLowerCase() === "x-ses-virus-verdict");
+  const raw = key ? headers![key] : undefined;
   const values = (Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]).map((v) =>
     String(v).trim().toUpperCase(),
   );

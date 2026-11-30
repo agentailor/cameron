@@ -105,13 +105,15 @@ import { createResendAdapter } from "@agentailor/agent-channels/resend";
 const adapter = createResendAdapter({ apiKey: process.env.RESEND_API_KEY!, inbox: "<inbox id>" });
 ```
 
-- **Listing:** the most recently active threads (`threadsPerPoll`, default 10) in the inbox,
-  archive and spam folders, and each thread's inbound messages. A thread whose last activity
-  hasn't changed isn't read again, and one with no activity since `since` is skipped.
+- **Listing:** threads in the inbox, archive and spam folders, most recently active first, paged
+  until the first one idle since `since` (up to 1,000 per poll), so a burst of mail isn't lost.
+  A thread is read from its last-read email on, so only new emails are fetched; a very long
+  thread continues on the next poll. Emails from before `since` are left out, and threads that
+  left the listing are forgotten.
 - **Fetching:** `GET /emails/receiving/{id}`, the only endpoint that carries Resend's
   `authentication` verdicts (`gray` maps to `neutral`, `processing_failed` to `unknown`).
   The thread comes from the listing, since that endpoint doesn't say.
-- **Malware:** SES's `x-ses-virus-verdict` header. Advisory: anything but `PASS` is a fail, so a
+- **Malware:** SES's `x-ses-virus-verdict` header, matched in any case. Advisory: anything but `PASS` is a fail, so a
   sender can't add a header that clears a real failure, but a missing header is `unknown`.
 - **Attachments:** downloaded on demand from Resend's signed URL, which gets no API key.
 - **Sending:** `POST /emails` from the inbox's address and display name, with `Idempotency-Key`

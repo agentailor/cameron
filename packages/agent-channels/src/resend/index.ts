@@ -3,7 +3,8 @@ export {
   repliesOnlyTo,
   toAuthResult,
   toMalwareScan,
-  DEFAULT_THREADS_PER_POLL,
+  MAX_THREAD_PAGES,
+  MAX_EMAIL_PAGES,
   AGENT_CHECK_TTL_MS,
   type ResendAdapterOptions,
 } from "./adapter";

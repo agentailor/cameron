@@ -16,6 +16,7 @@ export const DEFAULT_HANDLER_TIMEOUT_MS = 10 * 60_000;
 /** Added to the handler timeout: a claim older than both can't still be running anywhere. */
 export const STALE_CLAIM_MARGIN_MS = 60_000;
 export const DEFAULT_STOP_GRACE_MS = 10_000;
+const MAX_TOO_OLD = 10_000;
 export const INTERRUPTED_ERROR =
   "The process stopped while this message was being handled; it is not retried.";
 
@@ -102,6 +103,8 @@ export function createInboxPoller(opts: PollerOptions): InboxPoller {
   const report = opts.onError ?? (() => {});
   // Claims this instance's stop() abandoned: no handler of ours is still on them.
   const abandoned = new Set<string>();
+  // Ids fetched and found older than `notBefore`: never claimed, so the store can't skip them.
+  const tooOld = new Set<string>();
   // Outcomes whose write failed, retried before anything else.
   const unrecorded = new Map<string, Write>();
   let busy: Promise<void> | undefined;
@@ -163,10 +166,15 @@ export function createInboxPoller(opts: PollerOptions): InboxPoller {
     const known = ids.length > 0 ? await store.known(channel, ids) : new Set<string>();
     const fetched: FetchedMessage[] = [];
     for (const id of ids) {
-      if (known.has(id) || shutdown.signal.aborted) continue;
+      if (known.has(id) || tooOld.has(id) || shutdown.signal.aborted) continue;
       try {
         const msg = await adapter.fetch(id, shutdown.signal);
-        if (!since || msg.receivedAt.getTime() >= since.getTime()) fetched.push(msg);
+        if (!since || msg.receivedAt.getTime() >= since.getTime()) {
+          fetched.push(msg);
+        } else {
+          if (tooOld.size >= MAX_TOO_OLD) tooOld.clear();
+          tooOld.add(id);
+        }
       } catch (error) {
         report(error, { phase: "fetch", messageId: id }); // unclaimed: tried again next poll
       }
