@@ -51,11 +51,12 @@ export function htmlToText(html: string): string {
     .replace(/<\/(p|div|tr|li|h[1-6]|table)>/gi, "\n")
     .replace(/<\/t[dh]>/gi, "\t")
     .replace(/<[^>]+>/g, "")
-    .replace(/&(#\d+|[a-z]+);/gi, (m, e: string) =>
-      e.startsWith("#")
-        ? String.fromCharCode(Number(e.slice(1)))
-        : (ENTITIES[e.toLowerCase()] ?? m),
-    )
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+      if (!e.startsWith("#")) return ENTITIES[e.toLowerCase()] ?? m;
+      const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+      // fromCodePoint, not fromCharCode: an emoji is above U+FFFF.
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+    })
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -84,7 +85,7 @@ export function emailRunText(input: {
     message.verdict === "owner"
       ? "An email from the owner, to Cameron's address. The sender check passed."
       : "An email from the owner's address, but the sender check did not prove it came from them, " +
-        "so nothing runs without their approval.";
+        "so none of their grants apply: every change to their records waits for their approval.";
   const approval =
     granted.length > 0
       ? "These tools run without asking, because the owner granted them to email: " +

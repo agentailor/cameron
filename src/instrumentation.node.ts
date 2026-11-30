@@ -17,16 +17,25 @@ export async function startTracing() {
 
 /** The scheduled-task loop. Tasks are off until the owner enables one, so this runs nothing by default. */
 export async function startTasks() {
-  const { startScheduler, stopScheduler } = await import("./lib/tasks/scheduler");
+  const { STOP_GRACE_MS, startScheduler, stopScheduler } = await import("./lib/tasks/scheduler");
   startScheduler();
 
   // Next exits on SIGTERM by itself unless told not to; the Docker image sets this so runs get a
-  // grace period and stop cleanly. See docs/TASKS.md.
+  // grace period and stop cleanly. See docs/TASKS.md. Email runs stop the same way, in parallel.
   if (process.env.NEXT_MANUAL_SIG_HANDLE === "true") {
     for (const signal of ["SIGTERM", "SIGINT"] as const) {
       process.once(signal, () => {
-        stopScheduler()
-          .catch((error) => console.error("[tasks] Stopping the scheduler failed:", error))
+        const stopEmail = import("./lib/channels/inbox").then(async ({ stopInbox }) => {
+          const { stopNotifier } = await import("./lib/channels/notifier");
+          stopNotifier();
+          await stopInbox(STOP_GRACE_MS);
+        });
+        Promise.allSettled([stopScheduler(), stopEmail])
+          .then((results) => {
+            for (const r of results) {
+              if (r.status === "rejected") console.error("[shutdown] Stopping failed:", r.reason);
+            }
+          })
           .finally(() => process.exit(0));
       });
     }

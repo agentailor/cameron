@@ -66,6 +66,13 @@ it("htmlToText keeps table cells apart", () => {
   expect(htmlToText("<tr><td>Coffee</td><td>$4</td></tr>")).toBe("Coffee\t$4");
 });
 
+it("htmlToText decodes hex and decimal entities, emoji included", () => {
+  expect(htmlToText("<p>Total &#x20AC;12,50 &#8364;3 &#X1F600; &#128512;</p>")).toBe(
+    "Total €12,50 €3 😀 😀",
+  );
+  expect(htmlToText("&#0; &#x110000; &bogus;")).toBe("&#0; &#x110000; &bogus;");
+});
+
 describe("emailRunText", () => {
   const message = {
     subject: "Fwd: receipt",
