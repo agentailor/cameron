@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import type {
   NewRun,
   RunStatus,
@@ -21,8 +21,18 @@ import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
 
 type RunRow = typeof taskRuns.$inferSelect;
 
-function toDomain(row: RunRow): TaskRun {
+/** What started a run: a task's schedule (or Run now), or a message on a channel. */
+export type RunSourceKind = "task" | "channel";
+
+/** A run as the app sees it: the package's `TaskRun`, plus what started it. */
+export type AppRun = TaskRun & { sourceKind: RunSourceKind; sourceRef: string | null };
+
+const isTask = eq(taskRuns.sourceKind, "task");
+
+function toDomain(row: RunRow): AppRun {
   return {
+    sourceKind: row.sourceKind as RunSourceKind,
+    sourceRef: row.sourceRef,
     id: row.id,
     taskName: row.taskName,
     slot: columnToDate(row.slot),
@@ -168,11 +178,12 @@ export async function detachThread(runId: string, threadId: string, at: Date): P
   return rows.length > 0;
 }
 
-/** Most recent first. */
-export async function listRuns(options: { limit?: number } = {}): Promise<TaskRun[]> {
+/** Task runs, most recent first. */
+export async function listRuns(options: { limit?: number } = {}): Promise<AppRun[]> {
   const rows = await db
     .select()
     .from(taskRuns)
+    .where(isTask)
     .orderBy(desc(taskRuns.startedAt), desc(taskRuns.id))
     .limit(options.limit ?? 50);
   return rows.map(toDomain);
@@ -180,7 +191,7 @@ export async function listRuns(options: { limit?: number } = {}): Promise<TaskRu
 
 /** A run and the summary saved when it last settled. */
 export interface RunWithSummary {
-  run: TaskRun;
+  run: AppRun;
   summary: string | null;
 }
 
@@ -217,6 +228,7 @@ export async function listNotifiable(options: {
     .leftJoin(taskSettings, eq(taskSettings.taskName, taskRuns.taskName))
     .where(
       and(
+        isTask, // a channel run replies in its own thread instead
         inArray(taskRuns.status, ["paused", "failed", "done"]),
         gt(taskRuns.statusChangedAt, column(options.after)),
       ),
@@ -237,7 +249,7 @@ export async function setRunSummary(runId: string, summary: string | null): Prom
 }
 
 /** The paused or running run that wrote to this thread, if any. */
-export async function findOpenRunByThread(threadId: string): Promise<TaskRun | null> {
+export async function findOpenRunByThread(threadId: string): Promise<AppRun | null> {
   const rows = await db
     .select()
     .from(taskRuns)
@@ -246,13 +258,13 @@ export async function findOpenRunByThread(threadId: string): Promise<TaskRun | n
   return rows[0] ? toDomain(rows[0]) : null;
 }
 
-export async function getRun(runId: string): Promise<TaskRun | null> {
+export async function getRun(runId: string): Promise<AppRun | null> {
   const [row] = await db.select().from(taskRuns).where(eq(taskRuns.id, runId)).limit(1);
   return row ? toDomain(row) : null;
 }
 
 /** The latest run that wrote to this thread, whatever its status. */
-export async function findRunByThread(threadId: string): Promise<TaskRun | null> {
+export async function findRunByThread(threadId: string): Promise<AppRun | null> {
   const [row] = await db
     .select()
     .from(taskRuns)
@@ -291,7 +303,7 @@ export async function listEnablements(): Promise<TaskEnablement[]> {
     .map((s) => ({ taskName: s.taskName, enabledAt: s.enabledAt! }));
 }
 
-export async function claimRun(input: NewRun): Promise<TaskRun | null> {
+export async function claimRun(input: NewRun): Promise<AppRun | null> {
   const [row] = await db
     .insert(taskRuns)
     .values({
@@ -303,7 +315,40 @@ export async function claimRun(input: NewRun): Promise<TaskRun | null> {
       startedAt: column(input.startedAt),
       statusChangedAt: column(input.startedAt),
     })
-    .onConflictDoNothing({ target: [taskRuns.taskName, taskRuns.slot] })
+    // The slot index is partial (task runs only); ON CONFLICT must name its predicate to use it.
+    .onConflictDoNothing({ target: [taskRuns.taskName, taskRuns.slot], where: isTask })
+    .returning();
+  return row ? toDomain(row) : null;
+}
+
+/**
+ * Start the run for one channel message, on the given thread. Null if that message already has a
+ * run: `(source_kind, task_name, source_ref)` is unique.
+ */
+export async function claimChannelRun(input: {
+  channel: string;
+  messageId: string;
+  threadId: string;
+  startedAt: Date;
+}): Promise<AppRun | null> {
+  const [row] = await db
+    .insert(taskRuns)
+    .values({
+      id: randomUUID(),
+      taskName: input.channel,
+      sourceKind: "channel",
+      sourceRef: input.messageId,
+      slot: column(input.startedAt),
+      trigger: "message",
+      status: "running",
+      threadId: input.threadId,
+      startedAt: column(input.startedAt),
+      statusChangedAt: column(input.startedAt),
+    })
+    .onConflictDoNothing({
+      target: [taskRuns.sourceKind, taskRuns.taskName, taskRuns.sourceRef],
+      where: sql`${taskRuns.sourceRef} IS NOT NULL`,
+    })
     .returning();
   return row ? toDomain(row) : null;
 }
@@ -337,16 +382,19 @@ export async function hasOpenRun(taskName: string): Promise<boolean> {
   const rows = await db
     .select({ id: taskRuns.id })
     .from(taskRuns)
-    .where(and(eq(taskRuns.taskName, taskName), inArray(taskRuns.status, ["running", "paused"])))
+    .where(
+      and(isTask, eq(taskRuns.taskName, taskName), inArray(taskRuns.status, ["running", "paused"])),
+    )
     .limit(1);
   return rows.length > 0;
 }
 
-export async function listRunning(): Promise<TaskRun[]> {
+export async function listRunning(): Promise<AppRun[]> {
   const rows = await db
     .select()
     .from(taskRuns)
-    .where(eq(taskRuns.status, "running"))
+    // Task runs only: the scheduler would recover a channel run as a task whose file is gone.
+    .where(and(isTask, eq(taskRuns.status, "running")))
     .orderBy(asc(taskRuns.startedAt), asc(taskRuns.id));
   return rows.map(toDomain);
 }

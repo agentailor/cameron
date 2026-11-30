@@ -5,7 +5,7 @@ import {
   type TaskDefinition,
   type TaskRun,
 } from "@agentailor/agent-tasks";
-import type { TaskSetting } from "@/lib/repositories/taskRepository";
+import type { AppRun, TaskSetting } from "@/lib/repositories/taskRepository";
 import type { TaskLimitsView, TaskRunView, TaskView } from "@/types/task";
 import type { MessageResponse } from "@/types/message";
 import type { GlobalLimits } from "./settings";
@@ -54,12 +54,14 @@ export function toLimitsView(global: GlobalLimits): TaskLimitsView {
   };
 }
 
-export function toRunView(run: TaskRun): TaskRunView {
+/** A run's wire view. A run straight from the scheduler (Run now) is a task run. */
+export function toRunView(run: TaskRun & Partial<Pick<AppRun, "sourceKind">>): TaskRunView {
   return {
     id: run.id,
     taskName: run.taskName,
+    source: run.sourceKind ?? "task",
     slot: run.slot.toISOString(),
-    trigger: run.trigger,
+    trigger: run.trigger as TaskRunView["trigger"],
     status: run.status,
     attempts: run.attempts,
     pauseReason: run.pauseReason ?? null,

@@ -14,9 +14,11 @@ a click on the call or by a standing grant the owner made, can see, and can revo
 
 One row in `tool_grant`: `(scope_kind, scope_id, tool)`, unique together.
 
-- **Scope.** Only `task` today (`scope_id` is the task's name). Another consumer (all of chat, one
-  thread, a trigger) is a new `GrantScope` kind (`src/types/grant.ts`) and a caller that collects
-  its grants; storage and the gate already fit.
+- **Scope.** `task` (`scope_id` is the task's name) or `channel` (v9: `email`, set on `/email`).
+  A channel may only be granted Cameron's own writes (`isGrantableIn`): mail is untrusted input,
+  and only built-in writes are recorded with an undo. Another consumer (all of chat, one thread) is
+  a new `GrantScope` kind (`src/types/grant.ts`) and a caller that collects its grants; storage
+  and the gate already fit. A run's scope is its source (`grantScopeOf`).
 - **Tool.** One tool name. An MCP server is granted tool by tool: "all tools listed now" on
   `/tasks` grants each one listed at that moment. A tool the server adds later asks first until
   the owner grants it, so a catalog refresh can never widen a grant.

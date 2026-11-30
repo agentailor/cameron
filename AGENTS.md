@@ -222,7 +222,7 @@ LangChain.
   `timezone`, `tools`; the body is the brief; `tools` is a declaration Cameron shows as suggested
   grants), read once at startup like skills.
 - **Grants** ([docs/GRANTS.md](docs/GRANTS.md)): a `tool_grant` row lets a tool run without
-  pausing within a scope; only `task` scopes exist so far. Every built-in write is grantable except
+  pausing within a scope: `task`, or `channel` (email; Cameron's own writes only, set on `/email`). Every built-in write is grantable except
   `delete_transaction` (a hard delete, barred in `pausesFor`); MCP tools are granted one by one
   ("all tools listed now" grants each), so a new server tool asks first. A run fixes its grants
   when it starts (`task_run.granted_tools`) and a resumed turn on its thread reuses them; never in
@@ -291,6 +291,15 @@ no database client, no LangChain, no dependencies.
   the owner) and refuses to poll while the inbox's built-in Resend agent has any action on.
 - Email never approves or answers the gate: it has no way to prove a click or reply came from the
   owner.
+- **Email runs are runs** (migration `0020`): `task_run.source_kind` is `task` or `channel`; a
+  channel run has `task_name` = the channel, `trigger` = `message` and `source_ref` = the
+  provider's message id (unique per channel). The table keeps its v8 name. **Every task-only query
+  filters `source_kind = 'task'`** (`listRunning`, `hasOpenRun`, `listRuns`, the outbox's
+  `listNotifiable`): the scheduler would otherwise recover an email run as a task whose file is
+  gone. The slot index is partial, so `claimRun`'s ON CONFLICT names its predicate. Grants and
+  limits follow the source (`grantScopeOf`, `policyForRun`); the run page and Home label it
+  (`runSource.ts`). `channel_message.run_thread_id` maps a provider thread to the Cameron thread
+  (`findRunThread`), so a reply continues the conversation.
 - **Storage** (migration `0018_channels`): `channel_setting`, one row per channel (addresses,
   alert toggles, `include_figures`, `enabled_at` = the poller's `notBefore`), via
   `channelSettingRepository`; `channel_message`, every claimed message, via

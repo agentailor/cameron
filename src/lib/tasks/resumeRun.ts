@@ -2,6 +2,7 @@ import { DEFAULT_TASK_POLICY, toStatusWrite } from "@agentailor/agent-tasks";
 import type { Command } from "@langchain/langgraph";
 import { ensureAgent } from "@/lib/agent";
 import * as taskRepo from "@/lib/repositories/taskRepository";
+import type { AppRun } from "@/lib/repositories/taskRepository";
 import * as threadRepo from "@/lib/repositories/threadRepository";
 import { ELICITATION_OUTCOMES_KEY } from "@/lib/agent/elicitationNotes";
 import type { ElicitationAction } from "@/lib/mcp/elicitation";
@@ -9,7 +10,7 @@ import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import { tracingEnabled } from "@/lib/tracing/config";
 import { buildElicitationResume, buildResumeCommand } from "@/services/resumeInputs";
 import { recordRunError } from "@/services/agentService";
-import { grantsForThread, policyFor, syncTaskRun } from "./scheduler";
+import { grantsForThread, policyForRun, syncTaskRun } from "./scheduler";
 import { permanentFailureOf } from "./outcome";
 import { createResumer, type ResumeDeps } from "./resume";
 
@@ -44,7 +45,8 @@ const deps: ResumeDeps = {
       command = built.command;
     }
 
-    const { timeoutMs } = await policyFor(run.taskName);
+    // getRun is taskRepo.getRun, so the run carries its source.
+    const { timeoutMs } = await policyForRun(run as typeof run & Pick<AppRun, "sourceKind">);
     return {
       ok: true,
       execute: async () => {

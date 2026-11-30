@@ -54,6 +54,8 @@ function notifiable(id: string, status: TaskRun["status"], at: string, extra = {
       status,
       startedAt: new Date(at),
       attempts: 1,
+      sourceKind: "task",
+      sourceRef: null,
       ...extra,
     },
     summary: null,

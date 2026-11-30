@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { field, fieldLabel, primaryButton } from "@/components/ui/formStyles";
+import { EmailGrants } from "./EmailGrants";
 import { Panel, Status, panelRow } from "@/components/ui/panel";
 import {
   EMAIL_QUERY_KEY,
@@ -264,6 +265,8 @@ export const EmailSettingsView = () => {
           </div>
         </form>
       </Panel>
+
+      <EmailGrants />
 
       <Panel id="email-alerts" label="What Cameron emails you">
         {(

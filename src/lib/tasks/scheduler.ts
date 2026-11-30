@@ -13,7 +13,9 @@ import * as taskRepo from "@/lib/repositories/taskRepository";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import { tracingEnabled } from "@/lib/tracing/config";
 import { defaultTimezone, listTasks } from "./registry";
-import { isGrantable } from "./grants";
+import { isGrantableIn } from "./grants";
+import type { AppRun } from "@/lib/repositories/taskRepository";
+import type { GrantScope } from "@/types/grant";
 import * as grantRepo from "@/lib/repositories/toolGrantRepository";
 import {
   continuationOf,
@@ -74,11 +76,15 @@ export const executeTask: TaskExecutor = async (task, run, ctx) => {
  * starts. Its retries and resumes reuse them, so a grant changed while it is paused can't change
  * the step it paused on; a change applies from the next run.
  */
-async function grantsForRun(taskName: string, runId: string): Promise<string[]> {
+export function grantScopeOf(run: Pick<AppRun, "sourceKind" | "taskName">): GrantScope {
+  return { kind: run.sourceKind, id: run.taskName };
+}
+
+export async function grantsForRun(scope: GrantScope, runId: string): Promise<string[]> {
   const fixed = await taskRepo.getRunGrants(runId);
   if (fixed) return fixed;
-  const stored = await grantRepo.listTools({ kind: "task", id: taskName });
-  const grants = stored.filter(isGrantable);
+  const stored = await grantRepo.listTools(scope);
+  const grants = stored.filter((tool) => isGrantableIn(scope.kind, tool));
   await taskRepo.setRunGrants(runId, grants);
   return grants;
 }
@@ -89,12 +95,12 @@ async function grantsForRun(taskName: string, runId: string): Promise<string[]> 
  */
 export async function grantsForThread(threadId: string): Promise<string[]> {
   const run = await taskRepo.findOpenRunByThread(threadId);
-  return run ? grantsForRun(run.taskName, run.id) : [];
+  return run ? grantsForRun(grantScopeOf(run), run.id) : [];
 }
 
 async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
   // First, so a missing model fails before a thread is created.
-  const granted = await grantsForRun(task.name, run.id);
+  const granted = await grantsForRun({ kind: "task", id: task.name }, run.id);
   const agent = await ensureAgent({ preApprovedTools: granted, recordWritesFor: run.id });
   const { threadId, continuing } = await threadFor(task, run, ctx);
   const config = {
@@ -112,6 +118,16 @@ async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
   const snapshot = await snapshotOf(agent, threadId);
   await taskRepo.setRunSummary(run.id, summaryOf(snapshot));
   return outcomeOf(snapshot);
+}
+
+/** A run's limits: its task's, or for a channel run the ones for all tasks. */
+export async function policyForRun(run: Pick<AppRun, "sourceKind" | "taskName">) {
+  if (run.sourceKind === "task") return policyFor(run.taskName);
+  const global = await readGlobalLimits();
+  return {
+    timeoutMs: global.timeoutMinutes === undefined ? undefined : global.timeoutMinutes * 60_000,
+    maxRetries: 0,
+  };
 }
 
 /** The task's own limits, else the ones for all tasks; undefined leaves the package default. */
