@@ -271,6 +271,24 @@ LangChain.
   where the run settles, so Home reads no checkpoint.
 - `task_setting` / `task_run` / `task_run_write` are not granted to `cameron_analytics`.
 
+### Channels (`packages/agent-channels`, v9, in progress)
+
+Email to and from the owner, over Resend Inboxes. Only the package exists so far (not wired into
+the app) — [README](packages/agent-channels/README.md). Same rules as `agent-tasks`: no app code,
+no database client, no LangChain, no dependencies.
+
+- **Sending has no recipient parameter**: `createChannel` always writes to the owner's address,
+  read on every send. Replies never go to From or Reply-To.
+- **Every inbound message gets a sender verdict** (`senderVerdict`): `owner` needs the owner's
+  address plus a DMARC pass from the provider's receiver (never the message's headers), `unverified` is the owner's address unproven, `stranger` is rejected inside the
+  package and only its id comes out. DKIM or SPF alone never counts.
+- **Handled once, never retried after the handler starts**: claims are unique per
+  `(channel, messageId)`; a message is fetched before it is claimed, so a provider outage is
+  retried, but a handler failure or a claim stale past the handler timeout is settled `failed`;
+  a timed-out handler blocks the inbox until it really ends, so handling stays serial.
+- Email never approves or answers the gate: it has no way to prove a click or reply came from the
+  owner.
+
 ### Skills (`skills/` + `src/lib/skills/`)
 
 Instructions loaded on demand, in the standard `SKILL.md` format — full detail in
