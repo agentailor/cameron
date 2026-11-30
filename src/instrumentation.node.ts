@@ -33,7 +33,7 @@ export async function startTasks() {
   }
 }
 
-/** The email outbox. Email is off until the owner turns it on, so this sends nothing by default. */
+/** The email outbox and inbox. Email is off until the owner turns it on, so neither does anything by default. */
 export async function startChannels() {
   const { startNotifier } = await import("./lib/channels/notifier");
   const { failInterruptedChannelRuns } = await import("./lib/repositories/taskRepository");
@@ -49,4 +49,6 @@ export async function startChannels() {
     console.error("[channels] Failing interrupted runs failed:", error);
   }
   startNotifier();
+  const { startInbox } = await import("./lib/channels/inbox");
+  startInbox();
 }

@@ -216,7 +216,10 @@ export interface NotifiableRun extends RunWithSummary {
   settledAt: Date;
 }
 
-/** Runs paused, failed or done whose status changed after `after`, oldest change first. */
+/**
+ * Runs paused, failed or done whose status changed after `after`, oldest change first. Task runs
+ * get alerts; channel runs get a reply in their own thread.
+ */
 export async function listNotifiable(options: {
   after: Date;
   limit: number;
@@ -224,10 +227,10 @@ export async function listNotifiable(options: {
   const rows = await db
     .select({ run: taskRuns, emailSummary: taskSettings.emailSummary })
     .from(taskRuns)
-    .leftJoin(taskSettings, eq(taskSettings.taskName, taskRuns.taskName))
+    // A channel run is named after its channel: never join a task's settings to it.
+    .leftJoin(taskSettings, and(isTask, eq(taskSettings.taskName, taskRuns.taskName)))
     .where(
       and(
-        isTask, // channel runs are not alerted yet: replies in their thread come with the inbox handler
         inArray(taskRuns.status, ["paused", "failed", "done"]),
         gt(taskRuns.statusChangedAt, column(options.after)),
       ),
@@ -349,6 +352,22 @@ export async function claimChannelRun(input: {
       where: sql`${taskRuns.sourceRef} IS NOT NULL`,
     })
     .returning();
+  return row ? toDomain(row) : null;
+}
+
+/** The run a channel message started, if any. */
+export async function findChannelRun(channel: string, messageId: string): Promise<AppRun | null> {
+  const [row] = await db
+    .select()
+    .from(taskRuns)
+    .where(
+      and(
+        eq(taskRuns.sourceKind, "channel"),
+        eq(taskRuns.taskName, channel),
+        eq(taskRuns.sourceRef, messageId),
+      ),
+    )
+    .limit(1);
   return row ? toDomain(row) : null;
 }
 

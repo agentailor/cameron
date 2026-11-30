@@ -1,0 +1,218 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Channel, InboundMessage } from "@agentailor/agent-channels";
+
+const h = vi.hoisted(() => ({
+  findRunThread: vi.fn(),
+  setRunThread: vi.fn(),
+  findOpenRunByThread: vi.fn(),
+  claimChannelRun: vi.fn(),
+  setRunGrants: vi.fn(),
+  setRunSummary: vi.fn(),
+  updateStatus: vi.fn(),
+  findChannelRun: vi.fn(),
+  getById: vi.fn(),
+  create: vi.fn(),
+  clearRunError: vi.fn(),
+  grantsForRun: vi.fn(),
+  uploadFile: vi.fn(),
+  ensureAgent: vi.fn(),
+  invoke: vi.fn(),
+  getState: vi.fn(),
+  recordRunError: vi.fn(),
+  sendPlanned: vi.fn(),
+}));
+
+vi.mock("@/lib/repositories/channelMessageRepository", () => ({
+  findRunThread: h.findRunThread,
+  setRunThread: h.setRunThread,
+}));
+vi.mock("@/lib/repositories/taskRepository", () => ({
+  findOpenRunByThread: h.findOpenRunByThread,
+  claimChannelRun: h.claimChannelRun,
+  setRunGrants: h.setRunGrants,
+  setRunSummary: h.setRunSummary,
+  updateStatus: h.updateStatus,
+  findChannelRun: h.findChannelRun,
+}));
+vi.mock("@/lib/repositories/threadRepository", () => ({
+  getById: h.getById,
+  create: h.create,
+  clearRunError: h.clearRunError,
+}));
+vi.mock("@/lib/tasks/scheduler", () => ({ grantsForRun: h.grantsForRun }));
+vi.mock("@/lib/storage/upload", () => ({ uploadFile: h.uploadFile }));
+vi.mock("@/lib/agent", () => ({ ensureAgent: h.ensureAgent }));
+vi.mock("@/services/agentService", () => ({ recordRunError: h.recordRunError }));
+vi.mock("./notifier", () => ({ sendPlanned: h.sendPlanned, appUrlOrNull: () => "https://app" }));
+
+import { failInterruptedMessage, handleEmail } from "./inbound";
+
+const channel = {} as Channel;
+const ctx = () => ({ signal: new AbortController().signal });
+
+function message(overrides: Partial<InboundMessage> = {}): InboundMessage {
+  return {
+    id: "m1",
+    threadId: "provider-t1",
+    channel: "email",
+    receivedAt: new Date("2026-11-30T08:00:00Z"),
+    from: "owner@example.com",
+    verdict: "owner",
+    auth: { spf: "pass", dkim: "pass", dmarc: "pass" },
+    subject: "Fwd: receipt",
+    text: "Coffee $4",
+    attachments: [],
+    malware: "pass",
+    ...overrides,
+  };
+}
+
+const sentContent = () => h.invoke.mock.calls[0][0].messages[0].content;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.findRunThread.mockResolvedValue(null);
+  h.findOpenRunByThread.mockResolvedValue(null);
+  h.claimChannelRun.mockImplementation(async ({ threadId }) => ({ id: "run-1", ref: threadId }));
+  h.grantsForRun.mockResolvedValue(["log_expense"]);
+  h.ensureAgent.mockResolvedValue({ invoke: h.invoke, graph: { getState: h.getState } });
+  h.getState.mockResolvedValue({ values: { messages: [] }, tasks: [] });
+  h.recordRunError.mockResolvedValue({ message: "The model failed." });
+  h.uploadFile.mockImplementation(async (_b, key) => `/api/files/${key}`);
+});
+
+describe("handleEmail", () => {
+  it("runs a new conversation on a new thread, with the email grants", async () => {
+    const result = await handleEmail(message(), ctx(), channel);
+
+    expect(result).toEqual({ run: "run-1" });
+    const threadId = h.create.mock.calls[0][0].id;
+    expect(h.create).toHaveBeenCalledWith({
+      id: threadId,
+      title: "email · Fwd: receipt",
+      kind: "task",
+    });
+    expect(h.setRunThread).toHaveBeenCalledWith("email", "m1", threadId);
+    expect(h.grantsForRun).toHaveBeenCalledWith({ kind: "channel", id: "email" }, "run-1");
+    expect(h.ensureAgent).toHaveBeenCalledWith({
+      preApprovedTools: ["log_expense"],
+      recordWritesFor: "run-1",
+    });
+    expect(sentContent()).toContain("Coffee $4");
+    expect(h.updateStatus).toHaveBeenCalledWith(
+      "run-1",
+      expect.anything(),
+      expect.objectContaining({ status: "done" }),
+    );
+  });
+
+  it("gives an unproven sender no grants", async () => {
+    await handleEmail(message({ verdict: "unverified" }), ctx(), channel);
+    expect(h.grantsForRun).not.toHaveBeenCalled();
+    expect(h.setRunGrants).toHaveBeenCalledWith("run-1", []);
+    expect(h.ensureAgent).toHaveBeenCalledWith({ preApprovedTools: [], recordWritesFor: "run-1" });
+  });
+
+  it("continues the conversation's thread when a reply arrives", async () => {
+    h.findRunThread.mockResolvedValue("thread-1");
+    h.getById.mockResolvedValue({ id: "thread-1" });
+    await handleEmail(message(), ctx(), channel);
+    expect(h.create).not.toHaveBeenCalled();
+    expect(h.claimChannelRun).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: "thread-1", messageId: "m1" }),
+    );
+  });
+
+  it("starts a new thread when the owner deleted the old transcript", async () => {
+    h.findRunThread.mockResolvedValue("thread-1");
+    h.getById.mockResolvedValue(null);
+    await handleEmail(message(), ctx(), channel);
+    expect(h.create).toHaveBeenCalled();
+  });
+
+  it("doesn't read a message while the conversation's run waits on the owner", async () => {
+    h.findRunThread.mockResolvedValue("thread-1");
+    h.getById.mockResolvedValue({ id: "thread-1" });
+    h.findOpenRunByThread.mockResolvedValue({ id: "run-0", status: "paused" });
+
+    expect(await handleEmail(message(), ctx(), channel)).toEqual({
+      skipped: "thread_busy",
+      openRun: "run-0",
+    });
+    expect(h.claimChannelRun).not.toHaveBeenCalled();
+    expect(h.sendPlanned.mock.calls[0][1]).toMatchObject({
+      key: "message:m1:busy",
+      runId: "run-0",
+    });
+  });
+
+  it("does nothing for a message that already has a run", async () => {
+    h.claimChannelRun.mockResolvedValue(null);
+    expect(await handleEmail(message(), ctx(), channel)).toEqual({ skipped: "already_handled" });
+    expect(h.ensureAgent).not.toHaveBeenCalled();
+  });
+
+  it("stores readable attachments as fileKeys and names the rest", async () => {
+    const download = vi.fn(async () => new Uint8Array([1, 2, 3]));
+    await handleEmail(
+      message({
+        attachments: [
+          { id: "a1", filename: "receipt.pdf", contentType: "application/pdf", size: 3, download },
+          { id: "a2", filename: "rows.csv", contentType: "text/csv", size: 3, download },
+        ],
+      }),
+      ctx(),
+      channel,
+    );
+
+    expect(h.uploadFile).toHaveBeenCalledTimes(1);
+    const [, key, type, name] = h.uploadFile.mock.calls[0];
+    expect([type, name]).toEqual(["application/pdf", "receipt.pdf"]);
+    const content = sentContent();
+    expect(content[0].text).toContain("Attachments not read: rows.csv (text/csv isn't read).");
+    expect(content[1].text).toContain(`fileKey: ${key}`);
+  });
+
+  it("reads no attachment from a message without a clean scan", async () => {
+    const download = vi.fn();
+    await handleEmail(
+      message({
+        malware: "unknown",
+        attachments: [
+          { id: "a1", filename: "r.pdf", contentType: "application/pdf", size: 3, download },
+        ],
+      }),
+      ctx(),
+      channel,
+    );
+    expect(download).not.toHaveBeenCalled();
+    expect(sentContent()).toContain("r.pdf (not scanned for malware)");
+  });
+
+  it("fails the run when the agent throws, and lets the poller see it", async () => {
+    h.invoke.mockRejectedValue(new Error("boom"));
+    await expect(handleEmail(message(), ctx(), channel)).rejects.toThrow("boom");
+    expect(h.updateStatus).toHaveBeenCalledWith(
+      "run-1",
+      ["running"],
+      expect.objectContaining({ status: "failed", error: "The model failed." }),
+    );
+  });
+});
+
+describe("failInterruptedMessage", () => {
+  it("fails a run still running, and leaves a settled one alone", async () => {
+    h.findChannelRun.mockResolvedValueOnce({ id: "run-1", status: "running" });
+    await failInterruptedMessage("m1", "Interrupted.");
+    expect(h.updateStatus).toHaveBeenCalledWith(
+      "run-1",
+      ["running"],
+      expect.objectContaining({ status: "failed", error: "Interrupted." }),
+    );
+
+    h.updateStatus.mockClear();
+    h.findChannelRun.mockResolvedValueOnce({ id: "run-1", status: "done" });
+    await failInterruptedMessage("m1", "Interrupted.");
+    expect(h.updateStatus).not.toHaveBeenCalled();
+  });
+});

@@ -2,6 +2,7 @@ import type { OutboundMessage } from "@agentailor/agent-channels";
 import type { TaskRun } from "@agentailor/agent-tasks";
 import type { NotificationKind } from "@/lib/repositories/channelNotificationRepository";
 import type { ChannelSetting } from "@/types/channels";
+import type { WriteCounts } from "@/types/home";
 
 /** An email to send, and the key that makes it go once. */
 export interface PlannedNotification {
@@ -72,6 +73,97 @@ export function planRunNotification(input: {
     };
   }
   return null;
+}
+
+/** Longest answer put in a reply; the run page has the rest. */
+export const MAX_REPLY_CHARS = 20_000;
+
+function capped(text: string): string {
+  return text.length > MAX_REPLY_CHARS
+    ? `${text.slice(0, MAX_REPLY_CHARS)}\n\n[Cut here: the full answer is on the run page.]`
+    : text;
+}
+
+function written(writes: WriteCounts): string | null {
+  const total = writes.written + writes.failed;
+  if (total === 0) return null;
+  const parts = [`${writes.written} change${writes.written === 1 ? "" : "s"} written`];
+  if (writes.granted > 0) parts.push(`${writes.granted} without asking`);
+  if (writes.failed > 0) parts.push(`${writes.failed} failed`);
+  return `${parts.join(", ")}. Every change can be reviewed, and a granted one undone, on the run page.`;
+}
+
+function replyBody(
+  lines: (string | null | undefined | false)[],
+  appUrl: string | null,
+  runId: string,
+) {
+  const link = appUrl ? `Open the run: ${runUrl(appUrl, runId)}` : "Open Cameron to see the run.";
+  return [...lines.filter(Boolean), link, "", FOOTER].join("\n\n");
+}
+
+/**
+ * The reply to an email run, in its own thread: the actual answer, whatever `includeFigures` says,
+ * because the owner asked by email. Keyed per settle, so a resumed run that pauses again replies
+ * again. The subject is left to the thread.
+ */
+export function planRunReply(input: {
+  run: TaskRun;
+  answer: string | null;
+  writes: WriteCounts;
+  appUrl: string | null;
+}): PlannedNotification | null {
+  const { run, answer, appUrl } = input;
+  const key = `run:${run.id}:reply:${run.status}:${run.startedAt.toISOString()}`;
+  const plan = (lines: (string | null | undefined | false)[]): PlannedNotification => ({
+    key,
+    kind: "reply",
+    runId: run.id,
+    message: { subject: "", text: replyBody(lines, appUrl, run.id) },
+  });
+  if (run.status === "done") {
+    return plan([answer ? capped(answer) : "Done.", written(input.writes)]);
+  }
+  if (run.status === "paused") {
+    const waiting = WAITING_ON[run.pauseReason ?? ""] ?? "It stopped and is waiting for you.";
+    return plan([
+      answer && capped(answer),
+      `${waiting} Email can't approve anything: decide in the app.`,
+      written(input.writes),
+    ]);
+  }
+  if (run.status === "failed") {
+    return plan([
+      "This stopped before it finished." + (run.error ? ` ${run.error}` : ""),
+      written(input.writes),
+    ]);
+  }
+  return null;
+}
+
+/**
+ * The reply to a message that arrived while the conversation's earlier run waits on the owner: a
+ * paused run can't take a new message, so this one isn't read.
+ */
+export function planBusyReply(input: {
+  messageId: string;
+  openRun: Pick<TaskRun, "id" | "status">;
+  appUrl: string | null;
+}): PlannedNotification {
+  const { openRun, appUrl } = input;
+  const why =
+    openRun.status === "paused"
+      ? "This conversation is still waiting for you in the app, so this message wasn't read."
+      : "Cameron is still working on this conversation, so this message wasn't read.";
+  return {
+    key: `message:${input.messageId}:busy`,
+    kind: "reply",
+    runId: openRun.id,
+    message: {
+      subject: "",
+      text: replyBody([why, "Send it again once that run is finished."], appUrl, openRun.id),
+    },
+  };
 }
 
 /** The Send test email button's message. A fresh key each time: every click sends. */
