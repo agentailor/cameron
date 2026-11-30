@@ -10,10 +10,13 @@ import { runSummaryOf } from "@/lib/tasks/view";
 import type { WriteCounts } from "@/types/home";
 import { EMAIL_CHANNEL, type ChannelSetting } from "@/types/channels";
 import { emailChannel } from "./email";
+import { markdownToEmailHtml } from "./emailHtml";
 import {
+  pendingCallsOf,
   planRunNotification,
   planRunReply,
   planTestNotification,
+  type ReplyContext,
   type PlannedNotification,
 } from "./notifications";
 
@@ -47,14 +50,15 @@ export interface NotifierDeps {
   appUrl: () => string;
   now: () => Date;
   /**
-   * An email run's answer, uncapped: its thread's last agent message with text, while it is the
-   * thread's latest run. A later message's run writes to the same thread, so after one the
-   * summary saved on this run is its answer.
+   * What an email run's reply says, read from its thread while it is the thread's latest run:
+   * the answer (its last agent message with text, uncapped) and the calls it paused on. A later
+   * message's run writes to the same thread, so after one the summary saved on this run is its
+   * answer, and nothing is pending.
    */
-  answerFor: (
+  replyContextFor: (
     run: Pick<taskRepo.AppRun, "id" | "ref">,
     summary: string | null,
-  ) => Promise<string | null>;
+  ) => Promise<ReplyContext>;
   writesFor: (runId: string) => Promise<WriteCounts>;
   /** The message an email run answers: where its replies go. Null if it is gone. */
   replyTargetFor: (runId: string) => Promise<ReplyTarget | null>;
@@ -62,14 +66,15 @@ export interface NotifierDeps {
 
 const NO_WRITES: WriteCounts = { written: 0, granted: 0, failed: 0 };
 
-const answerFor: NotifierDeps["answerFor"] = async (run, summary) => {
-  if (!run.ref) return summary;
+const replyContextFor: NotifierDeps["replyContextFor"] = async (run, summary) => {
+  const fallback: ReplyContext = { answer: summary, pending: [] };
+  if (!run.ref) return fallback;
   const latest = await taskRepo.findRunByThread(run.ref);
-  if (latest?.id !== run.id) return summary;
+  if (latest?.id !== run.id) return fallback;
   // Imported here: the agent service reaches the checkpointer, which alerts never need.
   const { fetchThreadHistory } = await import("@/services/agentService");
-  const history = await fetchThreadHistory(run.ref);
-  return runSummaryOf(history.filter((m) => m.type !== "error")) ?? summary;
+  const history = (await fetchThreadHistory(run.ref)).filter((m) => m.type !== "error");
+  return { answer: runSummaryOf(history) ?? summary, pending: pendingCallsOf(history) };
 };
 
 async function writesFor(runId: string): Promise<WriteCounts> {
@@ -94,7 +99,7 @@ export const defaultDeps: NotifierDeps = {
   channelFor: emailChannel,
   appUrl: getAppUrl,
   now: () => new Date(),
-  answerFor,
+  replyContextFor,
   writesFor,
   replyTargetFor,
 };
@@ -120,7 +125,14 @@ async function sendStored(
   deps: SendDeps,
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   try {
-    const message = { subject: email.subject, text: email.body, idempotencyKey: email.key };
+    // A reply carries the agent's markdown; its HTML part is rendered from the stored text, so a
+    // retry sends the same content under the same key.
+    const message = {
+      subject: email.subject,
+      text: email.body,
+      ...(email.kind === "reply" ? { html: markdownToEmailHtml(email.body) } : {}),
+      idempotencyKey: email.key,
+    };
     const target =
       email.kind === "reply" && email.runId ? await deps.replyTargetFor(email.runId) : null;
     const { id } = target
@@ -207,11 +219,11 @@ export async function notifyOnce(deps: NotifierDeps = defaultDeps): Promise<Noti
   for (const r of runs) {
     let planned: PlannedNotification | null;
     if (r.run.sourceKind === "channel") {
-      const [answer, writes] = await Promise.all([
-        deps.answerFor(r.run, r.summary),
+      const [context, writes] = await Promise.all([
+        deps.replyContextFor(r.run, r.summary),
         deps.writesFor(r.run.id),
       ]);
-      planned = planRunReply({ run: r.run, answer, writes, appUrl });
+      planned = planRunReply({ run: r.run, ...context, writes, appUrl });
     } else {
       // An alert is a headline and a link; without the link it says nothing useful.
       planned = appUrl ? planRunNotification({ ...r, settings, appUrl }) : null;

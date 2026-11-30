@@ -341,9 +341,14 @@ no database client, no LangChain, no dependencies.
   thread (`replyTargetFor`: the run's `source_ref` → `channel_message.thread_id`; a message gone
   falls back to a new email), keyed `run:<id>:reply:<status>:<started_at>`, so a run resumed in
   the app replies again when it settles. **It carries the actual answer whatever `include_figures`
-  and the alert toggles say** (the owner asked by email), plus what it wrote. The answer is the
-  thread's last agent message only while the run is the thread's latest; after a later message's
-  run, it is the run's saved summary (`answerFor`), or a late tick would send the newer answer.
+  and the alert toggles say** (the owner asked by email), plus what it wrote and, when paused,
+  each call it waits on with its plain arguments. The answer is the thread's last agent message
+  only while the run is the thread's latest; after a later message's run, it is the run's saved
+  summary (`replyContextFor`), or a late tick would send the newer answer.
+- **A reply has an HTML part** (`emailHtml.ts`, `marked`), rendered from the stored text at send
+  time, so a retry sends the same content under its key. The answer can quote an email it read,
+  so raw HTML is escaped, a link always shows its target and only `http(s)`/`mailto` become
+  anchors, and an image is its alt text (nothing remote loads). Alerts stay plain text.
 - **Each email has a key** (`run:<id>:paused:<started_at>` / `:failed` / `:done`), claimed once
   with its subject and body, and sent as Resend's `Idempotency-Key`: a resumed run that pauses
   again alerts again, nothing alerts twice. **Retries resend the stored content**, never a

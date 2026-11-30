@@ -58,6 +58,7 @@
     "geist": "^1.8.1",
     "langchain": "^1.5.3",
     "lucide-react": "^1.21.0",
+    "marked": "18.2.1",
     "next": "16.2.9",
     "papaparse": "^5.5.4",
     "pg": "^8.22.0",
