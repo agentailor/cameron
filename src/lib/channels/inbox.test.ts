@@ -52,7 +52,7 @@ function setting(overrides: Partial<ChannelSetting> = {}): ChannelSetting {
     channel: "email",
     enabled: true,
     enabledAt: ENABLED_AT,
-    ownerAddress: "owner@example.com",
+    ownerAddresses: ["owner@example.com"],
     channelAddress: "cameron@example.com",
     notifyNeedsYou: true,
     notifyFailed: true,
@@ -101,7 +101,10 @@ describe("pollInboxOnce", () => {
     await pollInboxOnce();
     h.key = "re_rotated";
     await pollInboxOnce();
-    h.setting = setting({ channelAddress: "other@example.com", ownerAddress: "new@example.com" });
+    h.setting = setting({
+      channelAddress: "other@example.com",
+      ownerAddresses: ["new@example.com", "owner@example.com"],
+    });
     await pollInboxOnce();
 
     expect(h.pollers).toHaveLength(4);
@@ -116,6 +119,13 @@ describe("pollInboxOnce", () => {
     const later = new Date("2026-12-01T09:00:00Z");
     h.setting = setting({ enabledAt: later });
     expect(await notBefore()).toEqual(later);
+  });
+
+  it("gives the poller every owner address, read each pass", async () => {
+    h.setting = setting({ ownerAddresses: ["owner@example.com", "invoices@example.org"] });
+    await pollInboxOnce();
+    const owner = h.pollers[0].opts.owner as () => Promise<string[]>;
+    expect(await owner()).toEqual(["owner@example.com", "invoices@example.org"]);
   });
 
   it("fails the run of a message the poller reports interrupted", async () => {

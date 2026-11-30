@@ -13,6 +13,7 @@ vi.mock("@agentailor/agent-channels/resend", () => resend);
 
 import {
   EmailSettingsError,
+  MAX_OWNER_ADDRESSES,
   checkEmail,
   parseEmailSettings,
   saveEmailSettings,
@@ -27,7 +28,7 @@ function setting(overrides: Partial<ChannelSetting> = {}): ChannelSetting {
     channel: "email",
     enabled: false,
     enabledAt: null,
-    ownerAddress: OWNER,
+    ownerAddresses: [OWNER],
     channelAddress: CAMERON,
     notifyNeedsYou: true,
     notifyFailed: true,
@@ -56,11 +57,11 @@ afterEach(() => {
 });
 
 describe("parseEmailSettings", () => {
-  it("normalizes both addresses and fills the defaults", () => {
+  it("normalizes the addresses and fills the defaults", () => {
     expect(
-      parseEmailSettings({ ownerAddress: " Owner@Example.com ", channelAddress: CAMERON }),
+      parseEmailSettings({ ownerAddresses: " Owner@Example.com ", channelAddress: CAMERON }),
     ).toEqual({
-      ownerAddress: OWNER,
+      ownerAddresses: [OWNER],
       channelAddress: CAMERON,
       notifyNeedsYou: true,
       notifyFailed: true,
@@ -68,15 +69,41 @@ describe("parseEmailSettings", () => {
     });
   });
 
-  it("keeps an empty address as unset", () => {
-    expect(parseEmailSettings({ ownerAddress: "  " }).ownerAddress).toBeNull();
+  it("keeps an empty field as no addresses", () => {
+    expect(parseEmailSettings({ ownerAddresses: "  " }).ownerAddresses).toEqual([]);
+    expect(parseEmailSettings({}).ownerAddresses).toEqual([]);
+  });
+
+  it("reads several addresses, from the field's text or a list, first one first", () => {
+    const owners = ["owner@example.com", "invoices@example.org", "other@example.net"];
+    expect(
+      parseEmailSettings({
+        ownerAddresses: "Owner@Example.com, invoices@example.org;\n other@example.net,,",
+      }).ownerAddresses,
+    ).toEqual(owners);
+    expect(parseEmailSettings({ ownerAddresses: owners }).ownerAddresses).toEqual(owners);
+  });
+
+  it("collapses a repeated address, keeping the first position", () => {
+    expect(parseEmailSettings({ ownerAddresses: "b@x.io, a@x.io, B@x.io" }).ownerAddresses).toEqual(
+      ["b@x.io", "a@x.io"],
+    );
+  });
+
+  it("refuses more than the maximum, naming the limit", () => {
+    const many = Array.from({ length: MAX_OWNER_ADDRESSES + 1 }, (_, i) => `a${i}@x.io`);
+    expect(() => parseEmailSettings({ ownerAddresses: many })).toThrow(
+      `at most ${MAX_OWNER_ADDRESSES}`,
+    );
   });
 
   it.each([
-    [{ ownerAddress: "Owner <owner@example.com>" }, "ownerAddress"],
-    [{ ownerAddress: "a@x.io, b@x.io" }, "ownerAddress"],
+    [{ ownerAddresses: "Owner <owner@example.com>" }, "ownerAddresses"],
+    [{ ownerAddresses: "a@x.io b@x.io" }, "ownerAddresses"],
+    [{ ownerAddresses: ["a@x.io", "nope"] }, "ownerAddresses"],
     [{ channelAddress: "not an address" }, "channelAddress"],
-    [{ ownerAddress: OWNER, channelAddress: "OWNER@example.com" }, "channelAddress"],
+    [{ ownerAddresses: OWNER, channelAddress: "OWNER@example.com" }, "channelAddress"],
+    [{ ownerAddresses: `x@y.io, ${CAMERON}`, channelAddress: CAMERON }, "channelAddress"],
   ])("refuses %j", (input, field) => {
     expect(() => parseEmailSettings(input)).toThrow(EmailSettingsError);
     try {
@@ -116,7 +143,7 @@ describe("setEmailEnabled", () => {
   });
 
   it("refuses to turn on without both addresses", async () => {
-    repo.get.mockResolvedValue(setting({ ownerAddress: null }));
+    repo.get.mockResolvedValue(setting({ ownerAddresses: [] }));
 
     expect(await setEmailEnabled(true)).toMatchObject({
       ok: false,
@@ -148,7 +175,7 @@ describe("setEmailEnabled", () => {
 });
 
 describe("saveEmailSettings", () => {
-  const input = parseEmailSettings({ ownerAddress: OWNER, channelAddress: CAMERON });
+  const input = parseEmailSettings({ ownerAddresses: OWNER, channelAddress: CAMERON });
 
   it("saves freely while email is off", async () => {
     expect(await saveEmailSettings({ ...input, channelAddress: null })).toMatchObject({ ok: true });
@@ -157,7 +184,7 @@ describe("saveEmailSettings", () => {
   it("while on, refuses to clear an address", async () => {
     repo.get.mockResolvedValue(setting({ enabled: true }));
 
-    expect(await saveEmailSettings({ ...input, ownerAddress: null })).toMatchObject({
+    expect(await saveEmailSettings({ ...input, ownerAddresses: [] })).toMatchObject({
       ok: false,
       check: { problem: "missing_address" },
     });

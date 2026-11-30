@@ -4,8 +4,8 @@ export interface ChannelSetting {
   enabled: boolean;
   /** When it was last turned on; mail received before it is never read. */
   enabledAt: Date | null;
-  /** The owner's address: the only one Cameron reads from or writes to. */
-  ownerAddress: string | null;
+  /** The owner's addresses: the only ones Cameron reads from. The first is where it writes. */
+  ownerAddresses: string[];
   /** Cameron's own address on the channel (for email, the Resend inbox). */
   channelAddress: string | null;
   notifyNeedsYou: boolean;

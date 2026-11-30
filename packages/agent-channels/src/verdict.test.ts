@@ -3,10 +3,11 @@ import type { SenderAuth } from "./types";
 import { senderVerdict } from "./verdict";
 
 const OWNER = "owner@example.com";
+const OTHER_OWNED = "invoices@example.org";
 const allPass: SenderAuth = { spf: "pass", dkim: "pass", dmarc: "pass" };
 
 function verdict(from: string, auth: SenderAuth | null, authenticatesSender = true) {
-  return senderVerdict({ from, owner: OWNER, auth, authenticatesSender });
+  return senderVerdict({ from, owners: [OWNER, OTHER_OWNED], auth, authenticatesSender });
 }
 
 describe("senderVerdict", () => {
@@ -33,6 +34,12 @@ describe("senderVerdict", () => {
     expect(verdict("someone@example.com", allPass)).toBe("stranger");
     expect(verdict("owner@example.com.evil.io", allPass)).toBe("stranger");
     expect(verdict(`${OWNER}, other@example.com`, allPass)).toBe("stranger");
+  });
+
+  it("accepts any of the owner's addresses, each checked on its own", () => {
+    expect(verdict(`Invoices <${OTHER_OWNED}>`, allPass)).toBe("owner");
+    expect(verdict(OTHER_OWNED, { spf: "pass", dkim: "pass", dmarc: "fail" })).toBe("unverified");
+    expect(verdict(`${OWNER}, ${OTHER_OWNED}`, allPass)).toBe("stranger");
   });
 
   it("matches the owner's address regardless of case", () => {

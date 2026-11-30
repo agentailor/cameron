@@ -27,7 +27,7 @@ export const EmailGrants = () => {
       id="email-grants"
       label="What a message may do without asking"
       aside={data ? `${granted.length} granted` : undefined}
-      note="Cameron only reads mail from your address that passes the sender check; anything else gets a notice and is never read. Any other write waits for you in the app. Every granted write is listed on its run page with an undo."
+      note="Cameron only reads mail from your addresses that passes the sender check; anything else gets a notice and is never read. Any other write waits for you in the app. Every granted write is listed on its run page with an undo."
     >
       <div className={`${panelRow} space-y-3`}>
         {isPending && <p className="text-muted-foreground text-sm">Loading…</p>}

@@ -331,8 +331,11 @@ export const channelSettings = pgTable("channel_setting", {
   channel: text("channel").primaryKey().notNull(),
   enabled: boolean("enabled").notNull(),
   enabledAt: timestamp("enabled_at", { precision: 3, mode: "string" }),
-  // The owner's address: the only one Cameron reads from or writes to.
-  ownerAddress: text("owner_address"),
+  // The owner's addresses: the only ones Cameron reads from. The first is where it writes.
+  ownerAddresses: text("owner_addresses")
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
   // Cameron's own address on the channel (for email, the inbox).
   channelAddress: text("channel_address"),
   notifyNeedsYou: boolean("notify_needs_you").default(true).notNull(),

@@ -1,10 +1,13 @@
-import { normalizeOwner } from "./address";
+import { normalizeOwners } from "./address";
 import type { ChannelAdapter, ChannelCapabilities, OutboundMessage, ReplyTarget } from "./types";
 
 type MaybePromise<T> = T | Promise<T>;
 
-/** The owner's address, read on every use so a settings change applies at once. */
-export type OwnerSource = () => MaybePromise<string | null | undefined>;
+/**
+ * The owner's addresses, read on every use so a settings change applies at once. One address or
+ * several; the first is where the channel writes.
+ */
+export type OwnerSource = () => MaybePromise<string | readonly string[] | null | undefined>;
 
 export type ChannelErrorCode = "not_configured" | "unsupported";
 
@@ -26,32 +29,40 @@ export interface Channel {
   reply(target: ReplyTarget, message: OutboundMessage): Promise<{ id: string }>;
 }
 
+export async function resolveOwners(owner: OwnerSource): Promise<string[] | null> {
+  return normalizeOwners(await owner());
+}
+
+/** The address the channel writes to: the first configured one. */
 export async function resolveOwner(owner: OwnerSource): Promise<string | null> {
-  return normalizeOwner(await owner());
+  return (await resolveOwners(owner))?.[0] ?? null;
 }
 
 export function createChannel(opts: { adapter: ChannelAdapter; owner: OwnerSource }): Channel {
   const { adapter } = opts;
 
-  async function recipient(): Promise<string> {
+  /** All the owner's addresses; the first is where a new message goes. */
+  async function recipients(): Promise<string[]> {
     if (!adapter.capabilities.send) {
       throw new ChannelError("unsupported", `The ${adapter.name} channel can't send.`);
     }
-    const to = await resolveOwner(opts.owner);
-    if (!to) {
+    const owners = await resolveOwners(opts.owner);
+    if (!owners) {
       throw new ChannelError("not_configured", `No owner address is set for ${adapter.name}.`);
     }
-    return to;
+    return owners;
   }
 
   return {
     name: adapter.name,
     capabilities: adapter.capabilities,
     async send(message) {
-      return adapter.send({ to: await recipient(), message });
+      const [to] = await recipients();
+      return adapter.send({ to, message });
     },
     async reply(target, message) {
-      return adapter.reply({ to: await recipient(), target, message });
+      const owners = await recipients();
+      return adapter.reply({ to: owners[0], owners, target, message });
     },
   };
 }

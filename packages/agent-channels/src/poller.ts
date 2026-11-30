@@ -1,5 +1,5 @@
 import { parseAddress } from "./address";
-import { resolveOwner, type OwnerSource } from "./channel";
+import { resolveOwners, type OwnerSource } from "./channel";
 import { senderVerdict } from "./verdict";
 import type {
   ChannelAdapter,
@@ -230,8 +230,8 @@ export function createInboxPoller(opts: PollerOptions): InboxPoller {
     if (stopped) return { skipped: "stopped" };
     if (busy) return { skipped: "busy" };
     if (!adapter.capabilities.receive) return { skipped: "cannot_receive" };
-    const owner = await resolveOwner(opts.owner);
-    if (!owner) return { skipped: "no_owner" };
+    const owners = await resolveOwners(opts.owner);
+    if (!owners) return { skipped: "no_owner" };
     if (!(await flushUnrecorded())) return { skipped: "store_unavailable" };
 
     const result = {
@@ -247,7 +247,7 @@ export function createInboxPoller(opts: PollerOptions): InboxPoller {
       if (shutdown.signal.aborted) break;
       const verdict = senderVerdict({
         from: msg.from,
-        owner,
+        owners,
         auth: msg.auth,
         authenticatesSender: adapter.capabilities.authenticatesSender,
       });

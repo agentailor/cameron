@@ -284,7 +284,7 @@ export type TestEmailResult =
 /** The Send test email button: works whether email is on or off, so the owner can try it first. */
 export async function sendTestEmail(deps: NotifierDeps = defaultDeps): Promise<TestEmailResult> {
   const settings = await deps.readSettings();
-  if (!settings.ownerAddress || !settings.channelAddress) {
+  if (settings.ownerAddresses.length === 0 || !settings.channelAddress) {
     return {
       ok: false,
       problem: "missing_address",
@@ -304,6 +304,6 @@ export async function sendTestEmail(deps: NotifierDeps = defaultDeps): Promise<T
   await claimPlanned(planned, deps);
   const outcome = await sendStored(channel, stored(planned), deps);
   return outcome.ok
-    ? { ok: true, to: settings.ownerAddress }
+    ? { ok: true, to: settings.ownerAddresses[0] }
     : { ok: false, problem: "send_failed", message: outcome.error };
 }
