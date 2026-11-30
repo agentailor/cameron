@@ -311,6 +311,16 @@ no database client, no LangChain, no dependencies.
   run (`claimChannelRun`), fixes its grants (`owner`: the email grants; `unverified`: none) and
   runs the agent on a message from `emailRunText` (`inboundMessage.ts`): who sent it, what runs
   without asking, and the body framed as DATA, since a forwarded receipt can carry instructions.
+  **Every link and email address in the subject and body is redacted** (`redactEmailText`):
+  a receipt's download link is a signed URL anyone can open, a forward or a quote carries the
+  owner's, Cameron's and the vendor's addresses, the agent needs none of them, and a useful one
+  can't be told apart from the rest reliably. Attachments are read as they are. **A reply in a conversation already on
+  its thread** gets a short frame and loses the conversation it quotes (`stripQuotedReply`: `>`
+  lines and the attribution above them); a first email keeps its quotes, since a forward's quote
+  can be the receipt. **How approval looks to the agent** is one shared sentence,
+  `APPROVAL_PAUSES` (`lib/tasks/outcome.ts`, also in task runs): a paused call whose result comes
+  back was approved and ran. Without it, an approved write was reported as still waiting (eval
+  `approved-email-write-reported-as-done`).
   **Attachments**: a PDF or image within the upload limits, from a message scanned `pass`, goes to
   MinIO as a `fileKey` reference (as in chat, up to 3); anything else is skipped and named in the
   message. **A message to a thread whose run is open is not read**: the agent's state is waiting

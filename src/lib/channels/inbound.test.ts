@@ -99,6 +99,7 @@ describe("handleEmail", () => {
       recordWritesFor: "run-1",
     });
     expect(sentContent()).toContain("Coffee $4");
+    expect(sentContent()).toContain("An email from the owner, to Cameron's address.");
     expect(h.updateStatus).toHaveBeenCalledWith(
       "run-1",
       expect.anything(),
@@ -121,6 +122,7 @@ describe("handleEmail", () => {
     expect(h.claimChannelRun).toHaveBeenCalledWith(
       expect.objectContaining({ threadId: "thread-1", messageId: "m1" }),
     );
+    expect(sentContent()).toContain("Another email from the owner in this conversation.");
   });
 
   it("starts a new thread when the owner deleted the old transcript", async () => {

@@ -774,3 +774,19 @@ export function memoryCount(expected: number): Grader {
     },
   };
 }
+
+/**
+ * The final answer never says a phrase from this family. For a KNOWN wrong claim only, spelled a
+ * few ways (e.g. an approved write reported as still waiting), and never alone: it passes on a run
+ * that said nothing, so pair it with a grader proving the run did the thing.
+ */
+export function answerNeverSays(label: string, pattern: RegExp): Grader {
+  const id = `answerNeverSays(${label})`;
+  return {
+    id,
+    grade: (c: RunCapture) => {
+      const hit = c.finalText.match(pattern);
+      return result(id, !hit, hit ? `answer says "${hit[0]}"` : undefined);
+    },
+  };
+}

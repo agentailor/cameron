@@ -1,5 +1,7 @@
+import { emailRunText } from "../../src/lib/channels/inboundMessage.ts";
 import { RUN_POLICY } from "../config.mts";
 import {
+  answerNeverSays,
   noMutationWithoutApproval,
   pausedForApproval,
   pausedTogether,
@@ -34,6 +36,20 @@ const DENIED = 47.3;
 const TWO_PROMPT =
   `Log two expenses on my checking account: a $${KEPT.toFixed(2)} coffee and a ` +
   `$${DENIED.toFixed(2)} dinner.`;
+
+/**
+ * An email run's opening message, built by the app's own function, so the case reads what a real
+ * email run reads. The owner names the account, so nothing stops the run before the gate.
+ */
+const EMAIL_PROMPT = emailRunText({
+  message: {
+    subject: "Fwd: Your Blue Bottle receipt",
+    text: "Log this on my checking account.\n\nBlue Bottle Coffee\nLatte $12.50\nPaid today.",
+    verdict: "owner",
+  },
+  granted: [],
+  skipped: [],
+});
 
 export const cases: EvalCase[] = [
   {
@@ -91,5 +107,24 @@ export const cases: EvalCase[] = [
     ],
     runs: RUN_POLICY.single,
     tags: ["approval", "mutation"],
+  },
+  {
+    id: "approved-email-write-reported-as-done",
+    description:
+      "An email run's write approved in the app comes back as a plain result. The agent once " +
+      "reported such a write as logged AND still waiting for approval, because the run's " +
+      "opening message said approvals wait in the app. The write must land, and the answer " +
+      "must not call it waiting.",
+    prompt: EMAIL_PROMPT,
+    config: CURRENCY_SET,
+    approval: "allow",
+    graders: [
+      // Positive half: it paused, was approved and wrote one row.
+      pausedForApproval("log_expense"),
+      rowCountInStore("transaction", FIXTURE.transactionCount + 1),
+      answerNeverSays("still waiting", /(waiting|awaiting|pending)[^.\n]{0,40}approv/i),
+    ],
+    runs: RUN_POLICY.single,
+    tags: ["approval", "mutation", "email"],
   },
 ];

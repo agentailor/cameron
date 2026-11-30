@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { APPROVAL_PAUSES } from "@/lib/tasks/outcome";
 import {
   MAX_BODY_CHARS,
   attachmentVerdict,
@@ -6,6 +7,9 @@ import {
   emailRunText,
   emailThreadTitle,
   htmlToText,
+  redactAddresses,
+  redactEmailText,
+  stripQuotedReply,
 } from "./inboundMessage";
 
 const pdf = { contentType: "application/pdf", size: 1000 };
@@ -101,6 +105,57 @@ describe("emailRunText", () => {
     expect(text).not.toContain("run without asking");
   });
 
+  it("says an approved call that returns has run, so it isn't reported as still waiting", () => {
+    for (const granted of [[], ["log_from_document"]]) {
+      const text = emailRunText({ message, granted, skipped: [] });
+      expect(text).toContain(`needs their approval ${APPROVAL_PAUSES}`);
+      expect(text).not.toContain("waits for them");
+    }
+  });
+
+  it("redacts every address, in the subject and the body", () => {
+    const text = emailRunText({
+      message: {
+        ...message,
+        subject: "Fwd: receipt for owner@example.com",
+        text: "From: GitHub <noreply@github.com>\nTo: Me <owner.name+tag@mail.example.co.uk>",
+      },
+      granted: [],
+      skipped: [],
+    });
+    expect(text).not.toMatch(/@(example|github|mail)/);
+    expect(text).toContain("Subject: Fwd: receipt for [email address]");
+    expect(text).toContain("From: GitHub <[email address]>\nTo: Me <[email address]>");
+  });
+
+  it("gives a reply in the conversation a short frame, without the quoted conversation", () => {
+    const text = emailRunText({
+      message: {
+        ...message,
+        subject: "Re: Fwd: receipt",
+        text:
+          "CREDIT\n\nOn Mon, 30 Nov 2026, 16:18 , <cameron@updates.example.com>\nwrote:\n\n" +
+          "> ## GitHub receipt\n> **Total:** $4.00\n>\n> Which account?\n",
+      },
+      granted: [],
+      skipped: [],
+      followUp: true,
+    });
+    expect(text).toContain("Another email from the owner in this conversation.");
+    expect(text).not.toContain("emailed back to them as the reply");
+    expect(text).toContain(`needs their approval ${APPROVAL_PAUSES}`);
+    expect(text).toContain("--- email ---\nCREDIT\n--- end of email ---");
+  });
+
+  it("keeps a first email's quoted part: a forward's quote can be the receipt", () => {
+    const text = emailRunText({
+      message: { ...message, text: "Log this\n\n> Total: $4.00" },
+      granted: [],
+      skipped: [],
+    });
+    expect(text).toContain("> Total: $4.00");
+  });
+
   it("names the attachments it didn't read", () => {
     const text = emailRunText({
       message,
@@ -114,4 +169,53 @@ describe("emailRunText", () => {
 it("emailThreadTitle caps long subjects", () => {
   expect(emailThreadTitle("")).toBe("email · (no subject)");
   expect(emailThreadTitle("a".repeat(100))).toHaveLength("email · ".length + 70);
+});
+
+describe("stripQuotedReply", () => {
+  it("drops the quote and its one-line attribution, in other languages too", () => {
+    expect(
+      stripQuotedReply("Yes\n\nOn 30 Nov 2026, at 16:18, Cameron <c@x.io> wrote:\n> old"),
+    ).toBe("Yes");
+    expect(
+      stripQuotedReply("Oui\n\nLe lun. 30 nov. 2026 à 16:18, <c@x.io> a écrit :\n> ancien"),
+    ).toBe("Oui");
+  });
+
+  it("keeps the owner's own text, even a line ending in a colon", () => {
+    expect(stripQuotedReply("Here is what I mean:\n> the old line\nThanks")).toBe(
+      "Here is what I mean:\nThanks",
+    );
+  });
+
+  it("keeps the text when it was all quote", () => {
+    expect(stripQuotedReply("> only a quote")).toBe("> only a quote");
+  });
+});
+
+it("redactAddresses leaves text without an address alone", () => {
+  expect(redactAddresses("Paid $4 at 10:30 @ GitHub")).toBe("Paid $4 at 10:30 @ GitHub");
+  expect(redactAddresses("mailto:a.b@c.dev")).toBe("mailto:[email address]");
+});
+
+describe("redactEmailText", () => {
+  it("replaces every link, signed downloads and trackers included", () => {
+    const text =
+      "Download receipt https://58.email.stripe.com/CL0/https:%2F%2Fdashboard.stripe.com%2Freceipts" +
+      "%2Fpdf%3Fs=em/1/0100=452 Download invoice\n" +
+      "Questions? Visit our support site https://help.example.com or www.example.com/help.";
+    expect(redactEmailText(text)).toBe(
+      "Download receipt [link] Download invoice\n" +
+        "Questions? Visit our support site [link] or [link].",
+    );
+  });
+
+  it("redacts links before addresses, so a link holding an @ goes whole", () => {
+    expect(
+      redactEmailText("See https://x.example/u/me@example.com?a=1 or mail me@example.com"),
+    ).toBe("See [link] or mail [email address]");
+  });
+
+  it("keeps a link inside parentheses or brackets apart from them", () => {
+    expect(redactEmailText("(https://a.example/x) [https://b.example]")).toBe("([link]) [[link]]");
+  });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AIMessage, HumanMessage, type BaseMessage } from "@langchain/core/messages";
 import { makeTask } from "@agentailor/agent-tasks/testing";
 import {
+  APPROVAL_PAUSES,
   MAX_SUMMARY_CHARS,
   summaryOf,
   continuationOf,
@@ -59,10 +60,15 @@ describe("taskMessage", () => {
     expect(message.endsWith("Summarize last week.")).toBe(true);
   });
 
-  it("without grants, says everything needing approval waits and names no granted tools", () => {
+  it("without grants, says everything needing approval pauses and names no granted tools", () => {
     const message = taskMessage(makeTask());
-    expect(message).toContain("Anything that needs their approval waits for them.");
+    expect(message).toContain(`Anything that needs their approval ${APPROVAL_PAUSES}`);
     expect(message).not.toContain("without asking");
+  });
+
+  it("says a result that comes back was approved and ran", () => {
+    // Without it, an approved write was reported as still waiting (an email run did).
+    expect(APPROVAL_PAUSES).toContain("they approved it and it ran: report it as done.");
   });
 
   it("names the run's granted tools and asks the report to say what changed without asking", () => {
@@ -72,7 +78,7 @@ describe("taskMessage", () => {
     ]);
     expect(message).toContain(
       "These tools run without asking, because the owner granted them to this task: " +
-        "`log_expense`, `gmail_get_message`. Anything else that needs their approval waits for them.",
+        `\`log_expense\`, \`gmail_get_message\`. Anything else that needs their approval ${APPROVAL_PAUSES}`,
     );
     expect(message).toContain("In your report, say which changes you made without asking.");
     expect(message.endsWith("Log invoices.")).toBe(true);
