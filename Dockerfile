@@ -15,6 +15,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/mcp-disclosure/package.json ./packages/mcp-disclosure/
 COPY packages/agent-tasks/package.json ./packages/agent-tasks/
+COPY packages/agent-channels/package.json ./packages/agent-channels/
 RUN pnpm install --frozen-lockfile
 
 # ── build ────────────────────────────────────────────────────────────────────────────────────────
@@ -26,6 +27,7 @@ RUN corepack enable
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/packages/mcp-disclosure/node_modules ./packages/mcp-disclosure/node_modules
 COPY --from=deps /app/packages/agent-tasks/node_modules ./packages/agent-tasks/node_modules
+# agent-channels has no dependencies, so it has no node_modules of its own to copy.
 COPY . .
 
 # `next build` runs the app's own code (route modules are evaluated to collect metadata), and
