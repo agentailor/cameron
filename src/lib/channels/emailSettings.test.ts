@@ -32,6 +32,7 @@ function setting(overrides: Partial<ChannelSetting> = {}): ChannelSetting {
     notifyNeedsYou: true,
     notifyFailed: true,
     includeFigures: false,
+    notifiedThrough: null,
     ...overrides,
   };
 }

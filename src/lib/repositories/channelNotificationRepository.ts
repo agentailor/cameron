@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import db from "@/lib/database/db";
 import { channelNotifications } from "@/lib/database/schema";
 import { toColumnTimestamp } from "@/lib/database/timestamps";
@@ -11,41 +11,50 @@ import { toColumnTimestamp } from "@/lib/database/timestamps";
 export type NotificationKind = "needs_you" | "failed" | "summary" | "test";
 export type NotificationStatus = "pending" | "sent" | "failed";
 
-export interface NotificationRecord {
-  key: string;
-  status: NotificationStatus;
-  attempts: number;
-}
-
 function column(date: Date): string {
   return toColumnTimestamp(date.toISOString())!;
 }
 
-/** The rows that exist for these keys. */
-export async function findByKeys(
+/** An email whose send hasn't succeeded yet, with the content it was first claimed with. */
+export interface PendingNotification {
+  key: string;
+  subject: string;
+  body: string;
+}
+
+/** Rows still to send: pending (e.g. a crash mid-send) or failed, under the attempt cap. */
+export async function listRetryable(
   channel: string,
-  keys: readonly string[],
-): Promise<Map<string, NotificationRecord>> {
-  if (keys.length === 0) return new Map();
-  const rows = await db
+  maxAttempts: number,
+): Promise<PendingNotification[]> {
+  return db
     .select({
       key: channelNotifications.key,
-      status: channelNotifications.status,
-      attempts: channelNotifications.attempts,
+      subject: channelNotifications.subject,
+      body: channelNotifications.body,
     })
     .from(channelNotifications)
     .where(
-      and(eq(channelNotifications.channel, channel), inArray(channelNotifications.key, [...keys])),
-    );
-  return new Map(rows.map((r) => [r.key, { ...r, status: r.status as NotificationStatus }]));
+      and(
+        eq(channelNotifications.channel, channel),
+        inArray(channelNotifications.status, ["pending", "failed"]),
+        lt(channelNotifications.attempts, maxAttempts),
+      ),
+    )
+    .orderBy(asc(channelNotifications.createdAt));
 }
 
-/** Insert a `pending` row unless the key exists. True if this call created it. */
+/**
+ * Insert a `pending` row with the email's content unless the key exists. True if this call
+ * created it. The content is what every retry sends, so the idempotency key always matches it.
+ */
 export async function claim(input: {
   channel: string;
   key: string;
   kind: NotificationKind;
   runId: string | null;
+  subject: string;
+  body: string;
   now: Date;
 }): Promise<boolean> {
   const rows = await db
@@ -55,6 +64,8 @@ export async function claim(input: {
       key: input.key,
       kind: input.kind,
       runId: input.runId,
+      subject: input.subject,
+      body: input.body,
       status: "pending",
       createdAt: column(input.now),
     })

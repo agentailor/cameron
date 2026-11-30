@@ -12,24 +12,31 @@ import {
 } from "./notifications";
 
 /**
- * Cameron's outbox: every tick, email the owner about runs that settled since email was turned on.
- * Reads run state, so it doesn't matter which code path paused, failed or finished a run, and a
- * restart loses nothing.
+ * Cameron's outbox: every tick, email the owner about runs whose status changed since the last
+ * tick. Reads run state, so it doesn't matter which code path paused, failed or finished a run,
+ * and a restart loses nothing. A watermark (`notified_through`) means a toggle switched on only
+ * affects runs from then on.
  */
 
 export const NOTIFY_INTERVAL_MS = 30_000;
 /** A send that keeps failing is given up after this many attempts; its error stays on the row. */
 export const MAX_SEND_ATTEMPTS = 5;
-/** Settled runs looked at per tick, most recent first. */
+/** Runs looked at per tick, oldest change first; the rest wait for the next tick. */
 export const CANDIDATE_LIMIT = 50;
+/**
+ * Each tick re-reads this far behind its watermark, for a status write that committed late with
+ * an earlier timestamp. Keys dedupe the overlap.
+ */
+export const OVERLAP_MS = 2 * 60_000;
 
 export interface NotifierDeps {
   readSettings: () => Promise<ChannelSetting>;
   listNotifiable: typeof taskRepo.listNotifiable;
-  findByKeys: typeof notificationRepo.findByKeys;
+  listRetryable: typeof notificationRepo.listRetryable;
   claim: typeof notificationRepo.claim;
   markSent: typeof notificationRepo.markSent;
   markFailed: typeof notificationRepo.markFailed;
+  advanceNotifiedThrough: typeof settingRepo.advanceNotifiedThrough;
   channelFor: (setting: ChannelSetting) => Channel | null;
   appUrl: () => string;
   now: () => Date;
@@ -38,10 +45,11 @@ export interface NotifierDeps {
 const defaultDeps: NotifierDeps = {
   readSettings: () => settingRepo.get(EMAIL_CHANNEL),
   listNotifiable: taskRepo.listNotifiable,
-  findByKeys: notificationRepo.findByKeys,
+  listRetryable: notificationRepo.listRetryable,
   claim: notificationRepo.claim,
   markSent: notificationRepo.markSent,
   markFailed: notificationRepo.markFailed,
+  advanceNotifiedThrough: settingRepo.advanceNotifiedThrough,
   channelFor: emailChannel,
   appUrl: getAppUrl,
   now: () => new Date(),
@@ -51,29 +59,47 @@ export type NotifyResult =
   | { skipped: "off" | "not_configured" | "no_app_url" }
   | { sent: string[]; failed: string[] };
 
-/** Send one planned email under its key: claimed once, retried while under the attempt cap. */
-export async function deliver(
+type SendDeps = Pick<NotifierDeps, "markSent" | "markFailed" | "now">;
+
+/** Send a claimed email exactly as stored, under its key, and record how it went. */
+async function sendStored(
   channel: Channel,
-  planned: PlannedNotification,
-  deps: Pick<NotifierDeps, "claim" | "markSent" | "markFailed" | "now">,
+  email: notificationRepo.PendingNotification,
+  deps: SendDeps,
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  await deps.claim({
+  try {
+    const { id } = await channel.send({
+      subject: email.subject,
+      text: email.body,
+      idempotencyKey: email.key,
+    });
+    await deps.markSent(EMAIL_CHANNEL, email.key, id, deps.now());
+    return { ok: true, id };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await deps.markFailed(EMAIL_CHANNEL, email.key, message);
+    return { ok: false, error: message };
+  }
+}
+
+/** Claim a new email under its key (false if the key exists), with the content retries reuse. */
+function claimPlanned(planned: PlannedNotification, deps: Pick<NotifierDeps, "claim" | "now">) {
+  return deps.claim({
     channel: EMAIL_CHANNEL,
     key: planned.key,
     kind: planned.kind,
     runId: planned.runId,
+    subject: planned.message.subject,
+    body: planned.message.text,
     now: deps.now(),
   });
-  try {
-    const { id } = await channel.send({ ...planned.message, idempotencyKey: planned.key });
-    await deps.markSent(EMAIL_CHANNEL, planned.key, id, deps.now());
-    return { ok: true, id };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await deps.markFailed(EMAIL_CHANNEL, planned.key, message);
-    return { ok: false, error: message };
-  }
 }
+
+const stored = (p: PlannedNotification) => ({
+  key: p.key,
+  subject: p.message.subject,
+  body: p.message.text,
+});
 
 export async function notifyOnce(deps: NotifierDeps = defaultDeps): Promise<NotifyResult> {
   const settings = await deps.readSettings();
@@ -87,23 +113,28 @@ export async function notifyOnce(deps: NotifierDeps = defaultDeps): Promise<Noti
     return { skipped: "no_app_url" }; // links would go nowhere
   }
 
-  const runs = await deps.listNotifiable({ since: settings.enabledAt, limit: CANDIDATE_LIMIT });
-  const planned = runs
-    .map((r) => planRunNotification({ ...r, settings, appUrl }))
-    .filter((p): p is PlannedNotification => p !== null);
-  const existing = await deps.findByKeys(
-    EMAIL_CHANNEL,
-    planned.map((p) => p.key),
-  );
-
+  const tickStart = deps.now();
   const result = { sent: [] as string[], failed: [] as string[] };
-  // Oldest first, so alerts arrive in the order things happened.
-  for (const p of planned.reverse()) {
-    const row = existing.get(p.key);
-    if (row?.status === "sent" || (row && row.attempts >= MAX_SEND_ATTEMPTS)) continue;
-    const outcome = await deliver(channel, p, deps);
-    (outcome.ok ? result.sent : result.failed).push(p.key);
+  const record = (key: string, ok: boolean) => (ok ? result.sent : result.failed).push(key);
+
+  // Earlier emails that didn't go: resent exactly as first claimed.
+  for (const email of await deps.listRetryable(EMAIL_CHANNEL, MAX_SEND_ATTEMPTS)) {
+    record(email.key, (await sendStored(channel, email, deps)).ok);
   }
+
+  // Runs whose status changed since the watermark, under today's settings.
+  const mark = (settings.notifiedThrough ?? settings.enabledAt).getTime();
+  const after = new Date(Math.max(settings.enabledAt.getTime(), mark - OVERLAP_MS));
+  const runs = await deps.listNotifiable({ after, limit: CANDIDATE_LIMIT });
+  for (const r of runs) {
+    const planned = planRunNotification({ ...r, settings, appUrl });
+    if (!planned || !(await claimPlanned(planned, deps))) continue;
+    record(planned.key, (await sendStored(channel, stored(planned), deps)).ok);
+  }
+
+  // A full page leaves the rest for the next tick; otherwise everything up to now is done.
+  const through = runs.length === CANDIDATE_LIMIT ? runs[runs.length - 1].settledAt : tickStart;
+  await deps.advanceNotifiedThrough(EMAIL_CHANNEL, through);
   return result;
 }
 
@@ -169,7 +200,9 @@ export async function sendTestEmail(deps: NotifierDeps = defaultDeps): Promise<T
   } catch {
     appUrl = "(set NEXT_PUBLIC_APP_URL)";
   }
-  const outcome = await deliver(channel, planTestNotification(deps.now(), appUrl), deps);
+  const planned = planTestNotification(deps.now(), appUrl);
+  await claimPlanned(planned, deps);
+  const outcome = await sendStored(channel, stored(planned), deps);
   return outcome.ok
     ? { ok: true, to: settings.ownerAddress }
     : { ok: false, problem: "send_failed", message: outcome.error };

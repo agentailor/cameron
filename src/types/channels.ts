@@ -12,9 +12,14 @@ export interface ChannelSetting {
   notifyFailed: boolean;
   /** Off: alerts carry a headline and a link. On: also the figures. */
   includeFigures: boolean;
+  /** The outbox has emailed about every run whose status changed up to here. */
+  notifiedThrough: Date | null;
 }
 
-export type ChannelSettingsInput = Omit<ChannelSetting, "channel" | "enabled" | "enabledAt">;
+export type ChannelSettingsInput = Omit<
+  ChannelSetting,
+  "channel" | "enabled" | "enabledAt" | "notifiedThrough"
+>;
 
 export const EMAIL_CHANNEL = "email";
 /** The variable the Resend adapter reads. Named on the page, never read for display. */

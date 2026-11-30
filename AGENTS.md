@@ -295,20 +295,27 @@ no database client, no LangChain, no dependencies.
   alert toggles, `include_figures`, `enabled_at` = the poller's `notBefore`), via
   `channelSettingRepository`; `channel_message`, every claimed message, via
   `channelMessageRepository.channelMessageStore` (the `ChannelStore`: a claim is one insert on
-  `(channel, message_id)`). `task_setting.email_summary` is the per-task summary opt-in. None is
-  granted to `cameron_analytics`.
+  `(channel, message_id)`). Migration `0019`: `channel_notification`, every email sent to the
+  owner, one row per key with the subject and body first claimed, via
+  `channelNotificationRepository`; `channel_setting.notified_through`, the outbox's watermark;
+  `task_run.status_changed_at`, written on every status change. `task_setting.email_summary` is
+  the per-task summary opt-in. None is granted to `cameron_analytics`.
 - **`/email`** (`src/lib/channels/emailSettings.ts`, `/api/channels/email`): both addresses must
   be one plain address each and differ. **Turning email on runs the check** (`RESEND_API_KEY` set,
   the key can read the inbox, the inbox's built-in agent is off) and resets `enabled_at`, so mail
   that arrived while off is never read. The key stays in env; the API says only whether it is set.
 - **Outbound is an outbox, not hooks** (`src/lib/channels/notifier.ts`, started in
-  `instrumentation.node.ts`): every 30 s while email is on, it reads runs settled since
-  `enabled_at` (`taskRepository.listNotifiable`) and emails paused (`notify_needs_you`), failed
-  (`notify_failed`) and done-with-`email_summary` runs. It reads run STATE, so no code path that
-  pauses, fails or finishes a run needs to call it. Each email has a key in `channel_notification`
-  (migration `0019`), `run:<id>:paused:<started_at>` / `:failed` / `:done`, also sent as Resend's
-  `Idempotency-Key`: a resumed run that pauses again alerts again, nothing alerts twice. A failed
-  send retries next tick, up to 5 attempts.
+  `instrumentation.node.ts`): every 30 s while email is on, it reads runs whose
+  `status_changed_at` is past its watermark (`notified_through`, minus a 2-minute overlap, never
+  before `enabled_at`) and emails paused (`notify_needs_you`), failed (`notify_failed`) and
+  done-with-`email_summary` runs, then moves the watermark to the tick's start. It reads run
+  STATE, so no code path that pauses, fails or finishes a run needs to call it. **Dated by
+  `status_changed_at`, not `started_at`**: a paused run has no finish time, and a run can start
+  long before it pauses. **The watermark is why a toggle switched on doesn't email the past.**
+- **Each email has a key** (`run:<id>:paused:<started_at>` / `:failed` / `:done`), claimed once
+  with its subject and body, and sent as Resend's `Idempotency-Key`: a resumed run that pauses
+  again alerts again, nothing alerts twice. **Retries resend the stored content**, never a
+  rebuild: Resend rejects a reused key with a different body. Up to 5 attempts.
 - **Headline + link unless `include_figures`** (`notifications.ts`): a run's error and summary can
   carry amounts, so they stay in the app by default. No `NEXT_PUBLIC_APP_URL` in production → the
   notifier sends nothing rather than links that go nowhere. **Send test email** on `/email` works
@@ -418,7 +425,7 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   `drizzle.config.ts`.
 - **Repository seam**: application code NEVER imports Drizzle directly. All DB access goes through
   the `src/lib/repositories/` files (`threadRepository`, `mcpServerRepository`, `transactionRepository`,
-  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `runWriteRepository`, `channelSettingRepository`, `channelMessageRepository`), which return **plain domain objects**
+  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `runWriteRepository`, `channelSettingRepository`, `channelMessageRepository`, `channelNotificationRepository`), which return **plain domain objects**
   (`ThreadRecord`, `MCPServer` in `src/types/mcp.ts`; `Transaction`, `Category` in
   `src/types/finance.ts`; `ConfigEntry` in `src/types/config.ts`; `Memory` in `src/types/memory.ts`), not Drizzle row types. This keeps the persistence layer swappable — replacing the ORM touches only these files.
   Add new DB access as repository functions, not inline queries.

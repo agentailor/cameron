@@ -253,6 +253,9 @@ export const taskRuns = pgTable(
     threadDeletedAt: timestamp("thread_deleted_at", { precision: 3, mode: "string" }),
     // The run's last agent message with text, saved when it settles; Home shows it.
     summary: text("summary"),
+    // When `status` last changed (claimed, paused, finished, resumed). The email outbox reads
+    // runs by it: a paused run has no finish time, and its start can be long before the pause.
+    statusChangedAt: timestamp("status_changed_at", { precision: 3, mode: "string" }),
   },
   (table) => [uniqueIndex("task_run_slot_key").on(table.taskName, table.slot)],
 );
@@ -321,6 +324,9 @@ export const channelSettings = pgTable("channel_setting", {
   notifyFailed: boolean("notify_failed").default(true).notNull(),
   // Off: alerts carry a headline and a link. On: also the figures.
   includeFigures: boolean("include_figures").default(false).notNull(),
+  // The outbox has emailed about every run whose status changed up to here. Reset to
+  // `enabled_at` when the channel is turned on, so a toggle switched on never emails the past.
+  notifiedThrough: timestamp("notified_through", { precision: 3, mode: "string" }),
   updatedAt: timestamp("updated_at", { precision: 3, mode: "string" }).notNull(),
 });
 
@@ -363,6 +369,9 @@ export const channelNotifications = pgTable(
     attempts: integer("attempts").default(0).notNull(),
     error: text("error"),
     providerId: text("provider_id"),
+    // What was first sent, so a retry sends the same body under the same idempotency key.
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
     createdAt: timestamp("created_at", { precision: 3, mode: "string" }).notNull(),
     sentAt: timestamp("sent_at", { precision: 3, mode: "string" }),
   },

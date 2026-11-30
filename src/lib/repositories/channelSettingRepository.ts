@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, lt, or } from "drizzle-orm";
 import db from "@/lib/database/db";
 import { channelSettings } from "@/lib/database/schema";
 import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
@@ -22,6 +22,7 @@ function toDomain(row: Row): ChannelSetting {
     notifyNeedsYou: row.notifyNeedsYou,
     notifyFailed: row.notifyFailed,
     includeFigures: row.includeFigures,
+    notifiedThrough: row.notifiedThrough ? columnToDate(row.notifiedThrough) : null,
   };
 }
 
@@ -36,6 +37,7 @@ export function defaultSetting(channel: string): ChannelSetting {
     notifyNeedsYou: true,
     notifyFailed: true,
     includeFigures: false,
+    notifiedThrough: null,
   };
 }
 
@@ -55,10 +57,28 @@ export async function save(channel: string, input: ChannelSettingsInput): Promis
   return toDomain(row);
 }
 
-/** Turning a channel on starts its clock now: mail received while it was off is never read. */
+/** Move the outbox's watermark forward; never back. */
+export async function advanceNotifiedThrough(channel: string, to: Date): Promise<void> {
+  const at = column(to);
+  await db
+    .update(channelSettings)
+    .set({ notifiedThrough: at })
+    .where(
+      and(
+        eq(channelSettings.channel, channel),
+        or(isNull(channelSettings.notifiedThrough), lt(channelSettings.notifiedThrough, at)),
+      ),
+    );
+}
+
+/**
+ * Turning a channel on starts its clock now: mail received while it was off is never read, and
+ * runs that settled while it was off are never emailed.
+ */
 export async function setEnabled(channel: string, enabled: boolean): Promise<ChannelSetting> {
   const now = column(new Date());
-  const set = { enabled, enabledAt: enabled ? now : null, updatedAt: now };
+  const at = enabled ? now : null;
+  const set = { enabled, enabledAt: at, notifiedThrough: at, updatedAt: now };
   const [row] = await db
     .insert(channelSettings)
     .values({ channel, ...set })

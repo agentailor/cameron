@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 import type {
   NewRun,
   RunStatus,
@@ -202,17 +202,15 @@ export async function listRunsWithSummary(options: {
 /** A settled run, for the email notifier: its summary and whether its task emails it. */
 export interface NotifiableRun extends RunWithSummary {
   emailSummary: boolean;
+  /** When its status last changed: when it paused, failed or finished. */
+  settledAt: Date;
 }
 
-/**
- * Runs paused, failed or done at or after `since` (a paused run by when its attempt started, the
- * others by when they finished), most recent first.
- */
+/** Runs paused, failed or done whose status changed after `after`, oldest change first. */
 export async function listNotifiable(options: {
-  since: Date;
+  after: Date;
   limit: number;
 }): Promise<NotifiableRun[]> {
-  const settledAt = sql`coalesce(${taskRuns.finishedAt}, ${taskRuns.startedAt})`;
   const rows = await db
     .select({ run: taskRuns, emailSummary: taskSettings.emailSummary })
     .from(taskRuns)
@@ -220,15 +218,16 @@ export async function listNotifiable(options: {
     .where(
       and(
         inArray(taskRuns.status, ["paused", "failed", "done"]),
-        sql`${settledAt} >= ${column(options.since)}`,
+        gt(taskRuns.statusChangedAt, column(options.after)),
       ),
     )
-    .orderBy(desc(settledAt))
+    .orderBy(asc(taskRuns.statusChangedAt), asc(taskRuns.id))
     .limit(options.limit);
   return rows.map((r) => ({
     run: toDomain(r.run),
     summary: r.run.summary ?? null,
     emailSummary: r.emailSummary ?? false,
+    settledAt: columnToDate(r.run.statusChangedAt ?? r.run.startedAt),
   }));
 }
 
@@ -271,7 +270,13 @@ export async function findRunByThread(threadId: string): Promise<TaskRun | null>
 export async function claimResume(runId: string, now: Date): Promise<boolean> {
   const rows = await db
     .update(taskRuns)
-    .set({ status: "running", pauseReason: null, error: null, startedAt: column(now) })
+    .set({
+      status: "running",
+      pauseReason: null,
+      error: null,
+      startedAt: column(now),
+      statusChangedAt: column(now),
+    })
     .where(and(eq(taskRuns.id, runId), eq(taskRuns.status, "paused")))
     .returning({ id: taskRuns.id });
   return rows.length > 0;
@@ -296,6 +301,7 @@ export async function claimRun(input: NewRun): Promise<TaskRun | null> {
       trigger: input.trigger,
       status: "running",
       startedAt: column(input.startedAt),
+      statusChangedAt: column(input.startedAt),
     })
     .onConflictDoNothing({ target: [taskRuns.taskName, taskRuns.slot] })
     .returning();
@@ -320,6 +326,7 @@ export async function updateStatus(
       pauseReason: write.pauseReason ?? null,
       error: write.error ?? null,
       finishedAt: write.finishedAt ? column(write.finishedAt) : null,
+      statusChangedAt: column(write.finishedAt ?? new Date()),
     })
     .where(and(eq(taskRuns.id, runId), inArray(taskRuns.status, [...from])))
     .returning({ id: taskRuns.id });

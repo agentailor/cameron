@@ -1,5 +1,5 @@
 {
-  "id": "b3f00247-8aa1-4fdd-bd01-271143f67e24",
+  "id": "8e2147f0-d7a3-4d97-b12b-ee1249c48b8f",
   "prevId": "12911406-31d7-4d7d-acd3-05bc0cbd455a",
   "version": "7",
   "dialect": "postgresql",
@@ -233,6 +233,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "subject": {
+          "name": "subject",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp(3)",
@@ -330,6 +342,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "notified_through": {
+          "name": "notified_through",
+          "type": "timestamp(3)",
+          "primaryKey": false,
+          "notNull": false
         },
         "updated_at": {
           "name": "updated_at",
@@ -929,6 +947,12 @@
         "summary": {
           "name": "summary",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status_changed_at": {
+          "name": "status_changed_at",
+          "type": "timestamp(3)",
           "primaryKey": false,
           "notNull": false
         }
