@@ -107,11 +107,20 @@ describe("handleEmail", () => {
     );
   });
 
-  it("gives an unproven sender no grants", async () => {
-    await handleEmail(message({ verdict: "unverified" }), ctx(), channel);
-    expect(h.grantsForRun).not.toHaveBeenCalled();
-    expect(h.setRunGrants).toHaveBeenCalledWith("run-1", []);
-    expect(h.ensureAgent).toHaveBeenCalledWith({ preApprovedTools: [], recordWritesFor: "run-1" });
+  it("never reads an unproven sender's mail: no thread, no run, a daily notice instead", async () => {
+    expect(await handleEmail(message({ verdict: "unverified" }), ctx(), channel)).toEqual({
+      skipped: "unverified",
+    });
+    expect(h.findRunThread).not.toHaveBeenCalled();
+    expect(h.create).not.toHaveBeenCalled();
+    expect(h.claimChannelRun).not.toHaveBeenCalled();
+    expect(h.ensureAgent).not.toHaveBeenCalled();
+    const notice = h.sendPlanned.mock.calls[0][1];
+    expect(notice).toMatchObject({ kind: "unverified", runId: null });
+    expect(notice.key).toMatch(/^unverified:\d{4}-\d{2}-\d{2}$/);
+    // Nothing from the message itself goes into the notice.
+    expect(notice.message.text).not.toContain("Coffee");
+    expect(notice.message.text).not.toContain("receipt");
   });
 
   it("continues the conversation's thread when a reply arrives", async () => {

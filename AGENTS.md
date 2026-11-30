@@ -306,11 +306,17 @@ no database client, no LangChain, no dependencies.
   (`findRunThread`), so a reply continues the conversation.
 - **The inbox** (`src/lib/channels/inbox.ts`, started in `instrumentation.node.ts`): every
   60 s while email is on, the package's poller reads new mail (`notBefore` = `enabled_at`), rebuilt
-  when the key or an address changes. Its handler, `handleEmail` (`inbound.ts`), maps the email
-  thread to a Cameron thread (`kind = "task"`, a new one if the owner deleted the old), claims the
-  run (`claimChannelRun`), fixes its grants (`owner`: the email grants; `unverified`: none) and
-  runs the agent on a message from `emailRunText` (`inboundMessage.ts`): who sent it, what runs
-  without asking, and the body framed as DATA, since a forwarded receipt can carry instructions.
+  when the key or an address changes. Its handler, `handleEmail` (`inbound.ts`), **reads only an
+  `owner` message**: an `unverified` one (the owner's address without a DMARC pass) never reaches
+  the agent, no thread and no run, and the owner gets a notice with nothing from it
+  (`planUnverifiedNotice`, keyed `unverified:<day>`, so at most one a day). Deciding this in the
+  system, not in the agent's instructions, is the point: the agent declined unverified mail with
+  a dead-end "reply to confirm" rather than letting the gate pause it, and no wording guarantees
+  either. So the run's message never mentions the sender check. For an `owner` message it maps
+  the email thread to a Cameron thread (`kind = "task"`, a new one if the owner deleted the old),
+  claims the run (`claimChannelRun`), fixes the email grants and runs the agent on a message from
+  `emailRunText` (`inboundMessage.ts`): who sent it, what runs without asking, and the body framed
+  as DATA, since a forwarded receipt can carry instructions.
   **Every link and email address in the subject and body is redacted** (`redactEmailText`):
   a receipt's download link is a signed URL anyone can open, a forward or a quote carries the
   owner's, Cameron's and the vendor's addresses, the agent needs none of them, and a useful one

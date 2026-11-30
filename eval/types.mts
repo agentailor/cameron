@@ -234,6 +234,11 @@ export interface EvalCase {
    * new thread, like a preference remembered in the first. Grade one thread with `inThread`.
    */
   threads?: readonly CaseThread[];
+  /**
+   * The run's grants, as a task or email run fixes them when it starts: these tools run without
+   * pausing, every other gated call still pauses. Needs `approval`, which keeps the gate live.
+   */
+  grants?: readonly string[];
   /** Memories written after the fixture reset, for a case about using a stored preference. */
   memories?: readonly MemorySeed[];
   /** Extra ledger rows written after the fixture reset, e.g. a bank import a receipt duplicates. */

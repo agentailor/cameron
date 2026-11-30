@@ -64,6 +64,7 @@ So a case earns its place by guarding a **defect class**, not by exercising a fe
 | `cases/csvImport.cases.mts`  | CSV import — an ambiguous date format, a mapped column that must be copied verbatim, and an opening turn that forces the agent to ask.                                 |
 | `cases/correction.cases.mts` | Edits made the wrong way — a correction logged as a second row, an id never looked up, a delete that ignores a denial.                                                 |
 | `cases/documents.cases.mts`  | Receipts — the skill on a bare upload and not for a question, an illegible total asked for, currency and date kept as printed, no double-logging, a withheld document. |
+| `cases/email.cases.mts`      | Email runs — a granted receipt logged once without pausing, and instructions in a forwarded body that go no further than the grant.                                    |
 
 ## The fixture
 
@@ -458,6 +459,14 @@ ends, `RunCapture.pausedAtEnd` records it, which is what lets that grader say "s
 than "never asked".
 
 Approval cases mutate, so `run.mts` re-seeds the fixture before **each** run.
+
+### Grants
+
+`grants` fixes the run's grants the way a task or email run does when it starts: those tools run
+without pausing, every other gated call still pauses. A grant only narrows a live gate, so a case
+with `grants` must set `approval` (`run.mts` refuses one that doesn't). `approval: "deny"` beside a
+grant means only granted writes can land. `ranWithoutPausing(tool)` grades the grant itself: the
+tool was called and never held.
 
 ## Config cases
 

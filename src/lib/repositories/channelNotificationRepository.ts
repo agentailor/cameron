@@ -9,7 +9,14 @@ import { toColumnTimestamp } from "@/lib/database/timestamps";
  */
 
 /** `reply`: an answer in an email run's own thread, not an alert. */
-export type NotificationKind = "needs_you" | "failed" | "summary" | "test" | "reply";
+export type NotificationKind =
+  | "needs_you"
+  | "failed"
+  | "summary"
+  | "test"
+  | "reply"
+  /** Unverified mail went unread; at most one a day. */
+  | "unverified";
 export type NotificationStatus = "pending" | "sent" | "failed";
 
 function column(date: Date): string {

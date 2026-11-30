@@ -200,6 +200,39 @@ export function planRunReply(input: {
 }
 
 /**
+ * The notice for mail from the owner's address that failed the sender check, which Cameron never
+ * reads. Keyed by day: a flood of forged mail sends one notice, not one each. A new email, not a
+ * reply: the message it is about may be forged. Names nothing from that message.
+ */
+export function planUnverifiedNotice(input: {
+  now: Date;
+  appUrl: string | null;
+}): PlannedNotification {
+  const day = input.now.toISOString().slice(0, 10);
+  const lines = [
+    "An email from your address reached Cameron but failed the sender check, so Cameron didn't " +
+      "read it.",
+    "If you sent it, your mail provider or a forwarding service may be the cause: send it again " +
+      "directly from your own mailbox. If you didn't, someone may be sending mail as you.",
+    "Cameron sends this notice at most once a day.",
+  ];
+  return {
+    key: `unverified:${day}`,
+    kind: "unverified",
+    runId: null,
+    message: {
+      subject: "An email Cameron didn't read",
+      text: [
+        ...lines,
+        ...(input.appUrl ? [`Email settings: ${input.appUrl}/email`] : []),
+        "",
+        FOOTER,
+      ].join("\n\n"),
+    },
+  };
+}
+
+/**
  * The reply to a message that arrived while the conversation's earlier run waits on the owner: a
  * paused run can't take a new message, so this one isn't read.
  */

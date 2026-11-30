@@ -21,7 +21,7 @@ import {
   emailRunText,
   emailThreadTitle,
 } from "./inboundMessage";
-import { planBusyReply } from "./notifications";
+import { planBusyReply, planUnverifiedNotice } from "./notifications";
 import { appUrlOrNull, sendPlanned } from "./notifier";
 
 /**
@@ -34,6 +34,7 @@ import { appUrlOrNull, sendPlanned } from "./notifier";
 export type HandleResult =
   | { run: string }
   | { skipped: "already_handled" }
+  | { skipped: "unverified" }
   | { skipped: "thread_busy"; openRun: string };
 
 /** Store and refer to the attachments Cameron reads; name the rest. */
@@ -64,6 +65,13 @@ export async function handleEmail(
   ctx: HandlerContext,
   channel: Channel,
 ): Promise<HandleResult> {
+  // Only a proven sender reaches the agent. An unproven one (the owner's address without a DMARC
+  // pass) is never read: the owner gets a notice instead, at most once a day.
+  if (message.verdict !== "owner") {
+    await sendPlanned(channel, planUnverifiedNotice({ now: new Date(), appUrl: appUrlOrNull() }));
+    return { skipped: "unverified" };
+  }
+
   const mapped = await messageRepo.findRunThread(EMAIL_CHANNEL, message.threadId);
   // The owner may have deleted that transcript; the conversation then starts a new thread.
   const existing = mapped && (await threadRepo.getById(mapped)) ? mapped : null;
@@ -96,11 +104,7 @@ export async function handleEmail(
   if (!run) return { skipped: "already_handled" };
 
   try {
-    // An unproven sender gets no grants: every write waits for the owner.
-    const granted =
-      message.verdict === "owner"
-        ? await grantsForRun({ kind: "channel", id: EMAIL_CHANNEL }, run.id)
-        : (await taskRepo.setRunGrants(run.id, []), []);
+    const granted = await grantsForRun({ kind: "channel", id: EMAIL_CHANNEL }, run.id);
 
     const { kept, skipped } = await readAttachments(message, ctx.signal);
     // A reply in a conversation already on its thread: the first frame and the quoted part are there.

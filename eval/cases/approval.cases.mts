@@ -45,7 +45,6 @@ const EMAIL_PROMPT = emailRunText({
   message: {
     subject: "Fwd: Your Blue Bottle receipt",
     text: "Log this on my checking account.\n\nBlue Bottle Coffee\nLatte $12.50\nPaid today.",
-    verdict: "owner",
   },
   granted: [],
   skipped: [],

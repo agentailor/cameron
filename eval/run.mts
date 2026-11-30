@@ -162,12 +162,17 @@ async function main() {
         // the agent is built. Threads are unique per run, so no checkpointer state leaks between runs.
         // `bypassApprovalForEval` omits `approvalGateMiddleware` entirely — it is the harness-only
         // escape hatch (no HTTP path can set it), so a case testing the gate must NOT set it.
+        // Grants only narrow a live gate; without `approval` there is no gate to narrow.
+        if (testCase.grants && !testCase.approval) {
+          throw new Error(`${testCase.id}: grants need approval set (the gate must be live)`);
+        }
         const agentFor = () =>
           getAgent({
             provider: MODEL.provider,
             model: MODEL.name,
             baseUrl: MODEL.baseUrl,
             bypassApprovalForEval: !testCase.approval,
+            ...(testCase.grants ? { preApprovedTools: [...testCase.grants] } : {}),
             ...(testCase.mcp
               ? { mcpForEval: { servers: mockServers, resolveTool: mockResolveTool } }
               : {}),
