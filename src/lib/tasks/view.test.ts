@@ -21,6 +21,7 @@ describe("toTaskView", () => {
         enabled: true,
         enabledAt: NOW,
         limits: { maxRetries: 3 },
+        emailSummary: false,
       },
       "UTC",
       NOW,

@@ -53,6 +53,8 @@ export interface TaskSetting {
   enabledAt: Date | null;
   /** The owner's overrides; absent uses the global value, then the default. */
   limits: TaskLimits;
+  /** Email the run's summary when it finishes. */
+  emailSummary: boolean;
 }
 
 type SettingRow = typeof taskSettings.$inferSelect;
@@ -66,6 +68,7 @@ function toSetting(row: SettingRow): TaskSetting {
       ...(row.timeoutMinutes !== null ? { timeoutMinutes: row.timeoutMinutes } : {}),
       ...(row.maxRetries !== null ? { maxRetries: row.maxRetries } : {}),
     },
+    emailSummary: row.emailSummary,
   };
 }
 
@@ -101,6 +104,20 @@ export async function setLimits(
     ...(limits.maxRetries !== undefined ? { maxRetries: limits.maxRetries } : {}),
     updatedAt: now,
   };
+  const [row] = await db
+    .insert(taskSettings)
+    .values({ taskName, enabled: false, enabledAt: null, ...set })
+    .onConflictDoUpdate({ target: taskSettings.taskName, set })
+    .returning();
+  return toSetting(row);
+}
+
+/** Whether a finished run's summary is emailed. A task never toggled is created off. */
+export async function setEmailSummary(
+  taskName: string,
+  emailSummary: boolean,
+): Promise<TaskSetting> {
+  const set = { emailSummary, updatedAt: column(new Date()) };
   const [row] = await db
     .insert(taskSettings)
     .values({ taskName, enabled: false, enabledAt: null, ...set })

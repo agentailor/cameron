@@ -28,5 +28,7 @@ export default defineConfig({
     "task_run",
     "tool_grant",
     "task_run_write",
+    "channel_setting",
+    "channel_message",
   ],
 });
