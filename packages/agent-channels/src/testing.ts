@@ -134,7 +134,12 @@ export class FakeAdapter implements ChannelAdapter {
     return { id: `sent-${++this.seq}` };
   }
 
-  async reply(input: { to: string; target: ReplyTarget; message: OutboundMessage }) {
+  async reply(input: {
+    to: string;
+    owners: readonly string[];
+    target: ReplyTarget;
+    message: OutboundMessage;
+  }) {
     this.sent.push(input);
     return { id: `sent-${++this.seq}` };
   }

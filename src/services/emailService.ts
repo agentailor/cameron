@@ -3,7 +3,7 @@ import type { GrantsView } from "@/types/task";
 export interface EmailSettingsView {
   enabled: boolean;
   enabledAt: string | null;
-  ownerAddress: string | null;
+  ownerAddresses: string[];
   channelAddress: string | null;
   notifyNeedsYou: boolean;
   notifyFailed: boolean;
@@ -12,10 +12,11 @@ export interface EmailSettingsView {
   apiKeySet: boolean;
 }
 
+/** What the form saves. The addresses are the field's text; the server splits and checks them. */
 export type EmailSettingsInput = Pick<
   EmailSettingsView,
-  "ownerAddress" | "channelAddress" | "notifyNeedsYou" | "notifyFailed" | "includeFigures"
->;
+  "channelAddress" | "notifyNeedsYou" | "notifyFailed" | "includeFigures"
+> & { ownerAddresses: string };
 
 export type EmailCheck =
   | { ok: true; inbox: { emailAddress: string; fromName: string | null } }

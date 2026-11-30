@@ -31,3 +31,22 @@ export function normalizeOwner(value: string | null | undefined): string | null 
   const address = parseAddress(value);
   return address && address === value.trim().toLowerCase() ? address : null;
 }
+
+/**
+ * The owner's configured addresses, normalized, first one first (the one the channel writes to).
+ * `null` if there are none, or if any one isn't a plain address: a list with a bad entry is a
+ * misconfiguration, never silently shortened.
+ */
+export function normalizeOwners(
+  value: string | readonly string[] | null | undefined,
+): string[] | null {
+  if (!value) return null;
+  const list = typeof value === "string" ? [value] : value;
+  const owners: string[] = [];
+  for (const entry of list) {
+    const address = normalizeOwner(entry);
+    if (!address) return null;
+    if (!owners.includes(address)) owners.push(address);
+  }
+  return owners.length > 0 ? owners : null;
+}

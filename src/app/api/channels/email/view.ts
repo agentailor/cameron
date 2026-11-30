@@ -6,7 +6,7 @@ export function toEmailSettingsView(setting: ChannelSetting) {
   return {
     enabled: setting.enabled,
     enabledAt: setting.enabledAt?.toISOString() ?? null,
-    ownerAddress: setting.ownerAddress,
+    ownerAddresses: setting.ownerAddresses,
     channelAddress: setting.channelAddress,
     notifyNeedsYou: setting.notifyNeedsYou,
     notifyFailed: setting.notifyFailed,

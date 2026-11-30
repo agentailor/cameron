@@ -7,7 +7,9 @@ export const EmailSettingsResponse = z
   .object({
     enabled: z.boolean(),
     enabledAt: z.iso.datetime().nullable(),
-    ownerAddress: z.string().nullable(),
+    ownerAddresses: z.array(z.string()).openapi({
+      description: "The owner's addresses; the first is where Cameron writes.",
+    }),
     channelAddress: z.string().nullable(),
     notifyNeedsYou: z.boolean(),
     notifyFailed: z.boolean(),
@@ -19,7 +21,10 @@ export const EmailSettingsResponse = z
 
 export const EmailSettingsRequest = z
   .object({
-    ownerAddress: z.string().nullable().optional(),
+    ownerAddresses: z
+      .union([z.array(z.string()), z.string()])
+      .optional()
+      .openapi({ description: "A list, or one string separated by commas or new lines." }),
     channelAddress: z.string().nullable().optional(),
     notifyNeedsYou: z.boolean().optional(),
     notifyFailed: z.boolean().optional(),

@@ -34,30 +34,70 @@ export async function readEmailSettings(): Promise<ChannelSetting> {
   return settingRepo.get(EMAIL_CHANNEL);
 }
 
-/** Validates both addresses as single plain addresses, and that they differ. */
+/** Most addresses the owner can list. */
+export const MAX_OWNER_ADDRESSES = 10;
+
+/**
+ * The owner's addresses from the API: a list, or one string separated by commas, semicolons or
+ * new lines (the page's field). Each must be one plain address; duplicates collapse, order stays.
+ */
+function parseOwnerAddresses(value: unknown): string[] {
+  const entries = (
+    Array.isArray(value)
+      ? value.map((v) => (typeof v === "string" ? v : ""))
+      : typeof value === "string"
+        ? value.split(/[,;\n]/)
+        : []
+  )
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const owners: string[] = [];
+  for (const entry of entries) {
+    const parsed = normalizeOwner(entry);
+    if (!parsed) {
+      throw new EmailSettingsError(
+        "ownerAddresses",
+        `"${entry}" isn't one plain email address. Separate addresses with commas.`,
+      );
+    }
+    if (!owners.includes(parsed)) owners.push(parsed);
+  }
+  if (owners.length > MAX_OWNER_ADDRESSES) {
+    throw new EmailSettingsError(
+      "ownerAddresses",
+      `List at most ${MAX_OWNER_ADDRESSES} of your addresses.`,
+    );
+  }
+  return owners;
+}
+
+/** Validates every address as a single plain address, and that Cameron's isn't one of yours. */
 export function parseEmailSettings(input: {
-  ownerAddress?: unknown;
+  ownerAddresses?: unknown;
   channelAddress?: unknown;
   notifyNeedsYou?: unknown;
   notifyFailed?: unknown;
   includeFigures?: unknown;
 }): ChannelSettingsInput {
-  const address = (field: "ownerAddress" | "channelAddress", label: string) => {
-    const raw = typeof input[field] === "string" ? (input[field] as string) : "";
-    if (!raw.trim()) return null;
-    const parsed = normalizeOwner(raw);
-    if (!parsed) throw new EmailSettingsError(field, `${label} must be one plain email address.`);
-    return parsed;
-  };
-  const ownerAddress = address("ownerAddress", "Your address");
-  const channelAddress = address("channelAddress", "Cameron's address");
-  if (ownerAddress && ownerAddress === channelAddress) {
+  const ownerAddresses = parseOwnerAddresses(input.ownerAddresses);
+  const rawChannel = typeof input.channelAddress === "string" ? input.channelAddress : "";
+  let channelAddress: string | null = null;
+  if (rawChannel.trim()) {
+    channelAddress = normalizeOwner(rawChannel);
+    if (!channelAddress) {
+      throw new EmailSettingsError(
+        "channelAddress",
+        "Cameron's address must be one plain email address.",
+      );
+    }
+  }
+  if (channelAddress && ownerAddresses.includes(channelAddress)) {
     throw new EmailSettingsError("channelAddress", "Cameron's address must differ from yours.");
   }
   const flag = (value: unknown, fallback: boolean) =>
     typeof value === "boolean" ? value : fallback;
   return {
-    ownerAddress,
+    ownerAddresses,
     channelAddress,
     notifyNeedsYou: flag(input.notifyNeedsYou, true),
     notifyFailed: flag(input.notifyFailed, true),
@@ -98,7 +138,7 @@ export async function saveEmailSettings(
 > {
   const current = await readEmailSettings();
   if (current.enabled) {
-    if (!input.ownerAddress || !input.channelAddress) {
+    if (input.ownerAddresses.length === 0 || !input.channelAddress) {
       return {
         ok: false,
         check: {
@@ -124,7 +164,7 @@ export async function setEmailEnabled(
 > {
   if (enabled) {
     const current = await readEmailSettings();
-    if (!current.ownerAddress || !current.channelAddress) {
+    if (current.ownerAddresses.length === 0 || !current.channelAddress) {
       return {
         ok: false,
         check: {

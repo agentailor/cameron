@@ -177,12 +177,13 @@ export function createResendAdapter(opts: ResendAdapterOptions): ChannelAdapter 
       return sendNew(to, message, message.subject);
     },
 
-    async reply({ to, target, message }) {
+    async reply({ to, owners, target, message }) {
       const original = await client.request<ResendReceivedEmail>(
         `/emails/receiving/${encodeURIComponent(target.id)}`,
       );
-      // Resend's reply goes to Reply-To, else the sender. Use it only when that is `to` alone.
-      if (!repliesOnlyTo(original, to)) {
+      // Resend's reply goes to Reply-To, else the sender. Use it only when that is one owner
+      // address alone; otherwise a new email to `to`.
+      if (!repliesOnlyToOwner(original, owners)) {
         return sendNew(to, message, message.subject || `Re: ${original.subject ?? ""}`.trim());
       }
       return client.request<{ id: string }>(
@@ -197,11 +198,17 @@ export function createResendAdapter(opts: ResendAdapterOptions): ChannelAdapter 
   };
 }
 
-/** Whether Resend's thread reply to `email` would reach `to` and nobody else. */
-export function repliesOnlyTo(email: Pick<ResendReceivedEmail, "from" | "reply_to">, to: string) {
+/**
+ * Whether Resend's thread reply to `email` would reach exactly one address, and that address is
+ * one of the owner's. Two owner addresses at once is refused too: a reply goes to one.
+ */
+export function repliesOnlyToOwner(
+  email: Pick<ResendReceivedEmail, "from" | "reply_to">,
+  owners: readonly string[],
+) {
   const replyTo = email.reply_to ?? [];
-  const recipients = replyTo.length > 0 ? replyTo : [email.from];
-  return recipients.length > 0 && recipients.every((r) => parseAddress(r) === to);
+  const recipients = (replyTo.length > 0 ? replyTo : [email.from]).map(parseAddress);
+  return recipients.length === 1 && recipients[0] !== null && owners.includes(recipients[0]);
 }
 
 export function toAuthResult(value: ResendAuthResult | undefined): AuthResult {

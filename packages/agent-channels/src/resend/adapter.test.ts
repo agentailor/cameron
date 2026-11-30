@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createResendAdapter, repliesOnlyTo, toAuthResult, toMalwareScan } from "./adapter";
+import { createResendAdapter, repliesOnlyToOwner, toAuthResult, toMalwareScan } from "./adapter";
 import { ResendError } from "./client";
 import type { ResendReceivedEmail } from "./types";
 
@@ -343,7 +343,12 @@ describe("reply", () => {
   it("replies in the thread when Resend's reply would reach the owner alone", async () => {
     const { adapter: a, calls } = adapter(baseRoutes({ [replyPath]: { id: "r-1" } }));
 
-    await a.reply({ to: OWNER, target, message: { subject: "", text: "Logged $42.10." } });
+    await a.reply({
+      to: OWNER,
+      owners: [OWNER],
+      target,
+      message: { subject: "", text: "Logged $42.10." },
+    });
 
     const post = calls.find((c) => c.method === "POST")!;
     expect(`${post.method} ${post.url.pathname}`).toBe(replyPath);
@@ -358,7 +363,12 @@ describe("reply", () => {
       }),
     );
 
-    await a.reply({ to: OWNER, target, message: { subject: "", text: "Logged." } });
+    await a.reply({
+      to: OWNER,
+      owners: [OWNER],
+      target,
+      message: { subject: "", text: "Logged." },
+    });
 
     const posts = calls.filter((c) => c.method === "POST");
     expect(posts).toHaveLength(1);
@@ -421,11 +431,15 @@ describe("mapping helpers", () => {
     expect(toMalwareScan(null)).toBe("unknown");
   });
 
-  it("knows when a thread reply would reach only the owner", () => {
-    expect(repliesOnlyTo({ from: `Owner <${OWNER}>`, reply_to: [] }, OWNER)).toBe(true);
-    expect(repliesOnlyTo({ from: "x@y.io", reply_to: [OWNER] }, OWNER)).toBe(true);
-    expect(repliesOnlyTo({ from: OWNER, reply_to: ["x@y.io"] }, OWNER)).toBe(false);
-    expect(repliesOnlyTo({ from: OWNER, reply_to: [OWNER, "x@y.io"] }, OWNER)).toBe(false);
-    expect(repliesOnlyTo({ from: "x@y.io", reply_to: null }, OWNER)).toBe(false);
+  it("knows when a thread reply would reach one owner address and nobody else", () => {
+    const owners = [OWNER, "other@example.org"];
+    expect(repliesOnlyToOwner({ from: `Owner <${OWNER}>`, reply_to: [] }, owners)).toBe(true);
+    expect(repliesOnlyToOwner({ from: "other@example.org", reply_to: null }, owners)).toBe(true);
+    expect(repliesOnlyToOwner({ from: "x@y.io", reply_to: [OWNER] }, owners)).toBe(true);
+    expect(repliesOnlyToOwner({ from: OWNER, reply_to: ["x@y.io"] }, owners)).toBe(false);
+    expect(repliesOnlyToOwner({ from: OWNER, reply_to: [OWNER, "x@y.io"] }, owners)).toBe(false);
+    // Two owner addresses at once is refused too: a reply goes to one.
+    expect(repliesOnlyToOwner({ from: "x@y.io", reply_to: owners }, owners)).toBe(false);
+    expect(repliesOnlyToOwner({ from: "x@y.io", reply_to: null }, owners)).toBe(false);
   });
 });

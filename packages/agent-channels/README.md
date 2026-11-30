@@ -10,7 +10,9 @@ Internal workspace package; ships TypeScript source. No dependencies.
 ```ts
 import { createChannel, createInboxPoller } from "@agentailor/agent-channels";
 
-const owner = () => settings.ownerEmail(); // read on every use
+// One address or several, read on every use. Any of them can send mail in; the first is
+// where new messages go.
+const owner = () => settings.ownerEmails();
 
 // Outbound: there is no recipient parameter. Everything goes to the owner.
 const channel = createChannel({ adapter, owner });
@@ -47,11 +49,11 @@ decides what the rest allow.
 Every inbound message gets one, from the parsed From address and the provider's authentication
 results (never the message's own headers):
 
-| Verdict      | When                                                                | What happens                    |
-| ------------ | ------------------------------------------------------------------- | ------------------------------- |
-| `owner`      | The owner's address, and DMARC passed                               | Handed to the app               |
-| `unverified` | The owner's address, not proven (or the channel can't authenticate) | Handed to the app, flagged      |
-| `stranger`   | Any other address, several addresses, or an unreadable From         | Rejected; only its id comes out |
+| Verdict      | When                                                            | What happens                    |
+| ------------ | --------------------------------------------------------------- | ------------------------------- |
+| `owner`      | One of the owner's addresses, and DMARC passed                  | Handed to the app               |
+| `unverified` | One of the owner's addresses, not proven (or no authentication) | Handed to the app, flagged      |
+| `stranger`   | Any other address, several addresses, or an unreadable From     | Rejected; only its id comes out |
 
 DMARC is the only check that ties the authenticated domain to the From address, so SPF and DKIM
 alone never count. A domain with no DMARC record comes out `unverified`. A message whose
@@ -119,7 +121,7 @@ const adapter = createResendAdapter({ apiKey: process.env.RESEND_API_KEY!, inbox
 - **Sending:** `POST /emails` from the inbox's address and display name, with `Idempotency-Key`
   when the message has an `idempotencyKey`.
 - **Replying:** Resend's thread reply goes to the original's Reply-To, else its sender. The
-  adapter uses it only when that is the owner alone; otherwise it sends a new email to the owner,
+  adapter uses it only when that is one owner address alone; otherwise it sends a new email to the owner's first address,
   so a forged Reply-To can't redirect a reply.
 - **The inbox's own agent must be off.** Resend Inboxes has a built-in agent that can archive,
   forward or delete mail. `listRecent` refuses (`inbox_agent_enabled`) while any of its actions

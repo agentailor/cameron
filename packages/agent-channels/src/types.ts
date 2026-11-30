@@ -91,8 +91,13 @@ export interface ChannelAdapter {
   listRecent(signal: AbortSignal, opts?: { since?: Date }): Promise<string[]>;
   fetch(id: string, signal: AbortSignal): Promise<FetchedMessage>;
   send(input: { to: string; message: OutboundMessage }): Promise<{ id: string }>;
+  /**
+   * Answer `target` in its thread if that reaches one of `owners` and nobody else; otherwise send
+   * a new message to `to` (the first owner address).
+   */
   reply(input: {
     to: string;
+    owners: readonly string[];
     target: ReplyTarget;
     message: OutboundMessage;
   }): Promise<{ id: string }>;

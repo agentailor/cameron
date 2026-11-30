@@ -54,7 +54,7 @@ const Switch = ({
 );
 
 const toInput = (s: Settings): EmailSettingsInput => ({
-  ownerAddress: s.ownerAddress,
+  ownerAddresses: s.ownerAddresses.join(", "),
   channelAddress: s.channelAddress,
   notifyNeedsYou: s.notifyNeedsYou,
   notifyFailed: s.notifyFailed,
@@ -139,7 +139,8 @@ export const EmailSettingsView = () => {
     setSaved(false);
   };
   const dirty = JSON.stringify(draft) !== JSON.stringify(toInput(settings));
-  const canEnable = Boolean(settings.ownerAddress && settings.channelAddress) && !dirty;
+  const canEnable =
+    settings.ownerAddresses.length > 0 && Boolean(settings.channelAddress) && !dirty;
   const fieldError = (name: string) =>
     error?.field === name ? <p className="text-destructive text-xs">{error.message}</p> : null;
 
@@ -166,7 +167,7 @@ export const EmailSettingsView = () => {
           />
           <span className="text-sm">
             {settings.enabled
-              ? "Cameron reads mail from your address and writes only to you."
+              ? "Cameron reads mail from your addresses and writes only to you."
               : canEnable
                 ? "Turning it on runs the check first."
                 : "Save both addresses to turn email on."}
@@ -197,20 +198,21 @@ export const EmailSettingsView = () => {
         >
           <div className="space-y-1.5">
             <label htmlFor="owner-address" className={fieldLabel}>
-              YOUR ADDRESS
+              YOUR ADDRESSES
             </label>
-            <input
+            <textarea
               id="owner-address"
-              type="email"
-              value={draft.ownerAddress ?? ""}
-              onChange={(e) => set("ownerAddress", e.target.value || null)}
-              placeholder="you@example.com"
-              className={field}
+              rows={2}
+              value={draft.ownerAddresses}
+              onChange={(e) => set("ownerAddresses", e.target.value)}
+              placeholder="you@example.com, invoices@example.com"
+              className={`${field} resize-y`}
             />
             <p className="text-muted-foreground text-xs">
-              The only address Cameron reads mail from and writes to.
+              Cameron only reads mail sent from these, and writes to the first. Separate them with
+              commas.
             </p>
-            {fieldError("ownerAddress")}
+            {fieldError("ownerAddresses")}
           </div>
           <div className="space-y-1.5">
             <label htmlFor="channel-address" className={fieldLabel}>

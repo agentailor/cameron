@@ -25,7 +25,7 @@ let timer: ReturnType<typeof setInterval> | undefined;
 let running: Promise<unknown> | undefined;
 
 function signatureOf(setting: ChannelSetting, key: string): string {
-  return JSON.stringify([key, setting.channelAddress, setting.ownerAddress]);
+  return JSON.stringify([key, setting.channelAddress, setting.ownerAddresses]);
 }
 
 async function pollerFor(setting: ChannelSetting): Promise<InboxPoller | null> {
@@ -40,7 +40,7 @@ async function pollerFor(setting: ChannelSetting): Promise<InboxPoller | null> {
   const poller = createInboxPoller({
     adapter: createResendAdapter({ apiKey: key, inbox: setting.channelAddress }),
     store: channelMessageStore,
-    owner: async () => (await settingRepo.get(EMAIL_CHANNEL)).ownerAddress,
+    owner: async () => (await settingRepo.get(EMAIL_CHANNEL)).ownerAddresses,
     handle: async (message, ctx) => {
       await handleEmail(message, ctx, channel);
     },

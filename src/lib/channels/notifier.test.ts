@@ -40,7 +40,7 @@ function setting(overrides: Partial<ChannelSetting> = {}): ChannelSetting {
     channel: "email",
     enabled: true,
     enabledAt: ENABLED_AT,
-    ownerAddress: "owner@example.com",
+    ownerAddresses: ["owner@example.com"],
     channelAddress: "cameron@example.com",
     notifyNeedsYou: true,
     notifyFailed: true,
@@ -397,7 +397,7 @@ describe("sendTestEmail", () => {
   });
 
   it("needs both addresses and a key", async () => {
-    const noAddress = setup([], { readSettings: async () => setting({ ownerAddress: null }) });
+    const noAddress = setup([], { readSettings: async () => setting({ ownerAddresses: [] }) });
     expect(await sendTestEmail(noAddress.deps)).toMatchObject({ problem: "missing_address" });
 
     const noKey = setup([], { channelFor: () => null });

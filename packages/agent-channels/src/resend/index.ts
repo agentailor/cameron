@@ -1,6 +1,6 @@
 export {
   createResendAdapter,
-  repliesOnlyTo,
+  repliesOnlyToOwner,
   toAuthResult,
   toMalwareScan,
   MAX_THREAD_PAGES,

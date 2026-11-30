@@ -279,10 +279,13 @@ inbox (an email from the owner becomes a run, answered in its thread) exist —
 [README](packages/agent-channels/README.md). Same rules as `agent-tasks`: no app code,
 no database client, no LangChain, no dependencies.
 
-- **Sending has no recipient parameter**: `createChannel` always writes to the owner's address,
-  read on every send. Replies never go to From or Reply-To.
-- **Every inbound message gets a sender verdict** (`senderVerdict`): `owner` needs the owner's
-  address plus a DMARC pass from the provider's receiver (never the message's headers), `unverified` is the owner's address unproven, `stranger` is rejected inside the
+- **Sending has no recipient parameter**: `createChannel` always writes to the owner, read on
+  every send. **The owner can have several addresses** (`OwnerSource` returns one or a list;
+  `normalizeOwners` refuses a list with any bad entry): any of them can send mail in, a new
+  email goes to the **first**, and a thread reply may reach any one of them alone
+  (`repliesOnlyToOwner`). Replies never go to From or Reply-To otherwise.
+- **Every inbound message gets a sender verdict** (`senderVerdict`): `owner` needs one of the
+  owner's addresses plus a DMARC pass (each address on its own: listing several adds no trust) from the provider's receiver (never the message's headers), `unverified` is the owner's address unproven, `stranger` is rejected inside the
   package and only its id comes out. DKIM or SPF alone never counts.
 - **Handled once, never retried after the handler starts**: claims are unique per
   `(channel, messageId)`; a message is fetched before it is claimed, so a provider outage is
@@ -341,8 +344,11 @@ no database client, no LangChain, no dependencies.
   `channelNotificationRepository`; `channel_setting.notified_through`, the outbox's watermark;
   `task_run.status_changed_at`, written on every status change. `task_setting.email_summary` is
   the per-task summary opt-in. None is granted to `cameron_analytics`.
-- **`/email`** (`src/lib/channels/emailSettings.ts`, `/api/channels/email`): both addresses must
-  be one plain address each and differ. **Turning email on runs the check** (`RESEND_API_KEY` set,
+- **`/email`** (`src/lib/channels/emailSettings.ts`, `/api/channels/email`): the owner's
+  addresses (`channel_setting.owner_addresses`, a list since migration `0021`, which kept a
+  saved address as the first) come as a list or as the field's text split on commas,
+  semicolons and new lines; each must be one plain address, duplicates collapse, at most
+  `MAX_OWNER_ADDRESSES`, and Cameron's own address can't be one of them. **Turning email on runs the check** (`RESEND_API_KEY` set,
   the key can read the inbox, the inbox's built-in agent is off) and resets `enabled_at`, so mail
   that arrived while off is never read. The key stays in env; the API says only whether it is set.
 - **Outbound is an outbox, not hooks** (`src/lib/channels/notifier.ts`, started in
