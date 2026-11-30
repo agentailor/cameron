@@ -101,9 +101,14 @@ function setup(runs: NotifiableRun[], overrides: Partial<NotifierDeps> = {}) {
     sent.push(message);
     return { id: `re-${sent.length}` };
   });
-  const replies: { target: { id: string; threadId: string }; text: string; key?: string }[] = [];
+  const replies: {
+    target: { id: string; threadId: string };
+    text: string;
+    html?: string;
+    key?: string;
+  }[] = [];
   const reply = vi.fn<Channel["reply"]>(async (target, message) => {
-    replies.push({ target, text: message.text, key: message.idempotencyKey });
+    replies.push({ target, text: message.text, html: message.html, key: message.idempotencyKey });
     return { id: `reply-${replies.length}` };
   });
   const channel = { name: "email", capabilities: {} as never, send, reply } as Channel;
@@ -146,7 +151,7 @@ function setup(runs: NotifiableRun[], overrides: Partial<NotifierDeps> = {}) {
     channelFor: () => channel,
     appUrl: () => "https://cameron.example.com",
     now: () => NOW,
-    answerFor: async (run) => `The full answer on ${run.ref}.`,
+    replyContextFor: async (run) => ({ answer: `The full answer on ${run.ref}.`, pending: [] }),
     writesFor: async () => ({ written: 1, granted: 1, failed: 0 }),
     replyTargetFor: async (runId) => ({ id: `msg-${runId}`, threadId: `provider-${runId}` }),
     ...overrides,
@@ -304,6 +309,37 @@ describe("notifyOnce", () => {
     expect(replies[0].text).toContain("The full answer on thread-e1.");
     expect(replies[0].text).toContain("1 change written, 1 without asking");
     expect(replies[0].key).toBe("run:e1:reply:done:2026-11-30T08:00:00.000Z");
+  });
+
+  it("sends a reply's markdown as HTML too, rendered from the stored text", async () => {
+    const { deps, replies } = setup([emailRun("e1", "done", "2026-11-30T08:00:00Z")], {
+      replyContextFor: async () => ({ answer: "## Logged\n\n**$4.00** to GitHub", pending: [] }),
+    });
+    await notifyOnce(deps);
+    expect(replies[0].text).toContain("## Logged");
+    expect(replies[0].html).toContain("<h2>Logged</h2>");
+    expect(replies[0].html).toContain("<strong>$4.00</strong>");
+  });
+
+  it("names what a paused email run waits on", async () => {
+    const { deps, replies } = setup(
+      [emailRun("e1", "paused", "2026-11-30T08:00:00Z", { pauseReason: "approval" })],
+      {
+        replyContextFor: async () => ({
+          answer: "Logging it now.",
+          pending: [{ name: "log_from_document", args: { amount: 4, account: "CREDIT" } }],
+        }),
+      },
+    );
+    await notifyOnce(deps);
+    expect(replies[0].text).toContain("- `log_from_document` (amount: 4, account: CREDIT)");
+  });
+
+  it("keeps alerts plain text", async () => {
+    const { deps, sent } = setup([notifiable("r1", "failed", "2026-11-30T08:00:00Z")]);
+    await notifyOnce(deps);
+    expect(sent).toHaveLength(1);
+    expect((sent[0] as { html?: string }).html).toBeUndefined();
   });
 
   it("replies to an email run whatever the alert toggles say", async () => {

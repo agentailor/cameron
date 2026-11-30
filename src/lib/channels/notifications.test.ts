@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TaskRun } from "@agentailor/agent-tasks";
 import {
+  pendingCallsOf,
   planBusyReply,
   planRunNotification,
   planRunReply,
@@ -140,10 +141,56 @@ describe("planRunReply", () => {
     expect(first.message.text).toContain("It needs your approval to continue.");
   });
 
-  it("says what it wrote, and that granted writes can be undone", () => {
+  it("says what it wrote, and where a logged expense can be undone", () => {
     const p = reply(run(), "Logged it.", { written: 2, granted: 1, failed: 1 })!;
     expect(p.message.text).toContain("2 changes written, 1 without asking, 1 failed.");
-    expect(p.message.text).toContain("undone");
+    expect(p.message.text).toContain(
+      "Every change is listed on the run page, where a logged expense can be undone.",
+    );
+    expect(p.message.text).not.toContain("a granted one");
+  });
+
+  it("names each call a paused run waits on, with its plain arguments", () => {
+    const p = planRunReply({
+      run: run({ status: "paused", pauseReason: "approval" }),
+      answer: "Logging it now.",
+      pending: [
+        {
+          name: "log_from_document",
+          args: {
+            fileKey: "abc.pdf",
+            amount: 4,
+            currency: "USD",
+            merchant: "GitHub, Inc.",
+            description: "x".repeat(200),
+            nested: { a: 1 },
+          },
+        },
+        { name: "server_tool", args: {} },
+      ],
+      writes: { written: 0, granted: 0, failed: 0 },
+      appUrl: APP,
+    })!;
+    const text = p.message.text;
+    expect(text).toContain("Waiting for your approval:");
+    expect(text).toContain(
+      "- `log_from_document` (amount: 4, currency: USD, merchant: GitHub, Inc., description: ",
+    );
+    expect(text).not.toContain("fileKey");
+    expect(text).not.toContain("nested");
+    expect(text).not.toContain("x".repeat(100));
+    expect(text).toContain("- `server_tool`\n");
+  });
+
+  it("names nothing pending for a finished run", () => {
+    const p = planRunReply({
+      run: run(),
+      answer: "Done.",
+      pending: [{ name: "log_expense", args: { amount: 1 } }],
+      writes: { written: 0, granted: 0, failed: 0 },
+      appUrl: APP,
+    })!;
+    expect(p.message.text).not.toContain("Waiting for your approval");
   });
 
   it("gives a failed run's error, and works without an app URL", () => {
@@ -171,4 +218,24 @@ it("planBusyReply says the message wasn't read, once per message", () => {
   expect(p.key).toBe("message:m1:busy");
   expect(p.runId).toBe("run-1");
   expect(p.message.text).toContain("still waiting for you in the app, so this message wasn't read");
+});
+
+it("pendingCallsOf reads the calls the chat marks pending", () => {
+  expect(
+    pendingCallsOf([
+      { type: "human", data: { id: "h", content: "hi" } },
+      {
+        type: "ai",
+        data: {
+          id: "a",
+          content: "",
+          tool_calls: [
+            { id: "c1", name: "read_document", args: {} },
+            { id: "c2", name: "log_from_document", args: { amount: 4 } },
+          ],
+          pendingToolCallIds: ["c2"],
+        },
+      },
+    ] as never),
+  ).toEqual([{ name: "log_from_document", args: { amount: 4 } }]);
 });

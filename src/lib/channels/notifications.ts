@@ -3,6 +3,7 @@ import type { TaskRun } from "@agentailor/agent-tasks";
 import type { NotificationKind } from "@/lib/repositories/channelNotificationRepository";
 import type { ChannelSetting } from "@/types/channels";
 import type { WriteCounts } from "@/types/home";
+import type { AIMessageData, MessageResponse } from "@/types/message";
 
 /** An email to send, and the key that makes it go once. */
 export interface PlannedNotification {
@@ -90,7 +91,61 @@ function written(writes: WriteCounts): string | null {
   const parts = [`${writes.written} change${writes.written === 1 ? "" : "s"} written`];
   if (writes.granted > 0) parts.push(`${writes.granted} without asking`);
   if (writes.failed > 0) parts.push(`${writes.failed} failed`);
-  return `${parts.join(", ")}. Every change can be reviewed, and a granted one undone, on the run page.`;
+  return `${parts.join(", ")}. Every change is listed on the run page, where a logged expense can be undone.`;
+}
+
+/** A call a run paused on, as its reply names it. */
+export interface PendingCall {
+  name: string;
+  args: Record<string, unknown>;
+}
+
+/** What an email run's reply is built from, besides its writes. */
+export interface ReplyContext {
+  answer: string | null;
+  pending: PendingCall[];
+}
+
+/** The calls waiting for approval in a thread, as the chat marks them. */
+export function pendingCallsOf(messages: MessageResponse[]): PendingCall[] {
+  const pending: PendingCall[] = [];
+  for (const m of messages) {
+    if (m.type !== "ai") continue;
+    const data = m.data as AIMessageData;
+    const ids = new Set(data.pendingToolCallIds ?? []);
+    for (const call of data.tool_calls ?? []) {
+      if (call.id && ids.has(call.id)) pending.push({ name: call.name, args: call.args ?? {} });
+    }
+  }
+  return pending;
+}
+
+/** Most fields shown per pending call, and the longest value. */
+const MAX_PENDING_FIELDS = 8;
+const MAX_PENDING_VALUE = 80;
+
+function shownValue(value: unknown): string | null {
+  if (typeof value === "string") {
+    const v = value.replace(/\s+/g, " ").trim();
+    return v.length > MAX_PENDING_VALUE ? `${v.slice(0, MAX_PENDING_VALUE - 1)}…` : v;
+  }
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return null; // nested values stay on the run page
+}
+
+/** "Waiting for your approval:" and one line per call: its tool and its plain arguments. */
+function pendingLines(pending: PendingCall[]): string | null {
+  if (pending.length === 0) return null;
+  const lines = pending.map((call) => {
+    const fields = Object.entries(call.args)
+      .filter(([key]) => key !== "fileKey")
+      .map(([key, value]) => [key, shownValue(value)] as const)
+      .filter((entry): entry is readonly [string, string] => entry[1] !== null && entry[1] !== "")
+      .slice(0, MAX_PENDING_FIELDS)
+      .map(([key, value]) => `${key}: ${value}`);
+    return `- \`${call.name}\`${fields.length > 0 ? ` (${fields.join(", ")})` : ""}`;
+  });
+  return [`Waiting for your approval:`, ...lines].join("\n");
 }
 
 function replyBody(
@@ -110,6 +165,8 @@ function replyBody(
 export function planRunReply(input: {
   run: TaskRun;
   answer: string | null;
+  /** The calls it paused on; named in a paused run's reply. */
+  pending?: PendingCall[];
   writes: WriteCounts;
   appUrl: string | null;
 }): PlannedNotification | null {
@@ -128,6 +185,7 @@ export function planRunReply(input: {
     const waiting = WAITING_ON[run.pauseReason ?? ""] ?? "It stopped and is waiting for you.";
     return plan([
       answer && capped(answer),
+      pendingLines(input.pending ?? []),
       `${waiting} Email can't approve anything: decide in the app.`,
       written(input.writes),
     ]);
