@@ -1,5 +1,4 @@
-import type { TaskRun } from "@agentailor/agent-tasks";
-import type { RunWithSummary } from "@/lib/repositories/taskRepository";
+import type { AppRun, RunWithSummary } from "@/lib/repositories/taskRepository";
 import type { HomeRun, HomeTask, WriteCounts } from "@/types/home";
 import type { RunWriteOutline } from "@/types/runWrite";
 import type { TaskView } from "@/types/task";
@@ -27,14 +26,15 @@ export function countWrites(outlines: RunWriteOutline[]): Map<string, WriteCount
   return counts;
 }
 
-function runOf(run: TaskRun): Omit<HomeRun, "summary" | "writes"> {
+function runOf(run: AppRun): Omit<HomeRun, "summary" | "writes"> {
   return {
     id: run.id,
     taskName: run.taskName,
     status: run.status,
     pauseReason: run.pauseReason ?? null,
     error: run.error ?? null,
-    trigger: run.trigger,
+    source: run.sourceKind,
+    trigger: run.trigger as HomeRun["trigger"],
     startedAt: run.startedAt.toISOString(),
     finishedAt: run.finishedAt?.toISOString() ?? null,
   };

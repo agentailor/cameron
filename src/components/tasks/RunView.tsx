@@ -28,6 +28,7 @@ import type {
   ToolApprovalCallbacks,
 } from "@/types/message";
 import type { TaskRunDetail, TaskRunView } from "@/types/task";
+import { grantsHref, runKindLabel, slotLabel, triggerLabel } from "@/lib/tasks/runSource";
 import MessageList from "@/components/MessageList";
 import { MessageMarkdown } from "@/components/MessageMarkdown";
 import { ToolActivityGroupCard } from "@/components/ToolActivityGroup";
@@ -196,7 +197,8 @@ export function RunView({ runId }: { runId: string }) {
 
   const denies = Object.values(decisions).some((d) => d.decision === "deny");
   const unmatched = pending.questions.filter((q) => !q.toolCallId);
-  const trigger = run.trigger === "manual" ? "Run now" : "schedule";
+  const trigger = triggerLabel(run);
+  const isChannelRun = run.source === "channel";
 
   return (
     <div className="h-full overflow-y-auto">
@@ -204,8 +206,8 @@ export function RunView({ runId }: { runId: string }) {
         title={
           <span className="inline-flex items-center gap-2">
             <Link
-              href="/tasks"
-              aria-label="Back to tasks"
+              href={isChannelRun ? "/" : "/tasks"}
+              aria-label={isChannelRun ? "Back to home" : "Back to tasks"}
               className="text-muted-foreground hover:text-foreground hover:bg-accent -ml-1.5 inline-flex h-7 w-7 items-center justify-center rounded-md"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -216,7 +218,7 @@ export function RunView({ runId }: { runId: string }) {
         meta={
           <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>
-              {run.trigger === "manual" ? "Run now" : "scheduled run"} · {when(run.slot)}
+              {runKindLabel(run)} · {when(run.slot)}
             </span>
             <Status tone={tone}>{label}</Status>
           </span>
@@ -397,13 +399,13 @@ export function RunView({ runId }: { runId: string }) {
               <Facts
                 rows={[
                   [
-                    "Task",
+                    isChannelRun ? "Channel" : "Task",
                     <span key="t" className="font-mono text-xs">
                       {run.taskName}
                     </span>,
                   ],
                   ["Trigger", trigger],
-                  [run.trigger === "manual" ? "Asked" : "Scheduled", when(run.slot)],
+                  [slotLabel(run), when(run.slot)],
                   [run.status === "paused" ? "Last ran" : "Started", when(run.startedAt)],
                   ...(run.finishedAt
                     ? ([["Finished", when(run.finishedAt)]] as [string, string][])
@@ -423,10 +425,10 @@ export function RunView({ runId }: { runId: string }) {
               label="Ran without asking"
               note={
                 <Link
-                  href="/tasks"
+                  href={grantsHref(run)}
                   className="hover:text-foreground underline-offset-2 hover:underline"
                 >
-                  grants for this task →
+                  {isChannelRun ? "grants for email →" : "grants for this task →"}
                 </Link>
               }
             >

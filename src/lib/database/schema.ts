@@ -230,12 +230,19 @@ export const taskSettings = pgTable("task_setting", {
   updatedAt: timestamp("updated_at", { precision: 3, mode: "string" }).notNull(),
 });
 
-/** One run of a task. `(task_name, slot)` is unique: that is what stops a slot running twice. */
+/**
+ * One run: of a task (`source_kind = 'task'`), or of a message on a channel (`'channel'`, v9:
+ * `task_name` is then the channel, `source_ref` the provider's message id). The table keeps its
+ * v8 name. For tasks `(task_name, slot)` is unique: that is what stops a slot running twice.
+ */
 export const taskRuns = pgTable(
   "task_run",
   {
     id: text("id").primaryKey().notNull(),
     taskName: text("task_name").notNull(),
+    sourceKind: text("source_kind").default("task").notNull(),
+    // The message a channel run answers; NULL for a task run.
+    sourceRef: text("source_ref"),
     slot: timestamp("slot", { precision: 3, mode: "string" }).notNull(),
     trigger: text("trigger").notNull(),
     status: text("status").notNull(),
@@ -257,7 +264,15 @@ export const taskRuns = pgTable(
     // runs by it: a paused run has no finish time, and its start can be long before the pause.
     statusChangedAt: timestamp("status_changed_at", { precision: 3, mode: "string" }),
   },
-  (table) => [uniqueIndex("task_run_slot_key").on(table.taskName, table.slot)],
+  (table) => [
+    uniqueIndex("task_run_slot_key")
+      .on(table.taskName, table.slot)
+      .where(sql`${table.sourceKind} = 'task'`),
+    // One run per message.
+    uniqueIndex("task_run_source_ref_key")
+      .on(table.sourceKind, table.taskName, table.sourceRef)
+      .where(sql`${table.sourceRef} IS NOT NULL`),
+  ],
 );
 
 // --- Tool grants (v8) ---
@@ -345,6 +360,9 @@ export const channelMessages = pgTable(
     status: text("status").notNull(),
     error: text("error"),
     settledAt: timestamp("settled_at", { precision: 3, mode: "string" }),
+    // The Cameron thread this message's run is on. Every message of one provider thread shares
+    // it, so a reply continues the conversation.
+    runThreadId: text("run_thread_id"),
   },
   (table) => [
     uniqueIndex("channel_message_key").on(table.channel, table.messageId),

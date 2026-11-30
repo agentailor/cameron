@@ -27,7 +27,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     ]);
     // The failure is its own field here, not the chat's trailing error message.
     const messages = history.filter((m) => m.type !== "error");
-    const task = getTask(run.taskName);
+    const task = run.sourceKind === "task" ? getTask(run.taskName) : undefined;
     const detail: TaskRunDetail = {
       run: toRunView(run),
       task: task ? { name: task.name, description: task.description } : null,

@@ -11,7 +11,11 @@ export const HomeRunResponse = z
     status: z.enum(["running", "paused", "done", "failed"]),
     pauseReason: z.string().nullable(),
     error: z.string().nullable(),
-    trigger: z.enum(["schedule", "manual"]),
+    source: z.enum(["task", "channel"]).openapi({
+      description:
+        "What started the run: a task, or a message on a channel (taskName is the channel)",
+    }),
+    trigger: z.enum(["schedule", "manual", "message"]),
     startedAt: z.iso.datetime(),
     finishedAt: z.iso.datetime().nullable(),
     summary: z.string().nullable().openapi({

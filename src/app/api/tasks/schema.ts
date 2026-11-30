@@ -69,8 +69,12 @@ export const TaskRunResponse = z
   .object({
     id: z.string(),
     taskName: z.string(),
+    source: z.enum(["task", "channel"]).openapi({
+      description:
+        "What started the run: a task, or a message on a channel (taskName is the channel)",
+    }),
     slot: z.iso.datetime(),
-    trigger: z.enum(["schedule", "manual"]),
+    trigger: z.enum(["schedule", "manual", "message"]),
     status: z.enum(["running", "paused", "done", "failed"]),
     attempts: z.number().int(),
     pauseReason: z.string().nullable(),

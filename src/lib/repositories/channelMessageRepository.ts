@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type {
   ChannelStore,
   ClaimedMessage,
@@ -101,3 +101,38 @@ export const channelMessageStore: ChannelStore = {
     return rows.map(toDomain);
   },
 };
+
+/** Record the Cameron thread a message's run is on. */
+export async function setRunThread(
+  channel: string,
+  messageId: string,
+  threadId: string,
+): Promise<void> {
+  await db
+    .update(channelMessages)
+    .set({ runThreadId: threadId })
+    .where(and(eq(channelMessages.channel, channel), eq(channelMessages.messageId, messageId)));
+}
+
+/**
+ * The Cameron thread an earlier message of this provider thread ran on, so a reply continues the
+ * same conversation. Null for a new conversation.
+ */
+export async function findRunThread(
+  channel: string,
+  providerThreadId: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ runThreadId: channelMessages.runThreadId })
+    .from(channelMessages)
+    .where(
+      and(
+        eq(channelMessages.channel, channel),
+        eq(channelMessages.threadId, providerThreadId),
+        isNotNull(channelMessages.runThreadId),
+      ),
+    )
+    .orderBy(desc(channelMessages.claimedAt))
+    .limit(1);
+  return row?.runThreadId ?? null;
+}

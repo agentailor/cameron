@@ -5,6 +5,7 @@ import { runNotice } from "./runNotice";
 const run = (over: Partial<TaskRunView>): TaskRunView => ({
   id: "r1",
   taskName: "monthly-invoices",
+  source: "task",
   slot: "2026-11-28T18:00:00.000Z",
   trigger: "manual",
   status: "running",

@@ -84,7 +84,18 @@ const SelectAll = ({
   );
 };
 
-const Editor = ({ view, onDone }: { view: GrantsView; onDone: () => void }) => {
+type SaveResult = { ok: true; value: GrantsView } | { ok: false; error: string };
+
+/** The grant checklist. A task's by default; email passes its own `onSave`. */
+export const GrantEditor = ({
+  view,
+  onDone,
+  onSave,
+}: {
+  view: GrantsView;
+  onDone: () => void;
+  onSave?: (tools: string[]) => Promise<SaveResult>;
+}) => {
   const queryClient = useQueryClient();
   const initial = [
     ...view.builtIn.filter((t) => t.granted).map((t) => t.tool),
@@ -110,6 +121,11 @@ const Editor = ({ view, onDone }: { view: GrantsView; onDone: () => void }) => {
 
   async function save() {
     setState({ busy: true, error: null });
+    if (onSave) {
+      const result = await onSave([...checked]);
+      if (!result.ok) return setState({ busy: false, error: result.error });
+      return onDone();
+    }
     const result = await saveGrants(view.task, [...checked]);
     if (!result.ok) return setState({ busy: false, error: result.error });
     queryClient.setQueryData(grantsQueryKey(view.task), result.value);
@@ -254,7 +270,9 @@ export const TaskGrants = ({ task }: { task: TaskView }) => {
           </p>
           {isPending && <p className="text-muted-foreground text-xs">Loading…</p>}
           {isError && <p className="text-destructive text-xs">Couldn&apos;t load the tools.</p>}
-          {data && <Editor key={JSON.stringify(data)} view={data} onDone={() => setOpen(false)} />}
+          {data && (
+            <GrantEditor key={JSON.stringify(data)} view={data} onDone={() => setOpen(false)} />
+          )}
         </div>
       )}
     </div>

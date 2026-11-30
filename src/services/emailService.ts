@@ -1,3 +1,5 @@
+import type { GrantsView } from "@/types/task";
+
 export interface EmailSettingsView {
   enabled: boolean;
   enabledAt: string | null;
@@ -64,3 +66,22 @@ export const setEmailEnabled = (enabled: boolean) =>
     method: "PUT",
     body: JSON.stringify({ enabled }),
   });
+
+export const EMAIL_GRANTS_QUERY_KEY = ["email-grants"];
+
+export const fetchEmailGrants = () => send<GrantsView>("/api/channels/email/grants");
+
+/** As the grant editor expects: a refusal is a result, not a throw. */
+export async function saveEmailGrants(
+  tools: string[],
+): Promise<{ ok: true; value: GrantsView } | { ok: false; error: string }> {
+  try {
+    const value = await send<GrantsView>("/api/channels/email/grants", {
+      method: "PUT",
+      body: JSON.stringify({ tools }),
+    });
+    return { ok: true, value };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}

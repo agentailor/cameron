@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GATED_TOOL_NAMES, NEVER_GRANTABLE_TOOL_NAMES, pausesFor } from "@/lib/agent/gatedTools";
-import { BUILT_IN_RISK, grantInfo } from "./grants";
+import { BUILT_IN_RISK, grantInfo, isGrantableIn } from "./grants";
 
 describe("grantInfo", () => {
   it("never lets the hard delete be granted", () => {
@@ -33,5 +33,18 @@ describe("pausesFor", () => {
 
   it("the hard delete pauses even if granted", () => {
     expect(pausesFor("delete_transaction", new Set(["delete_transaction"]))).toBe(true);
+  });
+});
+
+describe("isGrantableIn", () => {
+  it("a task may be granted a server's tool; email may not", () => {
+    expect(isGrantableIn("task", "gmail_search_threads")).toBe(true);
+    expect(isGrantableIn("channel", "gmail_search_threads")).toBe(false);
+  });
+
+  it("email may be granted Cameron's own writes, never the hard delete", () => {
+    expect(isGrantableIn("channel", "log_from_document")).toBe(true);
+    expect(isGrantableIn("channel", "log_expense")).toBe(true);
+    expect(isGrantableIn("channel", "delete_transaction")).toBe(false);
   });
 });

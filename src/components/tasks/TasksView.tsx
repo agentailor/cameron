@@ -14,6 +14,7 @@ import { linkButton, secondaryButton } from "@/components/connections/styles";
 import { primaryButton } from "@/components/ui/formStyles";
 import { ApprovalCard } from "@/components/ui/approvalCard";
 import { Panel, RUN_STATUS, Status, monoLabel, panelRow, tagClass } from "@/components/ui/panel";
+import { runTitle, triggerLabel } from "@/lib/tasks/runSource";
 import type { TaskLimitsView, TaskRunView, TaskView } from "@/types/task";
 import { LimitInputs, toRequest, useDrafts } from "./LimitInputs";
 import { TaskGrants } from "./TaskGrants";
@@ -186,7 +187,7 @@ const WaitingForYou = ({ runs }: { runs: TaskRunView[] }) => {
             >
               <div className="min-w-0 flex-[999_1_240px]">
                 <div className="text-foreground font-mono text-[13px] font-semibold">
-                  {run.taskName}
+                  {runTitle(run)}
                 </div>
                 <div className="text-muted-foreground mt-0.5 text-xs">
                   {pauseNote(run)} · started {when(run.startedAt)}
@@ -391,7 +392,7 @@ const AllRuns = ({ runs }: { runs: TaskRunView[] }) => {
                   {when(run.startedAt)}
                 </td>
                 <td className="px-3.5 py-2.5 font-mono text-xs">
-                  {run.taskName}
+                  {runTitle(run)}
                   {run.error && (
                     <p className="text-destructive mt-1 max-w-md font-sans text-[11px] break-words whitespace-normal">
                       {run.error}
@@ -402,7 +403,7 @@ const AllRuns = ({ runs }: { runs: TaskRunView[] }) => {
                   <RunStatus run={run} />
                 </td>
                 <td className="text-muted-foreground px-3.5 py-2.5 text-xs whitespace-nowrap">
-                  {run.trigger === "manual" ? "Run now" : "schedule"}
+                  {triggerLabel(run)}
                   {run.attempts > 1 ? ` · attempt ${run.attempts}` : ""}
                 </td>
                 <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
@@ -435,7 +436,9 @@ export const TasksView = () => {
   if (isError) return <p className="text-destructive text-sm">Couldn&apos;t load tasks.</p>;
 
   const lastRun = new Map<string, TaskRunView>();
-  for (const run of data.runs) if (!lastRun.has(run.taskName)) lastRun.set(run.taskName, run);
+  // A channel run is named after its channel, never a task: keep it out of the per-task views.
+  const taskRuns = data.runs.filter((r) => r.source === "task");
+  for (const run of taskRuns) if (!lastRun.has(run.taskName)) lastRun.set(run.taskName, run);
   const paused = data.runs.filter((r) => r.status === "paused");
 
   return (
@@ -464,7 +467,7 @@ export const TasksView = () => {
                 key={t.name}
                 task={t}
                 lastRun={lastRun.get(t.name)}
-                waiting={paused.filter((r) => r.taskName === t.name)}
+                waiting={paused.filter((r) => r.source === "task" && r.taskName === t.name)}
                 limits={data.limits}
               />
             ))}

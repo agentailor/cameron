@@ -62,9 +62,13 @@ export type TaskRunStatus = "running" | "paused" | "done" | "failed";
 
 export interface TaskRunView {
   id: string;
+  /** The task, or for a channel run the channel (`email`). */
   taskName: string;
+  /** What started it: a task, or a message on a channel. */
+  source: "task" | "channel";
+  /** For a channel run, when the message arrived. */
   slot: string;
-  trigger: "schedule" | "manual";
+  trigger: "schedule" | "manual" | "message";
   status: TaskRunStatus;
   /** Attempts used: retries and recoveries after a crash add one. */
   attempts: number;

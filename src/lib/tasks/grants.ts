@@ -45,5 +45,13 @@ export function isGrantable(name: string): boolean {
   return grantInfo(name).status === "grantable";
 }
 
+/**
+ * Grantable within a scope kind. A channel (email) may only be granted Cameron's own writes:
+ * mail is untrusted input, and only built-in writes are recorded with an undo.
+ */
+export function isGrantableIn(kind: "task" | "channel", name: string): boolean {
+  return isGrantable(name) && (kind === "task" || isGatedTool(name));
+}
+
 /** The built-in tools the grant editor lists: every write, never-grantable ones included. */
 export const BUILT_IN_WRITES: readonly string[] = GATED_TOOL_NAMES;
