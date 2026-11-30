@@ -8,7 +8,8 @@ import { toColumnTimestamp } from "@/lib/database/timestamps";
  * `channel_notification`. Claiming a key is one insert that does nothing if it exists.
  */
 
-export type NotificationKind = "needs_you" | "failed" | "summary" | "test";
+/** `reply`: an answer in an email run's own thread, not an alert. */
+export type NotificationKind = "needs_you" | "failed" | "summary" | "test" | "reply";
 export type NotificationStatus = "pending" | "sent" | "failed";
 
 function column(date: Date): string {
@@ -18,6 +19,8 @@ function column(date: Date): string {
 /** An email whose send hasn't succeeded yet, with the content it was first claimed with. */
 export interface PendingNotification {
   key: string;
+  kind: NotificationKind;
+  runId: string | null;
   subject: string;
   body: string;
 }
@@ -30,6 +33,8 @@ export async function listRetryable(
   return db
     .select({
       key: channelNotifications.key,
+      kind: sql<NotificationKind>`${channelNotifications.kind}`,
+      runId: channelNotifications.runId,
       subject: channelNotifications.subject,
       body: channelNotifications.body,
     })

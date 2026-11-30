@@ -380,7 +380,7 @@ export const channelNotifications = pgTable(
     channel: text("channel").notNull(),
     key: text("key").notNull(),
     runId: text("run_id"),
-    // needs_you | failed | summary | test
+    // needs_you | failed | summary | test | reply
     kind: text("kind").notNull(),
     // pending | sent | failed
     status: text("status").notNull(),

@@ -274,8 +274,9 @@ LangChain.
 ### Channels (`packages/agent-channels`, v9, in progress)
 
 Email to and from the owner, over Resend Inboxes. The package, its Resend adapter
-(`@agentailor/agent-channels/resend`), storage, the `/email` Setup page and outbound alerts exist;
-nothing reads the inbox yet — [README](packages/agent-channels/README.md). Same rules as `agent-tasks`: no app code,
+(`@agentailor/agent-channels/resend`), storage, the `/email` Setup page, outbound alerts and the
+inbox (an email from the owner becomes a run, answered in its thread) exist —
+[README](packages/agent-channels/README.md). Same rules as `agent-tasks`: no app code,
 no database client, no LangChain, no dependencies.
 
 - **Sending has no recipient parameter**: `createChannel` always writes to the owner's address,
@@ -298,12 +299,23 @@ no database client, no LangChain, no dependencies.
   `listNotifiable`): the scheduler would otherwise recover an email run as a task whose file is
   gone. **So email runs recover themselves**: `startChannels` fails every channel run still
   `running` from before boot (`failInterruptedChannelRuns`), or it would stay running forever.
-  The outbox does not alert email runs yet; their in-thread replies come with the inbox handler.
   The slot index is partial, so `claimRun`'s ON CONFLICT names its predicate. Grants and
   limits follow the source (`grantScopeOf`, `policyForRun`); `/tasks`' run list includes email
   runs, and the run page, Home and `/tasks` label them (`runSource.ts`, `runTitle`); per-task
   views filter on `source`. `channel_message.run_thread_id` maps a provider thread to the Cameron thread
   (`findRunThread`), so a reply continues the conversation.
+- **The inbox** (`src/lib/channels/inbox.ts`, started in `instrumentation.node.ts`): every
+  60 s while email is on, the package's poller reads new mail (`notBefore` = `enabled_at`), rebuilt
+  when the key or an address changes. Its handler, `handleEmail` (`inbound.ts`), maps the email
+  thread to a Cameron thread (`kind = "task"`, a new one if the owner deleted the old), claims the
+  run (`claimChannelRun`), fixes its grants (`owner`: the email grants; `unverified`: none) and
+  runs the agent on a message from `emailRunText` (`inboundMessage.ts`): who sent it, what runs
+  without asking, and the body framed as DATA, since a forwarded receipt can carry instructions.
+  **Attachments**: a PDF or image within the upload limits, from a message scanned `pass`, goes to
+  MinIO as a `fileKey` reference (as in chat, up to 3); anything else is skipped and named in the
+  message. **A message to a thread whose run is open is not read**: the agent's state is waiting
+  on the owner, so it gets a reply saying so (`planBusyReply`) and no run. A claim the poller
+  settles as interrupted fails its run (`failInterruptedMessage`).
 - **Storage** (migration `0018_channels`): `channel_setting`, one row per channel (addresses,
   alert toggles, `include_figures`, `enabled_at` = the poller's `notBefore`), via
   `channelSettingRepository`; `channel_message`, every claimed message, via
@@ -325,13 +337,21 @@ no database client, no LangChain, no dependencies.
   STATE, so no code path that pauses, fails or finishes a run needs to call it. **Dated by
   `status_changed_at`, not `started_at`**: a paused run has no finish time, and a run can start
   long before it pauses. **The watermark is why a toggle switched on doesn't email the past.**
+- **An email run gets a reply, not an alert** (`planRunReply`, kind `reply`): into its email's
+  thread (`replyTargetFor`: the run's `source_ref` → `channel_message.thread_id`; a message gone
+  falls back to a new email), keyed `run:<id>:reply:<status>:<started_at>`, so a run resumed in
+  the app replies again when it settles. **It carries the actual answer whatever `include_figures`
+  and the alert toggles say** (the owner asked by email), plus what it wrote. The answer is the
+  thread's last agent message only while the run is the thread's latest; after a later message's
+  run, it is the run's saved summary (`answerFor`), or a late tick would send the newer answer.
 - **Each email has a key** (`run:<id>:paused:<started_at>` / `:failed` / `:done`), claimed once
   with its subject and body, and sent as Resend's `Idempotency-Key`: a resumed run that pauses
   again alerts again, nothing alerts twice. **Retries resend the stored content**, never a
   rebuild: Resend rejects a reused key with a different body. Up to 5 attempts.
 - **Headline + link unless `include_figures`** (`notifications.ts`): a run's error and summary can
-  carry amounts, so they stay in the app by default. No `NEXT_PUBLIC_APP_URL` in production → the
-  notifier sends nothing rather than links that go nowhere. **Send test email** on `/email` works
+  carry amounts, so they stay in the app by default. No `NEXT_PUBLIC_APP_URL` in production → no
+  alerts (skipped, not sent later), rather than links that go nowhere; replies still go, without
+  the link. **Send test email** on `/email` works
   whether email is on or off.
 
 ### Skills (`skills/` + `src/lib/skills/`)

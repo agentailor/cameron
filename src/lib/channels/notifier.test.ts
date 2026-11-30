@@ -15,7 +15,13 @@ vi.mock("@/lib/repositories/channelSettingRepository", () => ({
   get: vi.fn(),
   advanceNotifiedThrough: vi.fn(),
 }));
-vi.mock("@/lib/repositories/taskRepository", () => ({ listNotifiable: vi.fn() }));
+vi.mock("@/lib/repositories/taskRepository", () => ({
+  listNotifiable: vi.fn(),
+  getRun: vi.fn(),
+  findRunByThread: vi.fn(),
+}));
+vi.mock("@/lib/repositories/channelMessageRepository", () => ({ getProviderThread: vi.fn() }));
+vi.mock("@/lib/repositories/runWriteRepository", () => ({ outlinesForRuns: vi.fn() }));
 
 import {
   CANDIDATE_LIMIT,
@@ -67,8 +73,23 @@ function notifiable(id: string, status: TaskRun["status"], at: string, extra = {
 interface Row {
   status: "pending" | "sent" | "failed";
   attempts: number;
+  kind: string;
+  runId: string | null;
   subject: string;
   body: string;
+}
+
+/** A settled email run: a channel run on its own thread. */
+function emailRun(id: string, status: TaskRun["status"], at: string, extra = {}): NotifiableRun {
+  const r = notifiable(id, status, at, {
+    taskName: "email",
+    trigger: "message",
+    sourceKind: "channel",
+    sourceRef: `msg-${id}`,
+    ref: `thread-${id}`,
+    ...extra,
+  });
+  return { ...r, emailSummary: false };
 }
 
 /** An in-memory notification log, run table and watermark, and a recording channel. */
@@ -80,7 +101,12 @@ function setup(runs: NotifiableRun[], overrides: Partial<NotifierDeps> = {}) {
     sent.push(message);
     return { id: `re-${sent.length}` };
   });
-  const channel = { name: "email", capabilities: {} as never, send, reply: vi.fn() } as Channel;
+  const replies: { target: { id: string; threadId: string }; text: string; key?: string }[] = [];
+  const reply = vi.fn<Channel["reply"]>(async (target, message) => {
+    replies.push({ target, text: message.text, key: message.idempotencyKey });
+    return { id: `reply-${replies.length}` };
+  });
+  const channel = { name: "email", capabilities: {} as never, send, reply } as Channel;
   const deps: NotifierDeps = {
     readSettings: async () => current,
     listNotifiable: vi.fn(async ({ after, limit }) =>
@@ -92,10 +118,16 @@ function setup(runs: NotifiableRun[], overrides: Partial<NotifierDeps> = {}) {
     listRetryable: async (_c, max) =>
       [...log.entries()]
         .filter(([, r]) => r.status !== "sent" && r.attempts < max)
-        .map(([key, r]) => ({ key, subject: r.subject, body: r.body })),
-    claim: async ({ key, subject, body }) => {
+        .map(([key, r]) => ({
+          key,
+          kind: r.kind as "reply",
+          runId: r.runId,
+          subject: r.subject,
+          body: r.body,
+        })),
+    claim: async ({ key, kind, runId, subject, body }) => {
       if (log.has(key)) return false;
-      log.set(key, { status: "pending", attempts: 0, subject, body });
+      log.set(key, { status: "pending", attempts: 0, kind, runId, subject, body });
       return true;
     },
     markSent: async (_c, key) => {
@@ -114,10 +146,13 @@ function setup(runs: NotifiableRun[], overrides: Partial<NotifierDeps> = {}) {
     channelFor: () => channel,
     appUrl: () => "https://cameron.example.com",
     now: () => NOW,
+    answerFor: async (run) => `The full answer on ${run.ref}.`,
+    writesFor: async () => ({ written: 1, granted: 1, failed: 0 }),
+    replyTargetFor: async (runId) => ({ id: `msg-${runId}`, threadId: `provider-${runId}` }),
     ...overrides,
   };
   const configure = (patch: Partial<ChannelSetting>) => (current = { ...current, ...patch });
-  return { deps, log, sent, send, configure, settings: () => current };
+  return { deps, log, sent, send, replies, reply, configure, settings: () => current };
 }
 
 describe("notifyOnce", () => {
@@ -229,7 +264,7 @@ describe("notifyOnce", () => {
     expect(log.get("run:r1:failed")).toMatchObject({ status: "failed", attempts: 5 });
   });
 
-  it("sends nothing while email is off, not set up, or links would go nowhere", async () => {
+  it("sends nothing while email is off or not set up", async () => {
     const off = setup([notifiable("r1", "failed", "2026-11-30T08:00:00Z")], {
       readSettings: async () => setting({ enabled: false }),
     });
@@ -237,15 +272,75 @@ describe("notifyOnce", () => {
 
     const noKey = setup([], { channelFor: () => null });
     expect(await notifyOnce(noKey.deps)).toEqual({ skipped: "not_configured" });
+  });
 
-    const noUrl = setup([notifiable("r1", "failed", "2026-11-30T08:00:00Z")], {
-      appUrl: () => {
-        throw new Error("NEXT_PUBLIC_APP_URL is required");
+  it("without an app URL, skips alerts (links would go nowhere) but still replies", async () => {
+    const { deps, send, replies } = setup(
+      [
+        notifiable("r1", "failed", "2026-11-30T08:00:00Z"),
+        emailRun("e1", "done", "2026-11-30T08:01:00Z"),
+      ],
+      {
+        appUrl: () => {
+          throw new Error("NEXT_PUBLIC_APP_URL is required");
+        },
       },
+    );
+    const result = await notifyOnce(deps);
+    expect(result).toMatchObject({ alertsSkipped: true, failed: [] });
+    expect(send).not.toHaveBeenCalled();
+    expect(replies).toHaveLength(1);
+    expect(replies[0].text).toContain("Open Cameron to see the run.");
+  });
+
+  it("replies to an email run in its own thread with the full answer, even with figures off", async () => {
+    const { deps, send, replies } = setup([emailRun("e1", "done", "2026-11-30T08:00:00Z")]);
+    await notifyOnce(deps);
+    await notifyOnce(deps);
+
+    expect(send).not.toHaveBeenCalled();
+    expect(replies).toHaveLength(1);
+    expect(replies[0].target).toEqual({ id: "msg-e1", threadId: "provider-e1" });
+    expect(replies[0].text).toContain("The full answer on thread-e1.");
+    expect(replies[0].text).toContain("1 change written, 1 without asking");
+    expect(replies[0].key).toBe("run:e1:reply:done:2026-11-30T08:00:00.000Z");
+  });
+
+  it("replies to an email run whatever the alert toggles say", async () => {
+    const { deps, replies, configure } = setup([
+      emailRun("e1", "paused", "2026-11-30T08:00:00Z", { pauseReason: "approval" }),
+    ]);
+    configure({ notifyNeedsYou: false, notifyFailed: false });
+    await notifyOnce(deps);
+    expect(replies).toHaveLength(1);
+    expect(replies[0].text).toContain("Email can't approve anything");
+  });
+
+  it("sends a reply whose email is gone as a new email to the owner", async () => {
+    const { deps, send, replies } = setup([emailRun("e1", "failed", "2026-11-30T08:00:00Z")], {
+      replyTargetFor: async () => null,
     });
-    expect(await notifyOnce(noUrl.deps)).toEqual({ skipped: "no_app_url" });
-    expect(noUrl.send).not.toHaveBeenCalled();
-    expect(noUrl.deps.advanceNotifiedThrough).not.toHaveBeenCalled();
+    await notifyOnce(deps);
+    expect(replies).toHaveLength(0);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0].subject).toBe("From Cameron");
+  });
+
+  it("retries a failed reply into the same thread", async () => {
+    let fail = true;
+    const { deps, replies, reply } = setup([emailRun("e1", "done", "2026-11-30T08:00:00Z")]);
+    reply.mockImplementationOnce(async () => {
+      if (fail) throw new Error("Resend is down");
+      return { id: "x" };
+    });
+    expect(await notifyOnce(deps)).toMatchObject({
+      failed: ["run:e1:reply:done:2026-11-30T08:00:00.000Z"],
+    });
+    fail = false;
+    expect(await notifyOnce(deps)).toMatchObject({
+      sent: ["run:e1:reply:done:2026-11-30T08:00:00.000Z"],
+    });
+    expect(replies.at(-1)?.target).toEqual({ id: "msg-e1", threadId: "provider-e1" });
   });
 
   it("doesn't email a finished run whose task didn't opt in", async () => {

@@ -1,12 +1,18 @@
-import type { Channel } from "@agentailor/agent-channels";
+import type { Channel, ReplyTarget } from "@agentailor/agent-channels";
 import { getAppUrl } from "@/lib/config/app-url";
 import * as notificationRepo from "@/lib/repositories/channelNotificationRepository";
 import * as settingRepo from "@/lib/repositories/channelSettingRepository";
 import * as taskRepo from "@/lib/repositories/taskRepository";
+import * as messageRepo from "@/lib/repositories/channelMessageRepository";
+import * as runWriteRepo from "@/lib/repositories/runWriteRepository";
+import { countWrites } from "@/lib/tasks/home";
+import { runSummaryOf } from "@/lib/tasks/view";
+import type { WriteCounts } from "@/types/home";
 import { EMAIL_CHANNEL, type ChannelSetting } from "@/types/channels";
 import { emailChannel } from "./email";
 import {
   planRunNotification,
+  planRunReply,
   planTestNotification,
   type PlannedNotification,
 } from "./notifications";
@@ -15,7 +21,7 @@ import {
  * Cameron's outbox: every tick, email the owner about runs whose status changed since the last
  * tick. Reads run state, so it doesn't matter which code path paused, failed or finished a run,
  * and a restart loses nothing. A watermark (`notified_through`) means a toggle switched on only
- * affects runs from then on.
+ * affects runs from then on. An email run gets a reply in its own thread instead of an alert.
  */
 
 export const NOTIFY_INTERVAL_MS = 30_000;
@@ -40,9 +46,44 @@ export interface NotifierDeps {
   channelFor: (setting: ChannelSetting) => Channel | null;
   appUrl: () => string;
   now: () => Date;
+  /**
+   * An email run's answer, uncapped: its thread's last agent message with text, while it is the
+   * thread's latest run. A later message's run writes to the same thread, so after one the
+   * summary saved on this run is its answer.
+   */
+  answerFor: (
+    run: Pick<taskRepo.AppRun, "id" | "ref">,
+    summary: string | null,
+  ) => Promise<string | null>;
+  writesFor: (runId: string) => Promise<WriteCounts>;
+  /** The message an email run answers: where its replies go. Null if it is gone. */
+  replyTargetFor: (runId: string) => Promise<ReplyTarget | null>;
 }
 
-const defaultDeps: NotifierDeps = {
+const NO_WRITES: WriteCounts = { written: 0, granted: 0, failed: 0 };
+
+const answerFor: NotifierDeps["answerFor"] = async (run, summary) => {
+  if (!run.ref) return summary;
+  const latest = await taskRepo.findRunByThread(run.ref);
+  if (latest?.id !== run.id) return summary;
+  // Imported here: the agent service reaches the checkpointer, which alerts never need.
+  const { fetchThreadHistory } = await import("@/services/agentService");
+  const history = await fetchThreadHistory(run.ref);
+  return runSummaryOf(history.filter((m) => m.type !== "error")) ?? summary;
+};
+
+async function writesFor(runId: string): Promise<WriteCounts> {
+  return countWrites(await runWriteRepo.outlinesForRuns([runId])).get(runId) ?? NO_WRITES;
+}
+
+async function replyTargetFor(runId: string): Promise<ReplyTarget | null> {
+  const run = await taskRepo.getRun(runId);
+  if (!run || run.sourceKind !== "channel" || !run.sourceRef) return null;
+  const threadId = await messageRepo.getProviderThread(run.taskName, run.sourceRef);
+  return threadId ? { id: run.sourceRef, threadId } : null;
+}
+
+export const defaultDeps: NotifierDeps = {
   readSettings: () => settingRepo.get(EMAIL_CHANNEL),
   listNotifiable: taskRepo.listNotifiable,
   listRetryable: notificationRepo.listRetryable,
@@ -53,26 +94,38 @@ const defaultDeps: NotifierDeps = {
   channelFor: emailChannel,
   appUrl: getAppUrl,
   now: () => new Date(),
+  answerFor,
+  writesFor,
+  replyTargetFor,
 };
 
 export type NotifyResult =
-  | { skipped: "off" | "not_configured" | "no_app_url" }
-  | { sent: string[]; failed: string[] };
+  | { skipped: "off" | "not_configured" }
+  | {
+      sent: string[];
+      failed: string[];
+      /** No app URL (production without NEXT_PUBLIC_APP_URL): alerts are skipped, not sent later; replies still go. */
+      alertsSkipped?: true;
+    };
 
-type SendDeps = Pick<NotifierDeps, "markSent" | "markFailed" | "now">;
+type SendDeps = Pick<NotifierDeps, "markSent" | "markFailed" | "now" | "replyTargetFor">;
 
-/** Send a claimed email exactly as stored, under its key, and record how it went. */
+/**
+ * Send a claimed email exactly as stored, under its key, and record how it went. A reply goes into
+ * its run's email thread; one whose message is gone is sent as a new email to the owner.
+ */
 async function sendStored(
   channel: Channel,
   email: notificationRepo.PendingNotification,
   deps: SendDeps,
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   try {
-    const { id } = await channel.send({
-      subject: email.subject,
-      text: email.body,
-      idempotencyKey: email.key,
-    });
+    const message = { subject: email.subject, text: email.body, idempotencyKey: email.key };
+    const target =
+      email.kind === "reply" && email.runId ? await deps.replyTargetFor(email.runId) : null;
+    const { id } = target
+      ? await channel.reply(target, message)
+      : await channel.send({ ...message, subject: message.subject || "From Cameron" });
     await deps.markSent(EMAIL_CHANNEL, email.key, id, deps.now());
     return { ok: true, id };
   } catch (error) {
@@ -95,26 +148,51 @@ function claimPlanned(planned: PlannedNotification, deps: Pick<NotifierDeps, "cl
   });
 }
 
-const stored = (p: PlannedNotification) => ({
+const stored = (p: PlannedNotification): notificationRepo.PendingNotification => ({
   key: p.key,
+  kind: p.kind,
+  runId: p.runId,
   subject: p.message.subject,
   body: p.message.text,
 });
+
+type PlannedDeps = Pick<
+  NotifierDeps,
+  "claim" | "now" | "markSent" | "markFailed" | "replyTargetFor"
+>;
+
+/** Claim and send one planned email. `claimed: false` if its key was taken (nothing sent). */
+export async function sendPlanned(
+  channel: Channel,
+  planned: PlannedNotification,
+  deps: PlannedDeps = defaultDeps,
+): Promise<{ claimed: false } | { claimed: true; ok: boolean }> {
+  if (!(await claimPlanned(planned, deps))) return { claimed: false };
+  return { claimed: true, ok: (await sendStored(channel, stored(planned), deps)).ok };
+}
+
+/** The app URL, or null when it isn't set (production without NEXT_PUBLIC_APP_URL). */
+export function appUrlOrNull(deps: Pick<NotifierDeps, "appUrl"> = defaultDeps): string | null {
+  try {
+    return deps.appUrl();
+  } catch {
+    return null;
+  }
+}
 
 export async function notifyOnce(deps: NotifierDeps = defaultDeps): Promise<NotifyResult> {
   const settings = await deps.readSettings();
   if (!settings.enabled || !settings.enabledAt) return { skipped: "off" };
   const channel = deps.channelFor(settings);
   if (!channel) return { skipped: "not_configured" };
-  let appUrl: string;
-  try {
-    appUrl = deps.appUrl();
-  } catch {
-    return { skipped: "no_app_url" }; // links would go nowhere
-  }
+  const appUrl = appUrlOrNull(deps);
 
   const tickStart = deps.now();
-  const result = { sent: [] as string[], failed: [] as string[] };
+  const result: { sent: string[]; failed: string[]; alertsSkipped?: true } = {
+    sent: [],
+    failed: [],
+  };
+  if (!appUrl) result.alertsSkipped = true;
   const record = (key: string, ok: boolean) => (ok ? result.sent : result.failed).push(key);
 
   // Earlier emails that didn't go: resent exactly as first claimed.
@@ -127,7 +205,17 @@ export async function notifyOnce(deps: NotifierDeps = defaultDeps): Promise<Noti
   const after = new Date(Math.max(settings.enabledAt.getTime(), mark - OVERLAP_MS));
   const runs = await deps.listNotifiable({ after, limit: CANDIDATE_LIMIT });
   for (const r of runs) {
-    const planned = planRunNotification({ ...r, settings, appUrl });
+    let planned: PlannedNotification | null;
+    if (r.run.sourceKind === "channel") {
+      const [answer, writes] = await Promise.all([
+        deps.answerFor(r.run, r.summary),
+        deps.writesFor(r.run.id),
+      ]);
+      planned = planRunReply({ run: r.run, answer, writes, appUrl });
+    } else {
+      // An alert is a headline and a link; without the link it says nothing useful.
+      planned = appUrl ? planRunNotification({ ...r, settings, appUrl }) : null;
+    }
     if (!planned || !(await claimPlanned(planned, deps))) continue;
     record(planned.key, (await sendStored(channel, stored(planned), deps)).ok);
   }
@@ -148,8 +236,13 @@ export function startNotifier(): void {
   const tick = () => {
     running ??= notifyOnce()
       .then((result) => {
-        const skip = "skipped" in result ? result.skipped : undefined;
-        if (skip === "no_app_url" && lastSkip !== skip) {
+        const skip =
+          "skipped" in result
+            ? result.skipped
+            : result.alertsSkipped
+              ? "alerts_skipped"
+              : undefined;
+        if (skip === "alerts_skipped" && lastSkip !== skip) {
           console.warn("[email] NEXT_PUBLIC_APP_URL is not set, so no alerts are sent.");
         }
         lastSkip = skip;
@@ -194,12 +287,7 @@ export async function sendTestEmail(deps: NotifierDeps = defaultDeps): Promise<T
       message: "Set RESEND_API_KEY in Cameron's environment and restart it.",
     };
   }
-  let appUrl: string;
-  try {
-    appUrl = deps.appUrl();
-  } catch {
-    appUrl = "(set NEXT_PUBLIC_APP_URL)";
-  }
+  const appUrl = appUrlOrNull(deps) ?? "(set NEXT_PUBLIC_APP_URL)";
   const planned = planTestNotification(deps.now(), appUrl);
   await claimPlanned(planned, deps);
   const outcome = await sendStored(channel, stored(planned), deps);

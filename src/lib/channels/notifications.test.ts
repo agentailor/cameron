@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { TaskRun } from "@agentailor/agent-tasks";
-import { planRunNotification, planTestNotification, runUrl } from "./notifications";
+import {
+  planBusyReply,
+  planRunNotification,
+  planRunReply,
+  planTestNotification,
+  runUrl,
+} from "./notifications";
 
 const APP = "https://cameron.example.com";
 const settings = { notifyNeedsYou: true, notifyFailed: true, includeFigures: false };
@@ -102,4 +108,67 @@ describe("planTestNotification", () => {
 
 it("encodes the run id in the link", () => {
   expect(runUrl(APP, "a/b")).toBe(`${APP}/tasks/runs/a%2Fb`);
+});
+
+describe("planRunReply", () => {
+  const none = { written: 0, granted: 0, failed: 0 };
+  const reply = (
+    r: TaskRun,
+    answer: string | null = "You spent $412.80 on dining.",
+    writes = none,
+  ) => planRunReply({ run: r, answer, writes, appUrl: APP });
+
+  it("carries the answer itself, with a link, keyed per settle", () => {
+    const p = reply(run())!;
+    expect(p.kind).toBe("reply");
+    expect(p.message.subject).toBe("");
+    expect(p.message.text).toContain("You spent $412.80 on dining.");
+    expect(p.message.text).toContain(`${APP}/tasks/runs/run-1`);
+    expect(p.key).toBe("run:run-1:reply:done:2026-11-30T08:00:01.000Z");
+  });
+
+  it("gives a resumed run that pauses again a new key", () => {
+    const first = reply(run({ status: "paused", pauseReason: "approval" }))!;
+    const again = reply(
+      run({
+        status: "paused",
+        pauseReason: "approval",
+        startedAt: new Date("2026-11-30T09:00:00Z"),
+      }),
+    )!;
+    expect(first.key).not.toBe(again.key);
+    expect(first.message.text).toContain("It needs your approval to continue.");
+  });
+
+  it("says what it wrote, and that granted writes can be undone", () => {
+    const p = reply(run(), "Logged it.", { written: 2, granted: 1, failed: 1 })!;
+    expect(p.message.text).toContain("2 changes written, 1 without asking, 1 failed.");
+    expect(p.message.text).toContain("undone");
+  });
+
+  it("gives a failed run's error, and works without an app URL", () => {
+    const p = planRunReply({
+      run: run({ status: "failed", error: "Model unavailable." }),
+      answer: null,
+      writes: none,
+      appUrl: null,
+    })!;
+    expect(p.message.text).toContain("This stopped before it finished. Model unavailable.");
+    expect(p.message.text).toContain("Open Cameron to see the run.");
+  });
+
+  it("never replies for a running run", () => {
+    expect(reply(run({ status: "running" }))).toBeNull();
+  });
+});
+
+it("planBusyReply says the message wasn't read, once per message", () => {
+  const p = planBusyReply({
+    messageId: "m1",
+    openRun: { id: "run-1", status: "paused" },
+    appUrl: APP,
+  });
+  expect(p.key).toBe("message:m1:busy");
+  expect(p.runId).toBe("run-1");
+  expect(p.message.text).toContain("still waiting for you in the app, so this message wasn't read");
 });

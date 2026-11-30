@@ -136,3 +136,16 @@ export async function findRunThread(
     .limit(1);
   return row?.runThreadId ?? null;
 }
+
+/** The provider thread a claimed message belongs to: where a reply to it goes. */
+export async function getProviderThread(
+  channel: string,
+  messageId: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ threadId: channelMessages.threadId })
+    .from(channelMessages)
+    .where(and(eq(channelMessages.channel, channel), eq(channelMessages.messageId, messageId)))
+    .limit(1);
+  return row?.threadId ?? null;
+}
