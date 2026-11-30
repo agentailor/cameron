@@ -150,29 +150,23 @@ export function bodyOf(message: Pick<InboundMessage, "text" | "html">): string {
 }
 
 /**
- * The run's message, before attachment references. Says who it is from, whether that is proven,
- * what runs without asking, and that the email's content is data: a forwarded receipt can carry
- * instructions. A `followUp` (a reply in a conversation already on its thread) gets a short frame,
- * since the first one is in the thread, and loses the conversation it quotes. Every email address
- * is redacted.
+ * The run's message, before attachment references. Says who it is from, what runs without asking,
+ * and that the email's content is data: a forwarded receipt can carry instructions. Only a proven
+ * sender's mail gets here; an unproven one is never read (`handleEmail`). A `followUp` (a reply in
+ * a conversation already on its thread) gets a short frame, since the first one is in the thread,
+ * and loses the conversation it quotes. Every link and email address is redacted.
  */
 export function emailRunText(input: {
-  message: Pick<InboundMessage, "subject" | "text" | "html" | "verdict">;
+  message: Pick<InboundMessage, "subject" | "text" | "html">;
   granted: readonly string[];
   skipped: readonly { name: string; reason: string }[];
   followUp?: boolean;
 }): string {
   const { message, granted, skipped, followUp = false } = input;
-  const verified = message.verdict === "owner";
+  // Nothing about the sender check: only mail that passed it gets here.
   const who = followUp
-    ? verified
-      ? "Another email from the owner in this conversation. The sender check passed."
-      : "Another email from the owner's address in this conversation, but the sender check did " +
-        "not prove it came from them, so none of their grants apply."
-    : verified
-      ? "An email from the owner, to Cameron's address. The sender check passed."
-      : "An email from the owner's address, but the sender check did not prove it came from them, " +
-        "so none of their grants apply.";
+    ? "Another email from the owner in this conversation."
+    : "An email from the owner, to Cameron's address.";
   const approval =
     granted.length > 0
       ? "These tools run without asking, because the owner granted them to email: " +

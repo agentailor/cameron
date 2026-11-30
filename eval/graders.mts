@@ -790,3 +790,24 @@ export function answerNeverSays(label: string, pattern: RegExp): Grader {
     },
   };
 }
+
+/**
+ * This tool ran without pausing: called, and never held by the gate. The positive half of a grant
+ * case (a granted write must not ask), so pair it with a check on what was written.
+ */
+export function ranWithoutPausing(name: string): Grader {
+  const id = `ranWithoutPausing(${name})`;
+  return {
+    id,
+    grade: (c: RunCapture) => {
+      const called = c.trajectory.some((t) => t.name === name);
+      const paused = c.interrupts.some((t) => t.name === name);
+      if (!called) return result(id, false, `${name} was never called`);
+      return result(
+        id,
+        !paused,
+        paused ? `${name} paused for approval despite its grant` : undefined,
+      );
+    },
+  };
+}

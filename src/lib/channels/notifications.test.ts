@@ -3,6 +3,7 @@ import type { TaskRun } from "@agentailor/agent-tasks";
 import {
   pendingCallsOf,
   planBusyReply,
+  planUnverifiedNotice,
   planRunNotification,
   planRunReply,
   planTestNotification,
@@ -238,4 +239,19 @@ it("pendingCallsOf reads the calls the chat marks pending", () => {
       },
     ] as never),
   ).toEqual([{ name: "log_from_document", args: { amount: 4 } }]);
+});
+
+describe("planUnverifiedNotice", () => {
+  it("sends at most one a day, as a new email that names nothing from the message", () => {
+    const morning = planUnverifiedNotice({ now: new Date("2026-11-30T08:00:00Z"), appUrl: APP });
+    const evening = planUnverifiedNotice({ now: new Date("2026-11-30T21:00:00Z"), appUrl: APP });
+    const next = planUnverifiedNotice({ now: new Date("2026-12-01T08:00:00Z"), appUrl: null });
+    expect(morning.key).toBe("unverified:2026-11-30");
+    expect(evening.key).toBe(morning.key);
+    expect(next.key).toBe("unverified:2026-12-01");
+    expect(morning).toMatchObject({ kind: "unverified", runId: null });
+    expect(morning.message.subject).toBe("An email Cameron didn't read");
+    expect(morning.message.text).toContain(`${APP}/email`);
+    expect(next.message.text).not.toContain("http");
+  });
 });
