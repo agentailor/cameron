@@ -48,11 +48,12 @@ async function send<T>(url: string, method: string, body?: unknown): Promise<Sav
   }
 }
 
-/** Turn a task on or off, or set (number) / clear (null) its own timeout and retries. */
+/** Turn a task on or off, its summary email on or off, or set / clear its own limits. */
 export function updateTask(
   name: string,
   body: {
     enabled?: boolean;
+    emailSummary?: boolean;
     timeoutMinutes?: number | string | null;
     maxRetries?: number | string | null;
   },

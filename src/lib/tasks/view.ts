@@ -35,6 +35,7 @@ export function toTaskView(
     grantedTools,
     // Cameron reads a task's declared tools as the ones to suggest granting.
     suggestedGrants: task.tools ?? [],
+    emailSummary: setting?.emailSummary ?? false,
   };
 }
 

@@ -98,3 +98,25 @@ registry.registerPath({
     409: { description: "Can't turn on yet", ...jsonBody(EmailCheckResponse) },
   },
 });
+
+export const TestEmailResponse = z
+  .object({
+    ok: z.boolean(),
+    to: z.string().optional(),
+    problem: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .openapi("TestEmail");
+
+registry.registerPath({
+  method: "post",
+  path: "/api/channels/email/test",
+  operationId: "sendTestEmail",
+  summary: "Send a test email",
+  description: "Sends a test message to the owner's address, whether email is on or off.",
+  tags,
+  responses: {
+    200: { description: "Sent", ...jsonBody(TestEmailResponse) },
+    409: { description: "Not set up, or the send failed", ...jsonBody(TestEmailResponse) },
+  },
+});

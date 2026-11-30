@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hourglass, Loader2, Play, SlidersHorizontal } from "lucide-react";
+import { Hourglass, Loader2, Mail, Play, SlidersHorizontal } from "lucide-react";
 import {
   TASKS_QUERY_KEY,
   fetchTasks,
@@ -239,7 +239,7 @@ const TaskItem = ({
   limits: TaskLimitsView;
 }) => {
   const queryClient = useQueryClient();
-  const [busy, setBusy] = useState<"toggle" | "run" | null>(null);
+  const [busy, setBusy] = useState<"toggle" | "run" | "email" | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   // The run Run now started, followed through the polled list until it settles.
   const [started, setStarted] = useState<TaskRunView | null>(null);
@@ -249,14 +249,16 @@ const TaskItem = ({
   const ownLimits = task.limits.timeoutMinutes !== null || task.limits.maxRetries !== null;
   const firstWaiting = waiting[0];
 
-  async function act(kind: "toggle" | "run") {
+  async function act(kind: "toggle" | "run" | "email") {
     setBusy(kind);
     setFailed(null);
     if (kind === "run") setStarted(null);
     const result =
       kind === "toggle"
         ? await updateTask(task.name, { enabled: !task.enabled })
-        : await runTaskNow(task.name);
+        : kind === "email"
+          ? await updateTask(task.name, { emailSummary: !task.emailSummary })
+          : await runTaskNow(task.name);
     if (!result.ok) setFailed(result.error);
     else if (kind === "run") setStarted(result.value as TaskRunView);
     await queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
@@ -303,6 +305,19 @@ const TaskItem = ({
               <SlidersHorizontal className="h-3 w-3" />
               {timeout} min · {retries(maxRetries)}
               {ownLimits ? "" : " (all tasks)"}
+            </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={task.emailSummary}
+              aria-label={`Email ${task.name}'s summary`}
+              onClick={() => act("email")}
+              disabled={busy !== null}
+              className={linkButton}
+              title="Email this task's summary when a run finishes (needs email on, in Setup)"
+            >
+              <Mail className="h-3 w-3" />
+              summary by email: {task.emailSummary ? "on" : "off"}
             </button>
           </div>
         </div>

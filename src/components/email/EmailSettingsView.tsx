@@ -11,9 +11,11 @@ import {
   checkEmail,
   fetchEmailSettings,
   saveEmailSettings,
+  sendTestEmail,
   setEmailEnabled,
   type EmailCheck,
   type EmailSettingsInput,
+  type TestEmailResult,
   type EmailSettingsView as Settings,
 } from "@/services/emailService";
 
@@ -77,6 +79,7 @@ export const EmailSettingsView = () => {
   });
   const [draft, setDraft] = useState<EmailSettingsInput | null>(null);
   const [check, setCheck] = useState<EmailCheck | null>(null);
+  const [test, setTest] = useState<TestEmailResult | null>(null);
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [saved, setSaved] = useState(false);
   const seeded = useRef(false);
@@ -111,6 +114,12 @@ export const EmailSettingsView = () => {
     mutationFn: checkEmail,
     onMutate: () => setCheck(null),
     onSuccess: setCheck,
+    onError: fail,
+  });
+  const sendTest = useMutation({
+    mutationFn: sendTestEmail,
+    onMutate: () => setTest(null),
+    onSuccess: setTest,
     onError: fail,
   });
   const toggle = useMutation({
@@ -234,8 +243,24 @@ export const EmailSettingsView = () => {
               {runCheck.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
               Check
             </button>
+            <button
+              type="button"
+              onClick={() => sendTest.mutate()}
+              disabled={sendTest.isPending || dirty}
+              className={secondaryButton}
+              title={dirty ? "Save first" : undefined}
+            >
+              {sendTest.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Send test email
+            </button>
             {saved && !dirty && <Status tone="ok">saved</Status>}
             {check && <CheckResult check={check} />}
+            {test &&
+              (test.ok ? (
+                <Status tone="ok">Sent to {test.to}. Check your inbox.</Status>
+              ) : (
+                <Status tone="failed">{test.message}</Status>
+              ))}
           </div>
         </form>
       </Panel>

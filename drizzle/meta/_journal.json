@@ -134,6 +134,13 @@
       "when": 1796032812075,
       "tag": "0018_channels",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796036376720,
+      "tag": "0019_channel_notifications",
+      "breakpoints": true
     }
   ]
 }
