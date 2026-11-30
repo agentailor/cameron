@@ -46,6 +46,11 @@ export interface PollerOptions {
   clock?: Clock;
   intervalMs?: number;
   handlerTimeoutMs?: number;
+  /**
+   * Mail received before this is never claimed, e.g. when the owner turned the channel on, so an
+   * inbox's history isn't handled as new. Read each pass.
+   */
+  notBefore?: () => Date | null | undefined | Promise<Date | null | undefined>;
   onRejected?: (message: RejectedMessage) => void;
   /** A claim left `processing` by a dead process (or this one's stop), now settled `failed`. */
   onInterrupted?: (claim: ClaimedMessage) => void;
@@ -147,10 +152,10 @@ export function createInboxPoller(opts: PollerOptions): InboxPoller {
     return settled;
   }
 
-  async function fetchNew(): Promise<FetchedMessage[] | null> {
+  async function fetchNew(since: Date | undefined): Promise<FetchedMessage[] | null> {
     let ids: string[];
     try {
-      ids = [...new Set(await adapter.listRecent(shutdown.signal))];
+      ids = [...new Set(await adapter.listRecent(shutdown.signal, since ? { since } : {}))];
     } catch (error) {
       report(error, { phase: "list" });
       return null;
@@ -160,7 +165,8 @@ export function createInboxPoller(opts: PollerOptions): InboxPoller {
     for (const id of ids) {
       if (known.has(id) || shutdown.signal.aborted) continue;
       try {
-        fetched.push(await adapter.fetch(id, shutdown.signal));
+        const msg = await adapter.fetch(id, shutdown.signal);
+        if (!since || msg.receivedAt.getTime() >= since.getTime()) fetched.push(msg);
       } catch (error) {
         report(error, { phase: "fetch", messageId: id }); // unclaimed: tried again next poll
       }
@@ -226,7 +232,7 @@ export function createInboxPoller(opts: PollerOptions): InboxPoller {
       rejected: [] as string[],
       interrupted: await settleInterrupted(),
     };
-    const fetched = await fetchNew();
+    const fetched = await fetchNew((await opts.notBefore?.()) ?? undefined);
     if (!fetched) return result;
 
     for (const msg of fetched) {

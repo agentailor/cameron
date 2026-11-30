@@ -69,6 +69,8 @@ export interface OutboundMessage {
   subject: string;
   text: string;
   html?: string;
+  /** The same key never sends twice (where the provider supports it), e.g. `run-123:paused`. */
+  idempotencyKey?: string;
 }
 
 /** Where a reply goes: the message it answers. */
@@ -82,8 +84,11 @@ export interface ChannelAdapter {
   /** Stable id, e.g. "email". Keys the store and the app's grants. */
   name: string;
   capabilities: ChannelCapabilities;
-  /** Ids of recent inbound messages, any order. Already-seen ids are fine: the store dedupes. */
-  listRecent(signal: AbortSignal): Promise<string[]>;
+  /**
+   * Ids of recent inbound messages, any order. Already-seen ids are fine: the store dedupes. May
+   * skip anything received before `since`; the poller drops those either way.
+   */
+  listRecent(signal: AbortSignal, opts?: { since?: Date }): Promise<string[]>;
   fetch(id: string, signal: AbortSignal): Promise<FetchedMessage>;
   send(input: { to: string; message: OutboundMessage }): Promise<{ id: string }>;
   reply(input: {

@@ -200,6 +200,19 @@ describe("tick", () => {
     expect(store.claims).toEqual([]);
   });
 
+  it("never claims mail received before notBefore, and tells the adapter the cutoff", async () => {
+    const since = new Date("2026-11-30T09:30:00Z");
+    const { adapter, store, handle, poller } = setup({ notBefore: () => since });
+    adapter.deliver({ id: "old", receivedAt: new Date("2026-11-30T09:00:00Z") });
+    adapter.deliver({ id: "new", receivedAt: new Date("2026-11-30T09:45:00Z") });
+
+    await poller.tick();
+
+    expect(adapter.listCalls).toEqual([{ since }]);
+    expect(handledIds(handle)).toEqual(["new"]);
+    expect(store.find("email", "old")).toBeUndefined();
+  });
+
   it("skips a channel that can't receive", async () => {
     const { poller } = setup({ adapter: new FakeAdapter({ capabilities: { receive: false } }) });
     expect(await poller.tick()).toEqual({ skipped: "cannot_receive" });
