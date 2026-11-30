@@ -38,6 +38,15 @@ export function continuationOf(snapshot: RunSnapshot): "start" | "resume" | "set
   return (snapshot.next ?? []).length > 0 ? "resume" : "settled";
 }
 
+/**
+ * How an unattended run's approvals look from the agent's side. The owner approves in the app and
+ * the call just returns, so without this the agent reported an approved, finished write as still
+ * waiting. Shared by task and email runs.
+ */
+export const APPROVAL_PAUSES =
+  "pauses until they decide in the app. If its result comes back, they approved it and it ran: " +
+  "report it as done.";
+
 /** The first message of a task's thread: who is (not) there, then the task's own brief. */
 /**
  * The run's first message. `granted` is the run's grants, fixed when it started: without them the
@@ -48,9 +57,9 @@ export function taskMessage(task: TaskDefinition, granted: readonly string[] = [
     granted.length > 0
       ? [
           "These tools run without asking, because the owner granted them to this task: " +
-            `${granted.map((t) => `\`${t}\``).join(", ")}. Anything else that needs their approval waits for them.`,
+            `${granted.map((t) => `\`${t}\``).join(", ")}. Anything else that needs their approval ${APPROVAL_PAUSES}`,
         ]
-      : ["Anything that needs their approval waits for them."];
+      : [`Anything that needs their approval ${APPROVAL_PAUSES}`];
   return [
     `Scheduled task: ${task.name}. The owner is not here; they will read this thread later.`,
     ...approval,

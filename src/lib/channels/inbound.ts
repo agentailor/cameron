@@ -103,7 +103,8 @@ export async function handleEmail(
         : (await taskRepo.setRunGrants(run.id, []), []);
 
     const { kept, skipped } = await readAttachments(message, ctx.signal);
-    const text = emailRunText({ message, granted, skipped });
+    // A reply in a conversation already on its thread: the first frame and the quoted part are there.
+    const text = emailRunText({ message, granted, skipped, followUp: existing !== null });
     // The same shape the chat sends: the text, then a fileKey reference per attachment.
     const content: string | Array<{ type: string; text?: string }> =
       kept.length > 0 ? [{ type: "text", text }, ...(await processAttachmentsForAI(kept))] : text;
