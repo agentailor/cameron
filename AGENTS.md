@@ -273,8 +273,8 @@ LangChain.
 
 ### Channels (`packages/agent-channels`, v9, in progress)
 
-Email to and from the owner, over Resend Inboxes. Only the package exists so far (not wired into
-the app) — [README](packages/agent-channels/README.md). Same rules as `agent-tasks`: no app code,
+Email to and from the owner, over Resend Inboxes. The package and its Resend adapter
+(`@agentailor/agent-channels/resend`) exist; nothing is wired into the app yet — [README](packages/agent-channels/README.md). Same rules as `agent-tasks`: no app code,
 no database client, no LangChain, no dependencies.
 
 - **Sending has no recipient parameter**: `createChannel` always writes to the owner's address,
@@ -286,6 +286,8 @@ no database client, no LangChain, no dependencies.
   `(channel, messageId)`; a message is fetched before it is claimed, so a provider outage is
   retried, but a handler failure or a claim stale past the handler timeout is settled `failed`;
   a timed-out handler blocks the inbox until it really ends, so handling stays serial.
+- **The Resend adapter never lets Reply-To redirect a reply** (it falls back to a new email to
+  the owner) and refuses to poll while the inbox's built-in Resend agent has any action on.
 - Email never approves or answers the gate: it has no way to prove a click or reply came from the
   owner.
 

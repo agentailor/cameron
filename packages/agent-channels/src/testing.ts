@@ -113,7 +113,10 @@ export class FakeAdapter implements ChannelAdapter {
     return full;
   }
 
-  async listRecent() {
+  listCalls: { since?: Date }[] = [];
+
+  async listRecent(_signal: AbortSignal, opts: { since?: Date } = {}) {
+    this.listCalls.push(opts);
     if (this.listError) throw this.listError;
     return this.inbox.map((m) => m.id);
   }
