@@ -14,16 +14,13 @@ describe("senderVerdict", () => {
     expect(verdict(`Owner <${OWNER}>`, allPass)).toBe("owner");
   });
 
-  it("accepts DMARC pass alone, or aligned DKIM pass alone", () => {
+  it("needs DMARC pass, whatever SPF and DKIM say", () => {
     expect(verdict(OWNER, { spf: "fail", dkim: "neutral", dmarc: "pass" })).toBe("owner");
-    expect(verdict(OWNER, { spf: "neutral", dkim: "pass", dmarc: "neutral" })).toBe("owner");
   });
 
-  it("never trusts SPF alone: it checks the envelope sender, not From", () => {
-    expect(verdict(OWNER, { spf: "pass", dkim: "neutral", dmarc: "neutral" })).toBe("unverified");
-  });
-
-  it("is unverified when DMARC fails, even with a DKIM pass", () => {
+  it("never trusts DKIM or SPF alone: neither ties the domain to From", () => {
+    expect(verdict(OWNER, { spf: "neutral", dkim: "pass", dmarc: "neutral" })).toBe("unverified");
+    expect(verdict(OWNER, { spf: "pass", dkim: "neutral", dmarc: "unknown" })).toBe("unverified");
     expect(verdict(OWNER, { spf: "pass", dkim: "pass", dmarc: "fail" })).toBe("unverified");
   });
 

@@ -73,7 +73,7 @@ describe("tick", () => {
 
   it("passes an unverified owner message with its verdict, for the app to run without grants", async () => {
     const { adapter, handle, poller } = setup();
-    adapter.deliver({ id: "m1", auth: { spf: "pass", dkim: "neutral", dmarc: "neutral" } });
+    adapter.deliver({ id: "m1", auth: { spf: "pass", dkim: "pass", dmarc: "neutral" } });
 
     await poller.tick();
 
@@ -149,22 +149,47 @@ describe("tick", () => {
     expect(onError).toHaveBeenCalledWith(expect.any(Error), { phase: "handle", messageId: "m1" });
   });
 
-  it("fails a handler that outlives its timeout, and aborts its signal", async () => {
+  it("fails a handler that outlives its timeout, and starts nothing else until it ends", async () => {
     let ctx: HandlerContext | undefined;
-    const { adapter, store, poller } = setup({
-      handlerTimeoutMs: 5,
-      handle: (_m, c) => {
-        ctx = c;
-        return new Promise(() => {});
-      },
+    let finish!: () => void;
+    const handle = vi.fn<MessageHandler>((m, c) => {
+      if (m.id !== "m1") return Promise.resolve();
+      ctx = c;
+      return new Promise<void>((resolve) => (finish = resolve)); // ignores its abort signal
     });
-    adapter.deliver({ id: "m1" });
+    const { adapter, store, poller } = setup({ handlerTimeoutMs: 5, handle });
+    adapter.deliver({ id: "m1", receivedAt: new Date("2026-11-30T09:00:00Z") });
+    adapter.deliver({ id: "m2", receivedAt: new Date("2026-11-30T09:01:00Z") });
 
-    await poller.tick();
-
+    expect(await poller.tick()).toMatchObject({ failed: ["m1"], handled: [] });
     expect(ctx?.signal.aborted).toBe(true);
-    expect(store.find("email", "m1")).toMatchObject({ status: "failed" });
     expect(store.find("email", "m1")?.error).toMatch(/Timed out/);
+    expect(store.find("email", "m2")).toBeUndefined(); // not claimed while m1 still runs
+
+    expect(await poller.tick()).toEqual({ skipped: "busy" });
+
+    finish();
+    await vi.waitFor(async () => expect(await poller.tick()).toMatchObject({ handled: ["m2"] }));
+  });
+
+  it("retries a failed outcome write before claiming anything new", async () => {
+    const { adapter, store, handle, poller } = setup();
+    adapter.deliver({ id: "m1", receivedAt: new Date("2026-11-30T09:00:00Z") });
+    adapter.deliver({ id: "m2", receivedAt: new Date("2026-11-30T09:01:00Z") });
+    const settle = store.settle.bind(store);
+    const spy = vi.spyOn(store, "settle").mockRejectedValueOnce(new Error("db blip"));
+
+    expect(await poller.tick()).toMatchObject({ handled: ["m1"] });
+    expect(store.find("email", "m1")?.status).toBe("processing");
+    expect(store.find("email", "m2")).toBeUndefined(); // stopped claiming while the store fails
+
+    spy.mockRejectedValueOnce(new Error("still down"));
+    expect(await poller.tick()).toEqual({ skipped: "store_unavailable" });
+
+    spy.mockImplementation(settle);
+    expect(await poller.tick()).toMatchObject({ handled: ["m2"] });
+    expect(store.find("email", "m1")?.status).toBe("handled"); // not failed after all
+    expect(handle).toHaveBeenCalledTimes(2);
   });
 
   it("skips the pass, claiming nothing, while no owner address is set", async () => {
@@ -205,9 +230,9 @@ describe("tick", () => {
 });
 
 describe("interrupted claims", () => {
-  it("settles a claim a previous process left mid-handling as failed, without re-running it", async () => {
+  it("settles a claim left processing past the handler timeout as failed, without re-running it", async () => {
     const { adapter, store, handle, onInterrupted, poller } = setup();
-    store.seed({ messageId: "m1", claimedAt: new Date("2026-11-30T09:00:00Z") });
+    store.seed({ messageId: "m1", claimedAt: new Date("2026-11-30T09:00:00Z") }); // an hour ago
     adapter.deliver({ id: "m1" });
 
     const result = await poller.tick();
@@ -220,19 +245,47 @@ describe("interrupted claims", () => {
     );
   });
 
-  it("leaves alone a claim this process made and is still handling", async () => {
+  it("leaves alone a recent claim another instance may still be handling", async () => {
     const { store, poller } = setup();
-    store.seed({ messageId: "m1", claimedAt: new Date(NOW) });
+    store.seed({ messageId: "m1", claimedAt: new Date("2026-11-30T09:58:00Z") }); // 2 min ago
 
     expect(await poller.tick()).toMatchObject({ interrupted: [] });
     expect(store.find("email", "m1")?.status).toBe("processing");
   });
 
-  it("on stop, aborts the message in hand and settles it as interrupted next time", async () => {
+  it("releases a message claimed while stopping, so a later start handles it", async () => {
+    const { adapter, store, handle, poller } = setup();
+    adapter.deliver({ id: "m1" });
+    const claim = store.claim.bind(store);
+    vi.spyOn(store, "claim").mockImplementationOnce(async (input) => {
+      const ok = await claim(input);
+      void poller.stop(0); // stop's abort lands while the claim is in flight
+      await new Promise((r) => setTimeout(r, 5));
+      return ok;
+    });
+
+    await poller.tick();
+
+    expect(handle).not.toHaveBeenCalled();
+    expect(store.find("email", "m1")).toBeUndefined();
+  });
+
+  it("does nothing after stop, and says so", async () => {
+    const { adapter, store, poller } = setup();
+    adapter.deliver({ id: "m1" });
+    await poller.stop(0);
+
+    expect(await poller.tick()).toEqual({ skipped: "stopped" });
+    expect(store.claims).toEqual([]);
+  });
+
+  it("on stop, aborts the message in hand; a later start settles it as interrupted", async () => {
     let started!: () => void;
     const inHandler = new Promise<void>((r) => (started = r));
     const seen: InboundMessage[] = [];
+    const onInterrupted = vi.fn();
     const { adapter, store, poller } = setup({
+      onInterrupted,
       handle: (m, ctx) => {
         seen.push(m);
         started();
@@ -247,9 +300,33 @@ describe("interrupted claims", () => {
     await inHandler;
     await poller.stop(0);
     await pass;
-
     expect(store.find("email", "m1")?.status).toBe("processing");
-    expect(await poller.tick()).toMatchObject({ interrupted: ["m1"] });
+
+    poller.start();
+    await vi.waitFor(() => expect(onInterrupted).toHaveBeenCalled());
+    await poller.stop(0);
+    expect(store.find("email", "m1")).toMatchObject({ status: "failed", error: INTERRUPTED_ERROR });
     expect(seen).toHaveLength(1);
+  });
+
+  it("records a handled message that finished after the stop, not an interruption", async () => {
+    let finish!: () => void;
+    let started!: () => void;
+    const inHandler = new Promise<void>((r) => (started = r));
+    const { adapter, store, poller } = setup({
+      handle: () => {
+        started();
+        return new Promise<void>((resolve) => (finish = resolve)); // ignores abort
+      },
+    });
+    adapter.deliver({ id: "m1" });
+
+    const pass = poller.tick();
+    await inHandler;
+    await poller.stop(0);
+    await pass;
+    finish();
+
+    await vi.waitFor(() => expect(store.find("email", "m1")?.status).toBe("handled"));
   });
 });

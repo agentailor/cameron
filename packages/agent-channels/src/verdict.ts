@@ -12,12 +12,11 @@ export interface VerdictInput {
 }
 
 /**
- * Who sent a message. `owner` needs the owner's address plus a DMARC or aligned-DKIM pass, and no
- * DMARC fail. SPF alone never counts: it checks the envelope sender, not From.
+ * Who sent a message. `owner` needs the owner's address and a DMARC pass, the one check that ties
+ * the authenticated domain to From. DKIM and SPF alone never count.
  */
 export function senderVerdict(input: VerdictInput): SenderVerdict {
   if (parseAddress(input.from) !== input.owner) return "stranger";
   const auth = input.authenticatesSender ? input.auth : null;
-  if (!auth || auth.dmarc === "fail") return "unverified";
-  return auth.dmarc === "pass" || auth.dkim === "pass" ? "owner" : "unverified";
+  return auth?.dmarc === "pass" ? "owner" : "unverified";
 }

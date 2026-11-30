@@ -280,12 +280,12 @@ no database client, no LangChain, no dependencies.
 - **Sending has no recipient parameter**: `createChannel` always writes to the owner's address,
   read on every send. Replies never go to From or Reply-To.
 - **Every inbound message gets a sender verdict** (`senderVerdict`): `owner` needs the owner's
-  address plus a DMARC or aligned-DKIM pass from the provider's receiver (never the message's
-  headers), `unverified` is the owner's address unproven, `stranger` is rejected inside the
-  package and only its id comes out. SPF alone never counts.
+  address plus a DMARC pass from the provider's receiver (never the message's headers), `unverified` is the owner's address unproven, `stranger` is rejected inside the
+  package and only its id comes out. DKIM or SPF alone never counts.
 - **Handled once, never retried after the handler starts**: claims are unique per
   `(channel, messageId)`; a message is fetched before it is claimed, so a provider outage is
-  retried, but a handler failure or an interrupted claim is settled `failed`.
+  retried, but a handler failure or a claim stale past the handler timeout is settled `failed`;
+  a timed-out handler blocks the inbox until it really ends, so handling stays serial.
 - Email never approves or answers the gate: it has no way to prove a click or reply came from the
   owner.
 

@@ -14,7 +14,7 @@ export function parseAddress(value: string): string | null {
     candidate = unquoted;
   } else if (opens === 1) {
     const match = /^[^<>]*<([^<>]*)>\s*$/.exec(unquoted);
-    if (!match || match[0].split(">").length - 1 !== 1) return null;
+    if (!match) return null;
     if (/[,;]/.test(unquoted.slice(0, unquoted.indexOf("<")))) return null;
     candidate = match[1];
   } else {

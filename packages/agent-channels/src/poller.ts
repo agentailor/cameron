@@ -4,6 +4,7 @@ import { senderVerdict } from "./verdict";
 import type {
   ChannelAdapter,
   ChannelStore,
+  ClaimStatus,
   ClaimedMessage,
   Clock,
   FetchedMessage,
@@ -12,6 +13,8 @@ import type {
 
 export const DEFAULT_POLL_INTERVAL_MS = 60_000;
 export const DEFAULT_HANDLER_TIMEOUT_MS = 10 * 60_000;
+/** Added to the handler timeout: a claim older than both can't still be running anywhere. */
+export const STALE_CLAIM_MARGIN_MS = 60_000;
 export const DEFAULT_STOP_GRACE_MS = 10_000;
 export const INTERRUPTED_ERROR =
   "The process stopped while this message was being handled; it is not retried.";
@@ -44,28 +47,44 @@ export interface PollerOptions {
   intervalMs?: number;
   handlerTimeoutMs?: number;
   onRejected?: (message: RejectedMessage) => void;
-  /** A claim a previous process (or a stop) left mid-handling, now settled `failed`. */
+  /** A claim left `processing` by a dead process (or this one's stop), now settled `failed`. */
   onInterrupted?: (claim: ClaimedMessage) => void;
   onError?: (error: unknown, context: { phase: PollerErrorPhase; messageId?: string }) => void;
 }
 
+export type SkipReason =
+  | "stopped"
+  | "cannot_receive"
+  | "no_owner"
+  /** A timed-out or aborted handler is still running; nothing else starts until it ends. */
+  | "busy"
+  /** An earlier outcome still can't be recorded. */
+  | "store_unavailable";
+
 export type TickResult =
-  | { skipped: "no_owner" | "cannot_receive" }
+  | { skipped: SkipReason }
   | { handled: string[]; failed: string[]; rejected: string[]; interrupted: string[] };
 
 export interface InboxPoller {
-  /** One pass: settle interrupted claims, then fetch, claim and handle new messages in order. */
+  /** One pass: record pending outcomes, settle interrupted claims, then handle new messages. */
   tick(): Promise<TickResult>;
   start(): void;
-  /** Stop polling; give the message in hand `graceMs`, then abort it (it stays interrupted). */
+  /** Stop polling; give the message in hand `graceMs`, then abort it. */
   stop(graceMs?: number): Promise<void>;
 }
 
 const systemClock: Clock = { now: () => new Date() };
 const TIMEOUT = Symbol("timeout");
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+type Settled = { kind: "done" } | { kind: "error"; error: Error };
+type Attempt =
+  | Settled
+  | { kind: "timeout"; running: Promise<Settled> }
+  | { kind: "shutdown"; running: Promise<Settled> };
+type Write = { status: Exclude<ClaimStatus, "processing">; error?: string; settledAt: Date };
+
+function toError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
 }
 
 export function createInboxPoller(opts: PollerOptions): InboxPoller {
@@ -74,20 +93,47 @@ export function createInboxPoller(opts: PollerOptions): InboxPoller {
   const clock = opts.clock ?? systemClock;
   const intervalMs = opts.intervalMs ?? DEFAULT_POLL_INTERVAL_MS;
   const handlerTimeoutMs = opts.handlerTimeoutMs ?? DEFAULT_HANDLER_TIMEOUT_MS;
+  const staleAfterMs = handlerTimeoutMs + STALE_CLAIM_MARGIN_MS;
   const report = opts.onError ?? (() => {});
-  const bootedAt = clock.now();
-  // Claims this instance's own stop() abandoned: settled by a later tick of the same instance.
+  // Claims this instance's stop() abandoned: no handler of ours is still on them.
   const abandoned = new Set<string>();
+  // Outcomes whose write failed, retried before anything else.
+  const unrecorded = new Map<string, Write>();
+  let busy: Promise<void> | undefined;
+  let stopped = false;
   let shutdown = new AbortController();
   let timer: ReturnType<typeof setInterval> | undefined;
   let ticking: Promise<TickResult> | undefined;
 
+  async function record(messageId: string, write: Write): Promise<boolean> {
+    try {
+      await store.settle(channel, messageId, write);
+      return true;
+    } catch (error) {
+      unrecorded.set(messageId, write);
+      report(error, { phase: "record", messageId });
+      return false;
+    }
+  }
+
+  async function flushUnrecorded(): Promise<boolean> {
+    for (const [messageId, write] of unrecorded) {
+      try {
+        await store.settle(channel, messageId, write);
+        unrecorded.delete(messageId);
+      } catch (error) {
+        report(error, { phase: "record", messageId });
+        return false;
+      }
+    }
+    return true;
+  }
+
   async function settleInterrupted(): Promise<string[]> {
     const settled: string[] = [];
+    const cutoff = clock.now().getTime() - staleAfterMs;
     for (const claim of await store.listProcessing(channel)) {
-      const leftBehind =
-        claim.claimedAt.getTime() < bootedAt.getTime() || abandoned.has(claim.messageId);
-      if (!leftBehind) continue;
+      if (claim.claimedAt.getTime() > cutoff && !abandoned.has(claim.messageId)) continue;
       const ok = await store.settle(channel, claim.messageId, {
         status: "failed",
         error: INTERRUPTED_ERROR,
@@ -122,39 +168,57 @@ export function createInboxPoller(opts: PollerOptions): InboxPoller {
     return fetched.sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime());
   }
 
-  async function runHandler(inbound: InboundMessage): Promise<"done" | "shutdown" | Error> {
+  /** Call only right after checking `shutdown` is not aborted, with no await in between. */
+  async function runHandler(inbound: InboundMessage): Promise<Attempt> {
     const controller = new AbortController();
     const onShutdown = () => controller.abort();
     shutdown.signal.addEventListener("abort", onShutdown, { once: true });
     const deadline = setTimeout(() => controller.abort(TIMEOUT), handlerTimeoutMs);
-    const aborted = new Promise<"shutdown" | Error>((resolve) =>
+    const running: Promise<Settled> = Promise.resolve()
+      .then(() => opts.handle(inbound, { signal: controller.signal }))
+      .then(
+        () => ({ kind: "done" }) as const,
+        (error: unknown) => ({ kind: "error", error: toError(error) }) as const,
+      );
+    const aborted = new Promise<Attempt>((resolve) =>
       controller.signal.addEventListener(
         "abort",
         () =>
-          resolve(
-            controller.signal.reason === TIMEOUT
-              ? new Error(`Timed out after ${handlerTimeoutMs} ms.`)
-              : "shutdown",
-          ),
+          resolve({
+            kind: controller.signal.reason === TIMEOUT ? "timeout" : "shutdown",
+            running,
+          }),
         { once: true },
       ),
     );
-    const handled = opts.handle(inbound, { signal: controller.signal }).then(
-      () => "done" as const,
-      (error: unknown) => (error instanceof Error ? error : new Error(message(error))),
-    );
     try {
-      return await Promise.race([handled, aborted]);
+      return await Promise.race([running, aborted]);
     } finally {
       clearTimeout(deadline);
       shutdown.signal.removeEventListener("abort", onShutdown);
     }
   }
 
+  /** Nothing else starts until a handler we stopped waiting for has really ended. */
+  function holdUntil(running: Promise<Settled>, after?: (settled: Settled) => Promise<void>) {
+    busy = running
+      .then(async (settled) => {
+        if (settled.kind === "error") report(settled.error, { phase: "handle" });
+        await after?.(settled);
+      })
+      .catch((error) => report(error, { phase: "record" }))
+      .finally(() => {
+        busy = undefined;
+      });
+  }
+
   async function pass(): Promise<TickResult> {
+    if (stopped) return { skipped: "stopped" };
+    if (busy) return { skipped: "busy" };
     if (!adapter.capabilities.receive) return { skipped: "cannot_receive" };
     const owner = await resolveOwner(opts.owner);
     if (!owner) return { skipped: "no_owner" };
+    if (!(await flushUnrecorded())) return { skipped: "store_unavailable" };
 
     const result = {
       handled: [] as string[],
@@ -182,44 +246,66 @@ export function createInboxPoller(opts: PollerOptions): InboxPoller {
         claimedAt: clock.now(),
       });
       if (!claimed) continue; // taken by another process
+      if (shutdown.signal.aborted) {
+        await store.release(channel, msg.id); // nothing ran: the next start picks it up
+        break;
+      }
 
       if (verdict === "stranger" || msg.malware === "fail") {
         const reason: RejectReason = verdict === "stranger" ? "stranger" : "malware";
-        await store.settle(channel, msg.id, {
+        result.rejected.push(msg.id);
+        opts.onRejected?.({ channel, messageId: msg.id, receivedAt: msg.receivedAt, reason });
+        const ok = await record(msg.id, {
           status: "rejected",
           error: reason,
           settledAt: clock.now(),
         });
-        result.rejected.push(msg.id);
-        opts.onRejected?.({ channel, messageId: msg.id, receivedAt: msg.receivedAt, reason });
+        if (!ok) break;
         continue;
       }
 
-      const inbound: InboundMessage = {
+      const attempt = await runHandler({
         ...msg,
         channel,
         from: parseAddress(msg.from)!,
         verdict,
-      };
-      const outcome = await runHandler(inbound);
-      if (outcome === "shutdown") {
-        abandoned.add(msg.id); // stays `processing`; the next tick settles it as interrupted
+      });
+
+      if (attempt.kind === "shutdown") {
+        abandoned.add(msg.id);
+        holdUntil(attempt.running, async (settled) => {
+          // It finished after all: record that, rather than calling it interrupted later.
+          if (settled.kind === "done" && (await record(msg.id, doneWrite()))) {
+            abandoned.delete(msg.id);
+          }
+        });
         break;
       }
-      if (outcome === "done") {
-        await store.settle(channel, msg.id, { status: "handled", settledAt: clock.now() });
-        result.handled.push(msg.id);
-      } else {
-        report(outcome, { phase: "handle", messageId: msg.id });
-        await store.settle(channel, msg.id, {
-          status: "failed",
-          error: outcome.message,
-          settledAt: clock.now(),
-        });
+      if (attempt.kind === "timeout") {
+        const error = `Timed out after ${handlerTimeoutMs} ms.`;
+        report(new Error(error), { phase: "handle", messageId: msg.id });
         result.failed.push(msg.id);
+        await record(msg.id, { status: "failed", error, settledAt: clock.now() });
+        holdUntil(attempt.running);
+        break;
       }
+
+      let write: Write;
+      if (attempt.kind === "done") {
+        result.handled.push(msg.id);
+        write = doneWrite();
+      } else {
+        report(attempt.error, { phase: "handle", messageId: msg.id });
+        result.failed.push(msg.id);
+        write = { status: "failed", error: attempt.error.message, settledAt: clock.now() };
+      }
+      if (!(await record(msg.id, write))) break; // the store is failing: claim nothing more
     }
     return result;
+  }
+
+  function doneWrite(): Write {
+    return { status: "handled", settledAt: clock.now() };
   }
 
   const poller: InboxPoller = {
@@ -232,6 +318,7 @@ export function createInboxPoller(opts: PollerOptions): InboxPoller {
 
     start() {
       if (timer) return;
+      stopped = false;
       if (shutdown.signal.aborted) shutdown = new AbortController();
       const safeTick = () => {
         poller.tick().catch((e) => report(e, { phase: "record" }));
@@ -242,6 +329,7 @@ export function createInboxPoller(opts: PollerOptions): InboxPoller {
     },
 
     async stop(graceMs = DEFAULT_STOP_GRACE_MS) {
+      stopped = true;
       if (timer) clearInterval(timer);
       timer = undefined;
       const current = ticking;

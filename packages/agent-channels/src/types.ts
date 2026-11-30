@@ -1,4 +1,4 @@
-/** What a channel can do. The app decides what each capability allows; see docs/CHANNELS.md. */
+/** What a channel can do. The app decides what each capability allows; see the README. */
 export interface ChannelCapabilities {
   send: boolean;
   receive: boolean;
@@ -13,7 +13,7 @@ export type AuthResult = "pass" | "fail" | "neutral" | "unknown";
 
 /**
  * Sender authentication. Set by the provider's receiver, never read from the message's own
- * headers. `dkim: "pass"` must mean a valid signature from the From domain (aligned).
+ * headers. Only `dmarc` decides the verdict; `spf` and `dkim` are informational.
  */
 export interface SenderAuth {
   spf: AuthResult;
@@ -124,6 +124,8 @@ export interface ChannelStore {
     messageId: string,
     write: { status: Exclude<ClaimStatus, "processing">; error?: string; settledAt: Date },
   ): Promise<boolean>;
+  /** Remove a claim still `processing`, for a message whose handler never started. */
+  release(channel: string, messageId: string): Promise<boolean>;
   /** Claims still `processing`, oldest first. */
   listProcessing(channel: string): Promise<ClaimedMessage[]>;
 }

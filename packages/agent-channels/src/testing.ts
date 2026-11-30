@@ -42,6 +42,15 @@ export class MemoryChannelStore implements ChannelStore {
     return true;
   }
 
+  async release(channel: string, messageId: string) {
+    const index = this.claims.findIndex(
+      (c) => c.channel === channel && c.messageId === messageId && c.status === "processing",
+    );
+    if (index < 0) return false;
+    this.claims.splice(index, 1);
+    return true;
+  }
+
   async listProcessing(channel: string) {
     return this.claims
       .filter((c) => c.channel === channel && c.status === "processing")
