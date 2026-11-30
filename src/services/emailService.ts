@@ -49,6 +49,16 @@ export const saveEmailSettings = (input: EmailSettingsInput) =>
 
 export const checkEmail = () => send<EmailCheck>("/api/channels/email/check", { method: "POST" });
 
+export type TestEmailResult = { ok: true; to: string } | { ok: false; message: string };
+
+/** A 409 carries the reason in the body, so it is a result here, not a throw. */
+export async function sendTestEmail(): Promise<TestEmailResult> {
+  const res = await fetch("/api/channels/email/test", { method: "POST" });
+  const body = await res.json().catch(() => ({}));
+  if (res.ok || res.status === 409) return body as TestEmailResult;
+  throw new EmailRequestError(body.error ?? "Request failed");
+}
+
 export const setEmailEnabled = (enabled: boolean) =>
   send<EmailSettingsView>("/api/channels/email/enabled", {
     method: "PUT",

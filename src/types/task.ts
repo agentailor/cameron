@@ -17,6 +17,8 @@ export interface TaskView {
   grantedTools: string[];
   /** The tools the task's file declares (`tools`), offered as suggested grants; a hint only. */
   suggestedGrants: string[];
+  /** Email the run's summary when it finishes (if email is on). */
+  emailSummary: boolean;
 }
 
 /** `GET /api/tasks/{name}/grants`: every tool the task could be granted. */

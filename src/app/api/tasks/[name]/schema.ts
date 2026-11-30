@@ -8,6 +8,7 @@ export const UpdateTaskRequest = z
     enabled: z.boolean({ error: "enabled must be true or false." }).optional(),
     timeoutMinutes: TIMEOUT_MINUTES,
     maxRetries: MAX_RETRIES,
+    emailSummary: z.boolean({ error: "emailSummary must be true or false." }).optional(),
   })
   .openapi("UpdateTaskRequest");
 
@@ -20,7 +21,8 @@ registry.registerPath({
   summary: "Update a scheduled task",
   description:
     "Turn it on or off, and/or set (number) or clear (null) its own timeout in minutes and " +
-    "retries. Turning it on starts its clock now: slots before that never run.",
+    "retries, and/or whether its summary is emailed. Turning it on starts its clock now: slots " +
+    "before that never run.",
   tags: ["Tasks"],
   request: {
     params: z.object({ name: z.string() }),

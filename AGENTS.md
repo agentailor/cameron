@@ -274,8 +274,8 @@ LangChain.
 ### Channels (`packages/agent-channels`, v9, in progress)
 
 Email to and from the owner, over Resend Inboxes. The package, its Resend adapter
-(`@agentailor/agent-channels/resend`), storage and the `/email` Setup page exist; nothing polls or
-sends yet — [README](packages/agent-channels/README.md). Same rules as `agent-tasks`: no app code,
+(`@agentailor/agent-channels/resend`), storage, the `/email` Setup page and outbound alerts exist;
+nothing reads the inbox yet — [README](packages/agent-channels/README.md). Same rules as `agent-tasks`: no app code,
 no database client, no LangChain, no dependencies.
 
 - **Sending has no recipient parameter**: `createChannel` always writes to the owner's address,
@@ -301,6 +301,18 @@ no database client, no LangChain, no dependencies.
   be one plain address each and differ. **Turning email on runs the check** (`RESEND_API_KEY` set,
   the key can read the inbox, the inbox's built-in agent is off) and resets `enabled_at`, so mail
   that arrived while off is never read. The key stays in env; the API says only whether it is set.
+- **Outbound is an outbox, not hooks** (`src/lib/channels/notifier.ts`, started in
+  `instrumentation.node.ts`): every 30 s while email is on, it reads runs settled since
+  `enabled_at` (`taskRepository.listNotifiable`) and emails paused (`notify_needs_you`), failed
+  (`notify_failed`) and done-with-`email_summary` runs. It reads run STATE, so no code path that
+  pauses, fails or finishes a run needs to call it. Each email has a key in `channel_notification`
+  (migration `0019`), `run:<id>:paused:<started_at>` / `:failed` / `:done`, also sent as Resend's
+  `Idempotency-Key`: a resumed run that pauses again alerts again, nothing alerts twice. A failed
+  send retries next tick, up to 5 attempts.
+- **Headline + link unless `include_figures`** (`notifications.ts`): a run's error and summary can
+  carry amounts, so they stay in the app by default. No `NEXT_PUBLIC_APP_URL` in production → the
+  notifier sends nothing rather than links that go nowhere. **Send test email** on `/email` works
+  whether email is on or off.
 
 ### Skills (`skills/` + `src/lib/skills/`)
 

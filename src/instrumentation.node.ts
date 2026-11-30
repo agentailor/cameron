@@ -32,3 +32,9 @@ export async function startTasks() {
     }
   }
 }
+
+/** The email outbox. Email is off until the owner turns it on, so this sends nothing by default. */
+export async function startChannels() {
+  const { startNotifier } = await import("./lib/channels/notifier");
+  startNotifier();
+}

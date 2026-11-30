@@ -21,10 +21,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ name
   const parsed = UpdateTaskRequest.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return NextResponse.json({ error: firstIssue(parsed.error) }, { status: 400 });
-  const { enabled, ...limits } = parsed.data;
-  if (enabled === undefined && Object.keys(limits).length === 0) {
+  const { enabled, emailSummary, ...limits } = parsed.data;
+  if (enabled === undefined && emailSummary === undefined && Object.keys(limits).length === 0) {
     return NextResponse.json(
-      { error: "Nothing to change: send enabled, timeoutMinutes or maxRetries" },
+      { error: "Nothing to change: send enabled, emailSummary, timeoutMinutes or maxRetries" },
       { status: 400 },
     );
   }
@@ -32,6 +32,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ name
   try {
     if (Object.keys(limits).length > 0) await taskRepo.setLimits(name, limits);
     if (enabled !== undefined) await taskRepo.setEnabled(name, enabled);
+    if (emailSummary !== undefined) await taskRepo.setEmailSummary(name, emailSummary);
     const setting = await taskRepo.getSetting(name);
     const grants = await grantRepo.listTools({ kind: "task", id: name });
     return NextResponse.json(

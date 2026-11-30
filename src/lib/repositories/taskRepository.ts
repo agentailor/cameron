@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type {
   NewRun,
   RunStatus,
@@ -197,6 +197,39 @@ export async function listRunsWithSummary(options: {
     .orderBy(desc(taskRuns.startedAt), desc(taskRuns.id));
   const rows = options.limit === undefined ? await query : await query.limit(options.limit);
   return rows.map((row) => ({ run: toDomain(row), summary: row.summary ?? null }));
+}
+
+/** A settled run, for the email notifier: its summary and whether its task emails it. */
+export interface NotifiableRun extends RunWithSummary {
+  emailSummary: boolean;
+}
+
+/**
+ * Runs paused, failed or done at or after `since` (a paused run by when its attempt started, the
+ * others by when they finished), most recent first.
+ */
+export async function listNotifiable(options: {
+  since: Date;
+  limit: number;
+}): Promise<NotifiableRun[]> {
+  const settledAt = sql`coalesce(${taskRuns.finishedAt}, ${taskRuns.startedAt})`;
+  const rows = await db
+    .select({ run: taskRuns, emailSummary: taskSettings.emailSummary })
+    .from(taskRuns)
+    .leftJoin(taskSettings, eq(taskSettings.taskName, taskRuns.taskName))
+    .where(
+      and(
+        inArray(taskRuns.status, ["paused", "failed", "done"]),
+        sql`${settledAt} >= ${column(options.since)}`,
+      ),
+    )
+    .orderBy(desc(settledAt))
+    .limit(options.limit);
+  return rows.map((r) => ({
+    run: toDomain(r.run),
+    summary: r.run.summary ?? null,
+    emailSummary: r.emailSummary ?? false,
+  }));
 }
 
 /** Saved where a run settles (paused or done). */

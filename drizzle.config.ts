@@ -30,5 +30,6 @@ export default defineConfig({
     "task_run_write",
     "channel_setting",
     "channel_message",
+    "channel_notification",
   ],
 });

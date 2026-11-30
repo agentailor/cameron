@@ -345,3 +345,26 @@ export const channelMessages = pgTable(
     index("channel_message_status_idx").on(table.channel, table.status),
   ],
 );
+
+/**
+ * Every email Cameron sent (or is sending) the owner, keyed so each alert goes once: e.g.
+ * `run:<id>:paused:<started_at>`. The key is also the provider's idempotency key.
+ */
+export const channelNotifications = pgTable(
+  "channel_notification",
+  {
+    channel: text("channel").notNull(),
+    key: text("key").notNull(),
+    runId: text("run_id"),
+    // needs_you | failed | summary | test
+    kind: text("kind").notNull(),
+    // pending | sent | failed
+    status: text("status").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    error: text("error"),
+    providerId: text("provider_id"),
+    createdAt: timestamp("created_at", { precision: 3, mode: "string" }).notNull(),
+    sentAt: timestamp("sent_at", { precision: 3, mode: "string" }),
+  },
+  (table) => [uniqueIndex("channel_notification_key").on(table.channel, table.key)],
+);

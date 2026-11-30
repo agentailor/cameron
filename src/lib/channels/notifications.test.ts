@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import type { TaskRun } from "@agentailor/agent-tasks";
+import { planRunNotification, planTestNotification, runUrl } from "./notifications";
+
+const APP = "https://cameron.example.com";
+const settings = { notifyNeedsYou: true, notifyFailed: true, includeFigures: false };
+
+function run(overrides: Partial<TaskRun> = {}): TaskRun {
+  return {
+    id: "run-1",
+    taskName: "weekly-digest",
+    slot: new Date("2026-11-30T08:00:00Z"),
+    trigger: "schedule",
+    status: "done",
+    startedAt: new Date("2026-11-30T08:00:01Z"),
+    attempts: 1,
+    ...overrides,
+  };
+}
+
+const plan = (r: TaskRun, extra: Partial<Parameters<typeof planRunNotification>[0]> = {}) =>
+  planRunNotification({
+    run: r,
+    summary: "You spent $412.80 on dining.",
+    emailSummary: true,
+    settings,
+    appUrl: APP,
+    ...extra,
+  });
+
+describe("planRunNotification", () => {
+  it("alerts a paused run, keyed by its attempt so each pause alerts once", () => {
+    const p = plan(run({ status: "paused", pauseReason: "approval" }))!;
+
+    expect(p.key).toBe("run:run-1:paused:2026-11-30T08:00:01.000Z");
+    expect(p.kind).toBe("needs_you");
+    expect(p.message.subject).toBe("weekly-digest is waiting for you");
+    expect(p.message.text).toContain("It needs your approval to continue.");
+    expect(p.message.text).toContain(`${APP}/tasks/runs/run-1`);
+  });
+
+  it("gives a resumed run that pauses again a new key", () => {
+    const first = plan(run({ status: "paused" }))!.key;
+    const again = plan(run({ status: "paused", startedAt: new Date("2026-11-30T09:00:00Z") }))!.key;
+    expect(again).not.toBe(first);
+  });
+
+  it("names a server's question as what the run waits on", () => {
+    expect(plan(run({ status: "paused", pauseReason: "server_request" }))!.message.text).toContain(
+      "A connected server asked a question",
+    );
+  });
+
+  it("keeps a failed run's error out unless figures are on", () => {
+    const failed = run({ status: "failed", error: "Card ending 4242 declined" });
+
+    expect(plan(failed)!.message.text).not.toContain("4242");
+    expect(
+      plan(failed, { settings: { ...settings, includeFigures: true } })!.message.text,
+    ).toContain("Error: Card ending 4242 declined");
+    expect(plan(failed)!.key).toBe("run:run-1:failed");
+  });
+
+  it("emails a finished run's summary only when its task opted in, figures only when on", () => {
+    expect(plan(run(), { emailSummary: false })).toBeNull();
+
+    const headline = plan(run())!;
+    expect(headline.message.subject).toBe("weekly-digest finished");
+    expect(headline.message.text).not.toContain("$412.80");
+    expect(headline.message.text).toContain("Its summary is on the run page.");
+
+    expect(
+      plan(run(), { settings: { ...settings, includeFigures: true } })!.message.text,
+    ).toContain("You spent $412.80 on dining.");
+  });
+
+  it("respects the owner's alert toggles", () => {
+    const off = { ...settings, notifyNeedsYou: false, notifyFailed: false };
+    expect(plan(run({ status: "paused" }), { settings: off })).toBeNull();
+    expect(plan(run({ status: "failed" }), { settings: off })).toBeNull();
+  });
+
+  it("never emails about a running run", () => {
+    expect(plan(run({ status: "running" }))).toBeNull();
+  });
+
+  it("says in every message that email never approves anything", () => {
+    expect(plan(run({ status: "paused" }))!.message.text).toContain(
+      "email never approves anything",
+    );
+  });
+});
+
+describe("planTestNotification", () => {
+  it("has a fresh key each time, so every click sends", () => {
+    const a = planTestNotification(new Date("2026-11-30T10:00:00Z"), APP);
+    const b = planTestNotification(new Date("2026-11-30T10:00:01Z"), APP);
+    expect(a.key).not.toBe(b.key);
+    expect(a.runId).toBeNull();
+  });
+});
+
+it("encodes the run id in the link", () => {
+  expect(runUrl(APP, "a/b")).toBe(`${APP}/tasks/runs/a%2Fb`);
+});

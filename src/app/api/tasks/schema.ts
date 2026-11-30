@@ -16,6 +16,7 @@ export const TaskResponse = z
     }),
     grantedTools: z.array(z.string()),
     suggestedGrants: z.array(z.string()),
+    emailSummary: z.boolean(),
   })
   .openapi("Task");
 
