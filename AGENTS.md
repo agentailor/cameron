@@ -273,8 +273,9 @@ LangChain.
 
 ### Channels (`packages/agent-channels`, v9, in progress)
 
-Email to and from the owner, over Resend Inboxes. The package and its Resend adapter
-(`@agentailor/agent-channels/resend`) exist; nothing is wired into the app yet — [README](packages/agent-channels/README.md). Same rules as `agent-tasks`: no app code,
+Email to and from the owner, over Resend Inboxes. The package, its Resend adapter
+(`@agentailor/agent-channels/resend`), storage and the `/email` Setup page exist; nothing polls or
+sends yet — [README](packages/agent-channels/README.md). Same rules as `agent-tasks`: no app code,
 no database client, no LangChain, no dependencies.
 
 - **Sending has no recipient parameter**: `createChannel` always writes to the owner's address,
@@ -290,6 +291,16 @@ no database client, no LangChain, no dependencies.
   the owner) and refuses to poll while the inbox's built-in Resend agent has any action on.
 - Email never approves or answers the gate: it has no way to prove a click or reply came from the
   owner.
+- **Storage** (migration `0018_channels`): `channel_setting`, one row per channel (addresses,
+  alert toggles, `include_figures`, `enabled_at` = the poller's `notBefore`), via
+  `channelSettingRepository`; `channel_message`, every claimed message, via
+  `channelMessageRepository.channelMessageStore` (the `ChannelStore`: a claim is one insert on
+  `(channel, message_id)`). `task_setting.email_summary` is the per-task summary opt-in. None is
+  granted to `cameron_analytics`.
+- **`/email`** (`src/lib/channels/emailSettings.ts`, `/api/channels/email`): both addresses must
+  be one plain address each and differ. **Turning email on runs the check** (`RESEND_API_KEY` set,
+  the key can read the inbox, the inbox's built-in agent is off) and resets `enabled_at`, so mail
+  that arrived while off is never read. The key stays in env; the API says only whether it is set.
 
 ### Skills (`skills/` + `src/lib/skills/`)
 
@@ -339,7 +350,7 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   persist across navigation (the `(app)` group adds no URL segment). **The header carries
   app-level navigation**: the mark, the Home (`/`, also active on `/thread/*`) and Tasks tabs, the
   needs-you count (every paused run from `/api/home`, Home's own query, linking to Home), the Setup menu
-  (`SETUP_PAGES`: links to the existing settings/connections/memory/capabilities pages, not merged)
+  (`SETUP_PAGES`: links to the existing settings/connections/email/memory/capabilities pages, not merged)
   and the status spot. **The sidebar is the chat list only.** Because the shell no longer remounts,
   the mobile overlay is closed on every pathname change.
 - **Panel primitives** (`src/components/ui/panel.tsx`): `PageBar`/`PageBody`, `Panel` (mono
@@ -395,7 +406,7 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   `drizzle.config.ts`.
 - **Repository seam**: application code NEVER imports Drizzle directly. All DB access goes through
   the `src/lib/repositories/` files (`threadRepository`, `mcpServerRepository`, `transactionRepository`,
-  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `runWriteRepository`), which return **plain domain objects**
+  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `runWriteRepository`, `channelSettingRepository`, `channelMessageRepository`), which return **plain domain objects**
   (`ThreadRecord`, `MCPServer` in `src/types/mcp.ts`; `Transaction`, `Category` in
   `src/types/finance.ts`; `ConfigEntry` in `src/types/config.ts`; `Memory` in `src/types/memory.ts`), not Drizzle row types. This keeps the persistence layer swappable — replacing the ORM touches only these files.
   Add new DB access as repository functions, not inline queries.

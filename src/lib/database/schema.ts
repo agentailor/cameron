@@ -225,6 +225,8 @@ export const taskSettings = pgTable("task_setting", {
   // The owner's overrides for this task; NULL uses the global value, then the default.
   timeoutMinutes: integer("timeout_minutes"),
   maxRetries: integer("max_retries"),
+  // Email the run's summary when it finishes (v9 channels). Off unless the owner opts in.
+  emailSummary: boolean("email_summary").default(false).notNull(),
   updatedAt: timestamp("updated_at", { precision: 3, mode: "string" }).notNull(),
 });
 
@@ -301,4 +303,45 @@ export const taskRunWrites = pgTable(
     undoneAt: timestamp("undone_at", { precision: 3, mode: "string" }),
   },
   (table) => [index("task_run_write_run_id_idx").on(table.runId)],
+);
+
+// --- Channels (v9) ---
+// Email to and from the owner. See packages/agent-channels. Not granted to `cameron_analytics`.
+
+/** One row per channel (`email`): what the owner set. Mail before `enabled_at` is never read. */
+export const channelSettings = pgTable("channel_setting", {
+  channel: text("channel").primaryKey().notNull(),
+  enabled: boolean("enabled").notNull(),
+  enabledAt: timestamp("enabled_at", { precision: 3, mode: "string" }),
+  // The owner's address: the only one Cameron reads from or writes to.
+  ownerAddress: text("owner_address"),
+  // Cameron's own address on the channel (for email, the inbox).
+  channelAddress: text("channel_address"),
+  notifyNeedsYou: boolean("notify_needs_you").default(true).notNull(),
+  notifyFailed: boolean("notify_failed").default(true).notNull(),
+  // Off: alerts carry a headline and a link. On: also the figures.
+  includeFigures: boolean("include_figures").default(false).notNull(),
+  updatedAt: timestamp("updated_at", { precision: 3, mode: "string" }).notNull(),
+});
+
+/** Every inbound message the poller claimed. `(channel, message_id)` is what stops a repeat. */
+export const channelMessages = pgTable(
+  "channel_message",
+  {
+    channel: text("channel").notNull(),
+    messageId: text("message_id").notNull(),
+    threadId: text("thread_id").notNull(),
+    // owner | unverified | stranger
+    verdict: text("verdict").notNull(),
+    receivedAt: timestamp("received_at", { precision: 3, mode: "string" }).notNull(),
+    claimedAt: timestamp("claimed_at", { precision: 3, mode: "string" }).notNull(),
+    // processing | handled | failed | rejected
+    status: text("status").notNull(),
+    error: text("error"),
+    settledAt: timestamp("settled_at", { precision: 3, mode: "string" }),
+  },
+  (table) => [
+    uniqueIndex("channel_message_key").on(table.channel, table.messageId),
+    index("channel_message_status_idx").on(table.channel, table.status),
+  ],
 );

@@ -19,7 +19,7 @@ group only shares the layout; URLs are unchanged.
   the count and Home's Needs you never disagree, and it always links to Home. The endpoint lists
   paused runs by status with no limit, unlike `/api/tasks`' latest 50. Chats left on an approval
   are not counted: nothing stores that per thread yet.
-- **Setup** is a menu linking to the existing pages (Model, Connections, Memory, Capabilities).
+- **Setup** is a menu linking to the existing pages (Model, Connections, Email, Memory, Capabilities).
   Each stays its own page until they are merged; the header shows `/ setup / <page>` on them.
 - The shell persists across navigation, so the mobile sidebar overlay closes on every route
   change instead of on remount.
@@ -45,7 +45,7 @@ of the app (`globals.css`).
   the same thing in a row.
 - Rejected: big type, warm section bands, soft drop shadows.
 
-`/tasks`, Home and the run page are built this way. The chat thread and the Setup pages still use the
+`/tasks`, `/email`, Home and the run page are built this way. The chat thread and the Setup pages still use the
 older look.
 
 ## Home

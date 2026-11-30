@@ -15,6 +15,9 @@ importers:
 
   .:
     dependencies:
+      '@agentailor/agent-channels':
+        specifier: workspace:*
+        version: link:packages/agent-channels
       '@agentailor/agent-tasks':
         specifier: workspace:*
         version: link:packages/agent-tasks

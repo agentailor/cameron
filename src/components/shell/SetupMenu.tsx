@@ -2,12 +2,21 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bookmark, Cpu, LayoutGrid, Plug, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import {
+  Bookmark,
+  Cpu,
+  LayoutGrid,
+  Mail,
+  Plug,
+  SlidersHorizontal,
+  type LucideIcon,
+} from "lucide-react";
 
 /** Setup's pages, one link each until they become one page. */
 export const SETUP_PAGES: { href: string; label: string; Icon: LucideIcon }[] = [
   { href: "/settings", label: "Model", Icon: Cpu },
   { href: "/connections", label: "Connections", Icon: Plug },
+  { href: "/email", label: "Email", Icon: Mail },
   { href: "/memory", label: "Memory", Icon: Bookmark },
   { href: "/capabilities", label: "Capabilities", Icon: LayoutGrid },
 ];

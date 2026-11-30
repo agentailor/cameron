@@ -127,6 +127,13 @@
       "when": 1795913307403,
       "tag": "0017_task_run_summary",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796032812075,
+      "tag": "0018_channels",
+      "breakpoints": true
     }
   ]
 }
