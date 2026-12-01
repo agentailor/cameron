@@ -59,6 +59,12 @@ describe("planRunNotification", () => {
     );
   });
 
+  it("names Cameron's question as what the run waits on", () => {
+    expect(plan(run({ status: "paused", pauseReason: "question" }))!.message.text).toContain(
+      "Cameron has a question for you.",
+    );
+  });
+
   it("keeps a failed run's error out unless figures are on", () => {
     const failed = run({ status: "failed", error: "Card ending 4242 declined" });
 

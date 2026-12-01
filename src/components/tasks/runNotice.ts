@@ -24,9 +24,11 @@ export function runNotice(run: TaskRunView): RunNotice {
     case "paused":
       return {
         text:
-          run.pauseReason === "server_request"
-            ? "Run paused: a connected server is asking for your permission."
-            : "Run paused: an action needs your approval.",
+          run.pauseReason === "question"
+            ? "Run paused: Cameron has a question for you."
+            : run.pauseReason === "server_request"
+              ? "Run paused: a connected server is asking for your permission."
+              : "Run paused: an action needs your approval.",
         pending: false,
         link: to("Review"),
       };

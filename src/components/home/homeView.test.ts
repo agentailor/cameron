@@ -11,6 +11,11 @@ describe("needsYouTag", () => {
     expect(needsYouTag("server_request")).toBe("ANSWER");
   });
 
+  it("tags Cameron's own question ANSWER, and says whose it is", () => {
+    expect(needsYouTag("question")).toBe("ANSWER");
+    expect(pauseLine("question")).toBe("Cameron has a question for you");
+  });
+
   it("never claims an approval for a pause it doesn't recognise", () => {
     expect(needsYouTag("interrupt")).toBe("REVIEW");
     expect(needsYouTag(null)).toBe("REVIEW");

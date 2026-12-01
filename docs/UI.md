@@ -40,8 +40,8 @@ of the app (`globals.css`).
 - **Ink accents** for counts, toggles and the mark. Compact type: 13px body, 11px mono labels.
 - **Amber means something stops on the owner**, plus each page's primary CTA (`primaryButton`).
   `ApprovalCard` (amber border plus a 4px `--brand-soft` ring) is that treatment, shared by the
-  chat's approval card, a server's question (`ElicitationCard`) and runs waiting for you on
-  `/tasks`. Kinds differ by icon and label, never by colour. The amber `tagClass("waiting")` is for
+  chat's approval card, a server's question (`ElicitationCard`), Cameron's own question
+  (`QuestionCard`) and runs waiting for you on `/tasks`. Kinds differ by icon and label, never by colour. The amber `tagClass("waiting")` is for
   the same thing in a row.
 - Rejected: big type, warm section bands, soft drop shadows.
 
@@ -100,8 +100,12 @@ status, then a main column and an aside (one column below `lg`).
   attempts, the task's description) and **Ran without asking**, the run's fixed grants. A finished
   run with a thread has **Delete transcript**, which asks inline before deleting.
 - **Waiting for you** reuses the chat's cards: `ToolActivityGroupCard` for the gated calls (one
-  decision per call, `change` to undo) and `ElicitationCard` for a server's question. Decisions
-  stay local until every call has one; **Resume run** sends them together (it reads **Send back to
+  decision per call, `change` to undo), `ElicitationCard` for a server's question and
+  `QuestionCard` for Cameron's own (`ask_owner`: the options as radio rows, the owner's own answer
+  when the question takes one, decline, `change`; its text is rendered `**bold**`-only, as it can
+  quote an email). A server's questions and Cameron's are answered together in one resume. An
+  answered question stays in the transcript as the question and the answer (`QuestionAnswer`,
+  always open). Decisions stay local until every call has one; **Resume run** sends them together (it reads **Send back to
   Cameron** when one is a denial, since a denial sends the step back). A refusal is shown on the
   bar and the decisions reset.
 - While the run is `running` the page polls every 2 s and says it can be closed.

@@ -1,5 +1,6 @@
 import type { AIMessageData, MessageResponse, ToolCall } from "@/types/message";
 import type { PendingElicitation } from "@/lib/mcp/elicitation";
+import type { PendingQuestion } from "@/lib/questions/ownerQuestion";
 import { requiresApproval } from "@/lib/agent/gatedTools";
 import { linkPreviews } from "./editPreview";
 import { linkDocumentReadings } from "./documentPreview";
@@ -33,6 +34,8 @@ export interface ToolActivity {
   isGated: boolean;
   /** A question the call's server asked mid-call, waiting for the owner. */
   elicitation?: PendingElicitation;
+  /** Cameron's own question (`ask_owner`) this call is waiting on. */
+  question?: PendingQuestion;
   /**
    * For a transaction edit: the validation result previewing exactly this plan, or null if there
    * is none. Unset for every other tool. See editPreview.ts.
@@ -71,6 +74,9 @@ function mergeInto(target: MessageResponse, extra: MessageResponse): void {
   }
   if (Array.isArray(from.pendingElicitations) && from.pendingElicitations.length > 0) {
     into.pendingElicitations = from.pendingElicitations;
+  }
+  if (Array.isArray(from.pendingQuestions) && from.pendingQuestions.length > 0) {
+    into.pendingQuestions = from.pendingQuestions;
   }
   if (typeof from.content === "string" && from.content.trim() !== "" && !into.content) {
     into.content = from.content;
@@ -140,6 +146,8 @@ export function buildThreadItems(
 
   const asking = new Map<string, PendingElicitation>();
   for (const e of pendingElicitationsIn(messages)) if (e.toolCallId) asking.set(e.toolCallId, e);
+  const questions = new Map<string, PendingQuestion>();
+  for (const q of pendingQuestionsIn(messages)) if (q.toolCallId) questions.set(q.toolCallId, q);
 
   const items: ThreadItem[] = [];
   let openGroup: ToolActivityGroup | null = null;
@@ -187,7 +195,14 @@ export function buildThreadItems(
 
       for (const call of toolCalls) {
         pushActivity(
-          toActivity(call, resultsByCallId, pendingCallIds, asking, opts.settled ?? false),
+          toActivity(
+            call,
+            resultsByCallId,
+            pendingCallIds,
+            asking,
+            questions,
+            opts.settled ?? false,
+          ),
           `tools-${message.data?.id || index}`,
         );
       }
@@ -211,11 +226,13 @@ function toActivity(
   resultsByCallId: Map<string, MessageResponse>,
   pending: Set<string>,
   asking: Map<string, PendingElicitation>,
+  questions: Map<string, PendingQuestion>,
   settled: boolean,
 ): ToolActivity {
   const result = resultsByCallId.get(call.id) ?? null;
   // A result settles the question: a call that ran is no longer awaiting a decision.
   const elicitation = result === null ? asking.get(call.id) : undefined;
+  const question = result === null ? questions.get(call.id) : undefined;
   const isPending = result === null && !elicitation && pending.has(call.id);
   return {
     callId: call.id,
@@ -223,9 +240,10 @@ function toActivity(
     args: call.args ?? {},
     result,
     isPending,
-    isUnfinished: settled && result === null && !isPending && !elicitation,
+    isUnfinished: settled && result === null && !isPending && !elicitation && !question,
     isGated: requiresApproval(call.name),
     ...(elicitation ? { elicitation } : {}),
+    ...(question ? { question } : {}),
   };
 }
 
@@ -242,6 +260,20 @@ export function pendingElicitationsIn(messages: MessageResponse[]): PendingElici
     for (const e of (message.data as AIMessageData).pendingElicitations ?? []) {
       latest.delete(e.interruptId);
       latest.set(e.interruptId, e);
+    }
+  }
+  return [...latest.values()];
+}
+
+/** Cameron's own questions still waiting, read like `pendingElicitationsIn`. */
+export function pendingQuestionsIn(messages: MessageResponse[]): PendingQuestion[] {
+  const lastHuman = messages.findLastIndex((m) => m.type === "human");
+  const latest = new Map<string, PendingQuestion>();
+  for (const message of messages.slice(lastHuman + 1)) {
+    if (message.type !== "ai") continue;
+    for (const q of (message.data as AIMessageData).pendingQuestions ?? []) {
+      latest.delete(q.interruptId);
+      latest.set(q.interruptId, q);
     }
   }
   return [...latest.values()];
