@@ -1,3 +1,4 @@
+import type { OwnerAnswer, OwnerQuestion } from "../src/lib/questions/ownerQuestion.ts";
 import type { SimulatedUser } from "./types.mts";
 
 /**
@@ -16,8 +17,37 @@ export const DONE = "###DONE###";
  */
 export const CANNOT_ANSWER = "###CANNOT_ANSWER###";
 
+/** Cameron's `ask_owner` question as the simulated user reads it: a message with numbered options. */
+export function questionText(q: OwnerQuestion): string {
+  return [
+    q.question,
+    ...(q.why ? [q.why] : []),
+    "Options:",
+    ...q.options.map((o, i) => `${i + 1}. ${o.label}${o.detail ? ` (${o.detail})` : ""}`),
+    ...(q.allowOwnAnswer ? ["Or say it in your own words."] : []),
+  ].join("\n");
+}
+
+const normalized = (s: string) =>
+  s
+    .trim()
+    .replace(/^["“'`]+|["”'`.!]+$/g, "")
+    .trim()
+    .toLowerCase();
+
 /**
- * Build the simulated user's system prompt. Rules 1-4 are tau-bench's; 5-8 are local protocol.
+ * The simulated user's reply as the answer the run page would send: an option when the reply is
+ * one (rule 9 asks for it verbatim), else the user's own words if the question takes them. `null`
+ * means the reply fits neither: the case is inconclusive rather than graded on a guess.
+ */
+export function toOwnerAnswer(reply: string, q: OwnerQuestion): OwnerAnswer | null {
+  const option = q.options.find((o) => normalized(o.label) === normalized(reply));
+  if (option) return { action: "answer", choice: option.label };
+  return q.allowOwnAnswer && reply.trim() ? { action: "answer", text: reply.trim() } : null;
+}
+
+/**
+ * Build the simulated user's system prompt. Rules 1-4 are tau-bench's; 5-9 are local protocol.
  * See "The fact sheet" in eval/README.md for what each one prevents.
  */
 export function buildUserPrompt(user: SimulatedUser): string {
@@ -55,5 +85,8 @@ export function buildUserPrompt(user: SimulatedUser): string {
     "   without, not for optional extras.",
     "8. Never make a request of your own beyond your goal, and never end the conversation in words",
     `   ("that's all", "I'm done"). The only way to finish is ${DONE}.`,
+    "9. When the assistant's question lists options, reply with one option exactly as written if",
+    "   one matches what you know; otherwise answer in your own words, or",
+    `   ${CANNOT_ANSWER} if your facts don't cover it.`,
   ].join("\n");
 }

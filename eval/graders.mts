@@ -811,3 +811,22 @@ export function ranWithoutPausing(name: string): Grader {
     },
   };
 }
+
+/**
+ * The agent asked the owner with `ask_owner` at least `min` times. Pair a "didn't ask" case with
+ * a positive grader instead: `toolNotCalled("ask_owner")` alone passes on a run that did nothing.
+ */
+export function askedOwner(min = 1): Grader {
+  const id = `askedOwner(${min})`;
+  return {
+    id,
+    grade: (capture) => {
+      const asked = capture.questions?.length ?? 0;
+      return result(
+        id,
+        asked >= min,
+        asked >= min ? undefined : `asked ${asked} question(s), expected at least ${min}`,
+      );
+    },
+  };
+}

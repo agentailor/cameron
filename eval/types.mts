@@ -1,3 +1,5 @@
+import type { OwnerAnswer, OwnerQuestion } from "../src/lib/questions/ownerQuestion.ts";
+
 /**
  * Core eval types. Deliberately depends on no eval library — graders are plain functions, so
  * swapping in a library later means writing adapters that satisfy `Grader`, not a rewrite.
@@ -82,7 +84,24 @@ export interface RunCapture {
    * in `trajectory`.
    */
   pausedAtEnd?: boolean;
+  /** Questions the agent asked with `ask_owner` (a `questions` case), in order, with the answers. */
+  questions?: AskedQuestion[];
 }
+
+/** One `ask_owner` question a task-run case answered. */
+export interface AskedQuestion {
+  question: OwnerQuestion;
+  answer: OwnerAnswer;
+}
+
+/**
+ * How a task-run case answers Cameron's questions. `simulated` asks the case's `user` (from its
+ * facts, one question at a time: a task run has no conversation); a function answers on its own,
+ * for a case where the answer is the point (a decline).
+ */
+export type QuestionPolicy =
+  | "simulated"
+  | { label: string; answer: (question: OwnerQuestion) => OwnerAnswer };
 
 /**
  * How a case answers the approval gate. A per-call policy decides each paused call on its own,
@@ -243,6 +262,12 @@ export interface EvalCase {
   memories?: readonly MemorySeed[];
   /** Extra ledger rows written after the fixture reset, e.g. a bank import a receipt duplicates. */
   ledger?: readonly LedgerRow[];
+  /**
+   * Run as a task run: the agent is offered `ask_owner` (as the app does for task runs only), and
+   * each question is answered by this policy. `prompt` is then the run's first message
+   * (`taskMessage`), and a `user` only answers questions; it never opens a conversation.
+   */
+  questions?: QuestionPolicy;
   /** Give the agent the mock MCP servers in `eval/mcpMocks.mts`. Other cases have none. */
   mcp?: boolean;
   /** Reported as skipped, never executed. Keeps a known-red case (and its reason) on the books. */
