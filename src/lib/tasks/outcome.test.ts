@@ -38,6 +38,26 @@ describe("outcomeOf", () => {
     expect(outcomeOf(snapshot)).toEqual({ status: "paused", reason: "server_request" });
   });
 
+  it("is paused on Cameron's own question, which outranks a server's in the same step", () => {
+    const question = {
+      type: "owner_question",
+      kind: "choice",
+      question: "Which account?",
+      options: [{ label: "CREDIT" }, { label: "CHECKING" }],
+      allowOwnAnswer: true,
+    };
+    const elicitation = { type: "mcp_elicitation", server: "mail", tool: "search", requests: {} };
+    expect(outcomeOf({ tasks: [{ interrupts: [{ value: question }] }] })).toEqual({
+      status: "paused",
+      reason: "question",
+    });
+    expect(
+      outcomeOf({
+        tasks: [{ interrupts: [{ value: elicitation }] }, { interrupts: [{ value: question }] }],
+      }),
+    ).toEqual({ status: "paused", reason: "question" });
+  });
+
   it("is paused, not done, on any other interrupt", () => {
     expect(outcomeOf({ tasks: [{ interrupts: [{ value: "something else" }] }] })).toEqual({
       status: "paused",

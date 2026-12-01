@@ -57,10 +57,15 @@ enabled.
    were made without asking: otherwise the agent reports a granted write as "submitted for
    approval" when it already ran. Briefs say nothing about approval;
 3. runs the agent to completion with `invoke`, passing the attempt's `signal` so a timeout or a
-   shutdown really stops it, then reads the checkpoint: a pending approval is `paused`
-   (`reason: "approval"`), anything else `done`. An exception is `failed`, or retried (below).
+   shutdown really stops it, then reads the checkpoint (`outcomeOf`): a pending approval is
+   `paused` (`reason: "approval"`), a question from Cameron `question` (below), a server's
+   question `server_request`, anything else `done`. An exception is `failed`, or retried (below).
 
 The model is resolved first, so a missing model setup fails the run before any thread is made.
+
+A question from Cameron (`ask_owner`, offered to task runs) pauses the run with reason `question`
+until the owner answers it; the answers come back through the resume below. Before it, the agent
+wrote its question in its report and the run ended `done`.
 
 ## Retries and recovery
 
@@ -190,8 +195,9 @@ question answered) and the owner presses **Resume run**. Then `POST /api/tasks/r
 
 1. checks the run is `paused` and has a thread;
 2. validates the body against the checkpoint with the chat's own rules (`readPendingBatch` /
-   `resolveDecisions`, or `resolveElicitationAnswers`, through `services/resumeInputs.ts`): any
-   missing, unknown or misaligned entry is refused with 400 and nothing changes;
+   `resolveDecisions`, or `resolveElicitationAnswers` and `resolveQuestionAnswers`, through
+   `services/resumeInputs.ts`): any missing, unknown or misaligned entry is refused with 400 and
+   nothing changes;
 3. **claims** the run, `paused` -> `running`, compare-and-set (`taskRepository.claimResume`). Of
    two resumes of the same pause (two tabs, a double click, two processes) only one passes; the
    other gets 409 `already_resuming`;
@@ -244,5 +250,5 @@ pause, but only if the model requests them in the same step. Ideas to revisit:
 Also not built:
 
 Per-task tool scoping (a `tools:` list limiting what a run can see), `requires` (pause when an
-MCP server is missing or unauthenticated), an `ask_owner` pause for questions, and the agent
-creating schedules itself.
+MCP server is missing or unauthenticated), and the agent creating schedules itself. The run
+page's question card, and the task framing telling the agent to ask rather than stop, come next.

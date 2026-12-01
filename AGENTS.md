@@ -177,12 +177,29 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
     `skills/receipts` skill driving it. The reader, its prompt, its evals (`pnpm eval:reader`),
     the logging flow and the untrusted-document rule are all in
     [docs/DOCUMENTS.md](docs/DOCUMENTS.md) — read it before changing `src/lib/documents/`.
+  - `src/lib/agent/tools/ownerQuestions.ts` — `ask_owner` (not gated): asks the owner a question
+    and waits. Offered to **task runs only** for now (`askOwner` on `AgentConfigOptions`, set by
+    the executor and on a task run's resume, or the paused call couldn't continue). The
+    load-bearing invariants:
+    - **A question is an interrupt of its own type**, `owner_question`
+      (`src/lib/questions/ownerQuestion.ts`, imports only zod): question, why, 2–4 options, own
+      answer allowed or not, the asking call's id. `kind` (only `"choice"`) leaves room for other
+      shapes without a new type. A malformed one returns `invalid_question` without pausing.
+    - **The answer is the tool's result**: an option, the owner's own text, or a decline.
+    - **One answer schema, two checks**: `answerSchemaFor(question)` is the interrupt's
+      `responseSchema` (LangGraph validates the resume inside the tool) AND the server's check
+      before resuming (`resolveQuestionAnswers`). Both are needed: a bad answer reaching the tool
+      throws, `toolFailureMiddleware` turns it into `tool_failed`, and the pause is lost.
+    - **Several in one step**, possibly beside a server's question: each pauses on its own
+      interrupt and one resume answers all by interrupt id (`buildAnswersResume`); nothing resumes
+      until every pending question of either kind has an answer.
+    - Not grantable, and an answer is never an approval.
 - **Tool Approval**: Human-in-the-loop via `approvalGateMiddleware` (`src/lib/agent/approvalGate.ts`),
   which wraps langchain's `humanInTheLoopMiddleware`. **Built-in writes and every MCP tool pause**;
   the rest runs. The rule is one function, `requiresApproval(name)` in
   `src/lib/agent/gatedTools.ts`: a name pauses unless it is in `UNGATED_TOOL_NAMES`, an
-  **allowlist** of built-in reads (incl. `run_sql`), the memory tools and `load_tools` (which only
-  changes what the model sees). `GATED_TOOL_NAMES` (`log_expense`, `import_transactions_csv`,
+  **allowlist** of built-in reads (incl. `run_sql`), the memory tools, `ask_owner` (task runs'
+  questions) and `load_tools` (which only changes what the model sees). `GATED_TOOL_NAMES` (`log_expense`, `import_transactions_csv`,
   `create_category`, `set_config`, `update_transaction`, `delete_transaction`,
   `log_from_document`) still names the built-in writes. An allowlist because `interruptOn` is
   keyed by name and a name missing from it runs unreviewed — and MCP tool names are only known
@@ -233,6 +250,8 @@ LangChain.
 - **A run is the same agent and approval gate on a new thread** (`executeTask` in
   `src/lib/tasks/scheduler.ts`). A pending approval or server question leaves it `paused`.
   The package never resumes a run; Cameron's server does (below).
+- **A question pauses a run**: `ask_owner` (built-in tools above) leaves it `paused` with reason
+  `question`, answered with `questions` on the resume.
 - **A run has its own page, `/tasks/runs/[id]`** (`RunView`, `GET /api/tasks/runs/{id}`): report
   (`runSummaryOf`), grants, `last_error`, and the thread folded read-only. `/tasks` and the
   needs-you count link there. **Its thread is not a chat**: `thread.kind = "task"` (migration

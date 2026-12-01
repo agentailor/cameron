@@ -134,6 +134,23 @@ describe("ResumeRunRequest", () => {
     expect(ResumeRunRequest.safeParse({ decisions: { call_1: "maybe" } }).success).toBe(false);
   });
 
+  it("takes question answers alone or with a server's answers, never with decisions", () => {
+    const questions = { questions: { "int-2": { action: "answer", choice: "EUR" } } };
+    const answers = { answers: { "int-1": { q: { action: "decline" } } } };
+    expect(ResumeRunRequest.safeParse(questions).success).toBe(true);
+    expect(ResumeRunRequest.safeParse({ ...answers, ...questions }).success).toBe(true);
+    expect(ResumeRunRequest.safeParse({ ...decisions, ...questions }).success).toBe(false);
+    expect(ResumeRunRequest.safeParse({ questions: {} }).success).toBe(false);
+    expect(
+      ResumeRunRequest.safeParse({ questions: { "int-2": { action: "answer" } } }).success,
+    ).toBe(false);
+    expect(
+      ResumeRunRequest.safeParse({
+        questions: { "int-2": { action: "answer", choice: "EUR", text: "x" } },
+      }).success,
+    ).toBe(false);
+  });
+
   it("can't carry grants", () => {
     expect(ResumeRunRequest.safeParse({ ...decisions, preApprovedTools: ["x"] }).success).toBe(
       false,

@@ -51,6 +51,8 @@ export const UNGATED_TOOL_NAMES = [
   "load_skill",
   "render_chart",
   "recall",
+  // Asking changes nothing; an answer is not an approval.
+  "ask_owner",
   ...ANNOUNCED_TOOL_NAMES,
   LOAD_TOOLS_TOOL_NAME,
 ] as const;

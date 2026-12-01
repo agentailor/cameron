@@ -1,6 +1,12 @@
 import type { Command } from "@langchain/langgraph";
 import type { ApprovalDecision } from "@/types/message";
-import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
+import type { ElicitationAction, ElicitationAnswers } from "@/lib/mcp/elicitation";
+import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
+import {
+  readPendingQuestions,
+  resolveQuestionAnswers,
+  toAnswersResume,
+} from "./ownerQuestionAnswers";
 import { readPendingBatch, resolveDecisions, toResumeCommand } from "./approvalDecisions";
 import {
   readPendingElicitations,
@@ -40,6 +46,45 @@ export async function buildResumeCommand(
   const resolved = resolveDecisions({ ...readPendingBatch(snapshot), decisions });
   if (!resolved.ok) return resolved;
   return { ok: true, command: toResumeCommand(resolved.decisions) };
+}
+
+/**
+ * The owner's answers to everything a run is paused on: a server's questions, Cameron's own
+ * (`ask_owner`), or both from one step. One resume, by interrupt id; nothing resumes unless every
+ * pending question of either kind is answered.
+ */
+export async function buildAnswersResume(
+  agent: Agent,
+  threadId: string,
+  input: { answers?: ElicitationAnswers; questions?: QuestionAnswers },
+): Promise<
+  | { ok: true; command: Command; outcomes: Record<string, ElicitationAction> }
+  | { ok: false; error: string }
+> {
+  const snapshot = await stateOf(agent, threadId);
+  const interrupts: RawInterrupt[] = (snapshot.tasks ?? []).flatMap(
+    (t: { interrupts?: RawInterrupt[] }) => t.interrupts ?? [],
+  );
+  const asked = readPendingElicitations(interrupts, snapshot.values?.messages ?? []);
+  const questions = readPendingQuestions(interrupts);
+  if (asked.length === 0 && questions.length === 0) {
+    return { ok: false, error: "Nothing in this thread is waiting for an answer." };
+  }
+
+  const resume: Record<string, unknown> = {};
+  let outcomes: Record<string, ElicitationAction> = {};
+  if (asked.length > 0 || input.answers) {
+    const resolved = resolveElicitationAnswers({ pending: asked, answers: input.answers ?? {} });
+    if (!resolved.ok) return resolved;
+    Object.assign(resume, resolved.resume);
+    outcomes = resolved.outcomes;
+  }
+  if (questions.length > 0 || input.questions) {
+    const resolved = resolveQuestionAnswers({ pending: questions, answers: input.questions ?? {} });
+    if (!resolved.ok) return resolved;
+    Object.assign(resume, resolved.resume);
+  }
+  return { ok: true, command: toAnswersResume(resume), outcomes };
 }
 
 /** The owner's answers to a server's questions -> the resume, plus each call's outcome. */
