@@ -457,7 +457,8 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   `RUN_STATUS`, `tagClass`. `/tasks` and the run page are built from them; use them for new
   screens (Home) rather than one-off styles. **`ApprovalCard`** (`src/components/ui/approvalCard.tsx`) is
   the amber border + 4px `--brand-soft` ring for anything that stops on the owner: the chat's
-  approval card, `ElicitationCard` and runs waiting on `/tasks` all render through it.
+  approval card, `ElicitationCard`, `QuestionCard` (Cameron's `ask_owner` question on the run
+  page) and runs waiting on `/tasks` all render through it.
 - **Context Providers**: `UISettingsContext` (UI state + model settings persisted to `localStorage`
   under `agent_model_settings`). The active thread is NOT in a context — it is derived from the URL
   by `useActiveThreadId()`, so there is one source of truth.

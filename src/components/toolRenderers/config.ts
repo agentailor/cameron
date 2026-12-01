@@ -32,6 +32,7 @@ export type ResultRenderer =
   | "txnRows"
   | "document"
   | "memory"
+  | "answer"
   | "json";
 
 export interface ToolRenderers {
@@ -76,8 +77,8 @@ export const TOOL_RENDERERS: Record<string, ToolRenderers> = {
   forget: { args: "fields", result: "memory", open: "ok" },
   // The rows arrive as an artifact, not in the result content — see ToolActivityGroup.
   render_chart: { args: "sql", result: "chart" },
-  // A question and its answer; its own view comes with the run page's question card.
-  ask_owner: { args: "fields", result: "json", open: true },
+  // The question and the owner's answer, kept in view: it steered what the run did next.
+  ask_owner: { args: "fields", result: "answer", open: true },
 };
 
 const FALLBACK: ToolRenderers = { args: "json", result: "json" };

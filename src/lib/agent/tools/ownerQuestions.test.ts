@@ -69,14 +69,24 @@ describe("ask_owner", () => {
       new Command({ resume: { [paused.interrupt.id!]: { action: "answer", choice: "CREDIT" } } }),
       paused.config,
     );
-    expect(JSON.parse(done.result)).toEqual({ ok: true, answered: true, choice: "CREDIT" });
+    expect(JSON.parse(done.result)).toEqual({
+      ok: true,
+      answered: true,
+      question: ASK.question,
+      choice: "CREDIT",
+    });
 
     paused = await pausedOn(ASK);
     done = await paused.graph.invoke(
       new Command({ resume: { [paused.interrupt.id!]: { action: "answer", text: " Split " } } }),
       paused.config,
     );
-    expect(JSON.parse(done.result)).toEqual({ ok: true, answered: true, text: "Split" });
+    expect(JSON.parse(done.result)).toEqual({
+      ok: true,
+      answered: true,
+      question: ASK.question,
+      text: "Split",
+    });
   });
 
   it("tells the agent the owner declined", async () => {

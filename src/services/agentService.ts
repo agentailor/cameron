@@ -6,6 +6,7 @@ import { getHistory, getPendingInterrupts } from "@/lib/agent/memory";
 import { HumanMessage } from "@langchain/core/messages";
 import { readPendingBatch } from "./approvalDecisions";
 import { readPendingElicitations, type RawInterrupt } from "./elicitationAnswers";
+import { readPendingQuestions } from "./ownerQuestionAnswers";
 import type { ElicitationAction } from "@/lib/mcp/elicitation";
 import { buildElicitationResume, buildResumeCommand, pendingElicitationsOf } from "./resumeInputs";
 import { ELICITATION_OUTCOMES_KEY } from "@/lib/agent/elicitationNotes";
@@ -116,11 +117,18 @@ export async function fetchThreadHistory(threadId: string): Promise<MessageRespo
     const batch = readPendingBatch({ tasks: [{ interrupts }], values: { messages: history } });
     const pendingIds = batch.actionRequests.length > 0 ? batch.pausedCalls.map((c) => c.id) : [];
     const asked = readPendingElicitations(interrupts as RawInterrupt[], history);
+    const questions = readPendingQuestions(interrupts as RawInterrupt[]);
     const messages = markPendingCalls(projectHistory(history), pendingIds);
-    if (asked.length > 0) {
+    if (asked.length > 0 || questions.length > 0) {
+      const first = asked[0]?.interruptId ?? questions[0].interruptId;
       messages.push({
         type: "ai",
-        data: { id: `elicit-${asked[0].interruptId}`, content: "", pendingElicitations: asked },
+        data: {
+          id: `elicit-${first}`,
+          content: "",
+          ...(asked.length > 0 ? { pendingElicitations: asked } : {}),
+          ...(questions.length > 0 ? { pendingQuestions: questions } : {}),
+        },
       });
     }
     // Cleared when the next run starts, so a saved failure is always about the end of the thread.

@@ -162,11 +162,13 @@ const RunStatus = ({ run }: { run: TaskRunView }) => {
 };
 
 const pauseNote = (run: TaskRunView) =>
-  run.pauseReason === "server_request"
-    ? "a connected server is asking for your permission"
-    : run.pauseReason === "approval"
-      ? "an action needs your approval"
-      : "waiting for you";
+  run.pauseReason === "question"
+    ? "Cameron has a question for you"
+    : run.pauseReason === "server_request"
+      ? "a connected server is asking for your permission"
+      : run.pauseReason === "approval"
+        ? "an action needs your approval"
+        : "waiting for you";
 
 /** Runs paused on the owner (an approval, or a server's question): the one thing needing them. */
 const WaitingForYou = ({ runs }: { runs: TaskRunView[] }) => {

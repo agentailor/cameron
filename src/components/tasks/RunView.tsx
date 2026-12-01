@@ -18,12 +18,18 @@ import {
   resumeRun,
   runQueryKey,
 } from "@/lib/tasks/client";
-import { buildThreadItems, pendingElicitationsIn } from "@/services/toolActivity";
+import {
+  buildThreadItems,
+  pendingElicitationsIn,
+  pendingQuestionsIn,
+} from "@/services/toolActivity";
 import type { ToolActivity } from "@/services/toolActivity";
 import type { ElicitationResponses, PendingElicitation } from "@/lib/mcp/elicitation";
+import type { OwnerAnswer, PendingQuestion } from "@/lib/questions/ownerQuestion";
 import type {
   ApprovalDecision,
   ElicitationCallbacks,
+  QuestionCallbacks,
   RecordedDecision,
   ToolApprovalCallbacks,
 } from "@/types/message";
@@ -33,6 +39,7 @@ import MessageList from "@/components/MessageList";
 import { MessageMarkdown } from "@/components/MessageMarkdown";
 import { ToolActivityGroupCard } from "@/components/ToolActivityGroup";
 import { ElicitationCard } from "@/components/ElicitationCard";
+import { QuestionCard } from "@/components/QuestionCard";
 import { PageBar, Panel, RUN_STATUS, Status, monoLabel, panelRow } from "@/components/ui/panel";
 import { primaryButton } from "@/components/ui/formStyles";
 import { RunWrites } from "./RunWrites";
@@ -46,19 +53,24 @@ const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 const pauseLine = (run: TaskRunView) =>
-  run.pauseReason === "server_request"
-    ? "A connected server is asking you something before a call can finish."
-    : run.pauseReason === "approval"
-      ? "Cameron stopped before an action that needs your approval."
-      : "This run is waiting for you.";
+  run.pauseReason === "question"
+    ? "Cameron has a question only you can answer before it goes on."
+    : run.pauseReason === "server_request"
+      ? "A connected server is asking you something before a call can finish."
+      : run.pauseReason === "approval"
+        ? "Cameron stopped before an action that needs your approval."
+        : "This run is waiting for you.";
 
-/** The gated calls and server questions the run is paused on, from the marked messages. */
+/** The gated calls and questions the run is paused on, from the marked messages. */
 function pendingOf(detail: TaskRunDetail | null | undefined): {
   calls: ToolActivity[];
   questions: PendingElicitation[];
   asking: ToolActivity[];
+  ownerQuestions: PendingQuestion[];
 } {
-  if (!detail || detail.run.status !== "paused") return { calls: [], questions: [], asking: [] };
+  if (!detail || detail.run.status !== "paused") {
+    return { calls: [], questions: [], asking: [], ownerQuestions: [] };
+  }
   const activities = buildThreadItems(detail.messages).flatMap((i) =>
     i.kind === "tools" ? i.activities : [],
   );
@@ -66,6 +78,7 @@ function pendingOf(detail: TaskRunDetail | null | undefined): {
     calls: activities.filter((a) => a.isPending && a.isGated),
     questions: pendingElicitationsIn(detail.messages),
     asking: activities.filter((a) => a.elicitation),
+    ownerQuestions: pendingQuestionsIn(detail.messages),
   };
 }
 
@@ -86,6 +99,7 @@ export function RunView({ runId }: { runId: string }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const [decisions, setDecisions] = useState<Record<string, RecordedDecision>>({});
   const [answers, setAnswers] = useState<Record<string, ElicitationResponses>>({});
+  const [ownerAnswers, setOwnerAnswers] = useState<Record<string, OwnerAnswer>>({});
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -104,6 +118,7 @@ export function RunView({ runId }: { runId: string }) {
     if (status !== "paused") {
       setDecisions({});
       setAnswers({});
+      setOwnerAnswers({});
     }
     void queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
   }, [status, queryClient]);
@@ -111,9 +126,14 @@ export function RunView({ runId }: { runId: string }) {
   const pending = useMemo(() => pendingOf(data), [data]);
   const callIds = pending.calls.map((c) => c.callId);
   const questionIds = pending.questions.map((q) => q.interruptId);
+  const ownerIds = pending.ownerQuestions.map((q) => q.interruptId);
   const undecided = callIds.filter((id) => !decisions[id]).length;
-  const unanswered = questionIds.filter((id) => !answers[id]).length;
-  const asksQuestions = questionIds.length > 0;
+  // A server's questions and Cameron's are answered together, in one resume.
+  const unanswered =
+    questionIds.filter((id) => !answers[id]).length +
+    ownerIds.filter((id) => !ownerAnswers[id]).length;
+  const asked = questionIds.length + ownerIds.length;
+  const asksQuestions = asked > 0;
   const ready = asksQuestions ? unanswered === 0 : callIds.length > 0 && undecided === 0;
 
   if (isLoading) {
@@ -177,12 +197,34 @@ export function RunView({ runId }: { runId: string }) {
     busy: sending,
   };
 
+  const questionCallbacks: QuestionCallbacks = {
+    onAnswer: (id, answer) => setOwnerAnswers((a) => ({ ...a, [id]: answer })),
+    onChange: (id) =>
+      setOwnerAnswers((a) => {
+        const rest = { ...a };
+        delete rest[id];
+        return rest;
+      }),
+    answered: Object.fromEntries(
+      Object.entries(ownerAnswers).map(([id, answer]) => [id, { answer, sent: false }]),
+    ),
+    unanswered,
+    busy: sending,
+  };
+
   async function resume() {
     if (!ready || sending) return;
     setSending(true);
     setRefusal(null);
     const body = asksQuestions
-      ? { answers: Object.fromEntries(questionIds.map((id) => [id, answers[id]])) }
+      ? {
+          ...(questionIds.length > 0 && {
+            answers: Object.fromEntries(questionIds.map((id) => [id, answers[id]])),
+          }),
+          ...(ownerIds.length > 0 && {
+            questions: Object.fromEntries(ownerIds.map((id) => [id, ownerAnswers[id]])),
+          }),
+        }
       : { decisions: Object.fromEntries(callIds.map((id) => [id, decisions[id].decision])) };
     const result = await resumeRun(runId, body);
     if (!result.ok) {
@@ -190,6 +232,7 @@ export function RunView({ runId }: { runId: string }) {
       setRefusal(result.error);
       setDecisions({});
       setAnswers({});
+      setOwnerAnswers({});
     }
     await queryClient.invalidateQueries({ queryKey: runQueryKey(runId) });
     setSending(false);
@@ -287,6 +330,9 @@ export function RunView({ runId }: { runId: string }) {
                     elicitationCallbacks={elicitationCallbacks}
                   />
                 )}
+                {pending.ownerQuestions.map((q) => (
+                  <QuestionCard key={q.interruptId} pending={q} callbacks={questionCallbacks} />
+                ))}
                 {unmatched.map((q) => (
                   <ElicitationCard
                     key={q.interruptId}
@@ -294,7 +340,7 @@ export function RunView({ runId }: { runId: string }) {
                     callbacks={elicitationCallbacks}
                   />
                 ))}
-                {callIds.length + questionIds.length === 0 && (
+                {callIds.length + asked === 0 && (
                   <p className="text-muted-foreground m-0 text-sm">
                     Nothing here can be answered: reload, or check the transcript.
                   </p>
@@ -303,19 +349,24 @@ export function RunView({ runId }: { runId: string }) {
                 <div className="border-border bg-card flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3.5 py-2.5">
                   <span className="text-muted-foreground font-mono text-[11px]">
                     {asksQuestions
-                      ? `${questionIds.length - unanswered} of ${questionIds.length} answered`
+                      ? `${asked - unanswered} of ${asked} answered`
                       : `${callIds.length - undecided} of ${callIds.length} decided`}
                     {!asksQuestions && callIds.length > 1 && " · a denial sends the step back"}
                   </span>
-                  {asksQuestions && Object.keys(answers).length > 0 && !sending && (
-                    <button
-                      type="button"
-                      onClick={() => setAnswers({})}
-                      className="text-muted-foreground hover:text-foreground cursor-pointer font-mono text-[11px] underline underline-offset-2"
-                    >
-                      change answers
-                    </button>
-                  )}
+                  {asksQuestions &&
+                    Object.keys(answers).length + Object.keys(ownerAnswers).length > 0 &&
+                    !sending && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAnswers({});
+                          setOwnerAnswers({});
+                        }}
+                        className="text-muted-foreground hover:text-foreground cursor-pointer font-mono text-[11px] underline underline-offset-2"
+                      >
+                        change answers
+                      </button>
+                    )}
                   <button
                     type="button"
                     disabled={!ready || sending}

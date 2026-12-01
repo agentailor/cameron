@@ -3,6 +3,7 @@ import type {
   ElicitationResponses,
   PendingElicitation,
 } from "@/lib/mcp/elicitation";
+import type { OwnerAnswer, PendingQuestion } from "@/lib/questions/ownerQuestion";
 
 export interface Thread {
   id: string;
@@ -88,6 +89,8 @@ export interface AIMessageData {
    * call paused this way already passed the approval gate, so it is never in `pendingToolCallIds`.
    */
   pendingElicitations?: PendingElicitation[];
+  /** Cameron's own questions (`ask_owner`) a task run is paused on. Never approvals. */
+  pendingQuestions?: PendingQuestion[];
 }
 
 export interface ToolMessageData {
@@ -134,6 +137,17 @@ export interface ToolApprovalCallbacks {
 }
 
 /** The chat's side of a server's question (MCP elicitation); see ElicitationCard. */
+/** The run page's state for Cameron's questions (`ask_owner`), answered together on Resume. */
+export interface QuestionCallbacks {
+  onAnswer: (interruptId: string, answer: OwnerAnswer) => void;
+  onChange: (interruptId: string) => void;
+  /** Per interrupt id: the recorded answer, and whether it was sent. */
+  answered: Record<string, { answer: OwnerAnswer; sent: boolean }>;
+  /** Questions of either kind in this pause still without an answer. */
+  unanswered: number;
+  busy: boolean;
+}
+
 export interface ElicitationCallbacks {
   onAnswer: (interruptId: string, responses: ElicitationResponses) => void;
   /** Per interrupt id: whether an answer is recorded, and whether it was sent. */

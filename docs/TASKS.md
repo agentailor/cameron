@@ -188,8 +188,8 @@ there is `task_run.summary`, saved when the run settles (the end of `executeTask
 ## Resuming a paused run
 
 The package never resumes; Cameron does, on the server. The run page shows what the run is paused
-on: each gated call on its own approval card (one decision per call, as in chat), or a connected
-server's question on `ElicitationCard`. Nothing is sent until every call is decided (or every
+on: each gated call on its own approval card (one decision per call, as in chat), or questions:
+a connected server's on `ElicitationCard`, Cameron's own on `QuestionCard`. Nothing is sent until every call is decided (or every
 question answered) and the owner presses **Resume run**. Then `POST /api/tasks/runs/{id}/resume`
 (`lib/tasks/resumeRun.ts` over the pure `resume.ts`):
 

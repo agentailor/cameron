@@ -32,6 +32,8 @@ export function summarizeResult(content: string, toolName?: string): string | nu
         ? `${p.matched} transactions`
         : `${p.returned} of ${p.matched} transactions`;
     }
+    if (p.declined === true) return "declined";
+    if (p.answered === true) return "answered";
     if (p.ok === true) return toolName && !isGatedTool(toolName) ? "ok" : "written";
     return null;
   } catch {
@@ -50,6 +52,7 @@ export function summarizeActivities(activities: ToolActivity[]): string {
 
   const [only] = activities;
   if (only.isPending) return "awaiting approval";
+  if (only.question) return `${only.name} · waiting for your answer`;
   if (!only.result) return only.isUnfinished ? `${only.name} · did not finish` : "running…";
 
   const gist = summarizeResult(contentToString(only.result.data?.content), only.name);

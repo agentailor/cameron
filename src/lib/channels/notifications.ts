@@ -18,6 +18,7 @@ const FOOTER = "Cameron · email never approves anything; decisions are made in 
 const WAITING_ON: Record<string, string> = {
   approval: "It needs your approval to continue.",
   server_request: "A connected server asked a question only you can answer.",
+  question: "Cameron has a question for you.",
 };
 
 export function runUrl(appUrl: string, runId: string): string {

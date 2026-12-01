@@ -2,15 +2,16 @@ import type { HomeResponse, WriteCounts } from "@/types/home";
 
 /** Pure: what Home says about runs and when it shows at all. See docs/UI.md. */
 
-/** A paused run's tag: an approval, or a connected server's question (an answer, never an approval). */
+/** A paused run's tag: an approval, or a question from Cameron or a server (never an approval). */
 export function needsYouTag(pauseReason: string | null): "APPROVE" | "ANSWER" | "REVIEW" {
-  if (pauseReason === "server_request") return "ANSWER";
+  if (pauseReason === "server_request" || pauseReason === "question") return "ANSWER";
   if (pauseReason === "approval") return "APPROVE";
   return "REVIEW";
 }
 
 export function pauseLine(pauseReason: string | null): string {
   const tag = needsYouTag(pauseReason);
+  if (pauseReason === "question") return "Cameron has a question for you";
   if (tag === "ANSWER") return "a connected server is asking you something";
   if (tag === "APPROVE") return "an action needs your approval";
   return "waiting for you";

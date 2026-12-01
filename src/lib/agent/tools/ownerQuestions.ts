@@ -39,11 +39,19 @@ export const askOwner = tool(
       responseSchema: answerSchemaFor(question),
     }) as OwnerAnswer;
 
+    // The question rides along so the transcript's record reads on its own.
+    const asked = { question: question.question };
     if (answer.action === "decline") {
-      return JSON.stringify({ ok: true, answered: false, declined: true, message: DECLINED });
+      return JSON.stringify({
+        ok: true,
+        answered: false,
+        declined: true,
+        ...asked,
+        message: DECLINED,
+      });
     }
     const given = "choice" in answer ? { choice: answer.choice } : { text: answer.text };
-    return JSON.stringify({ ok: true, answered: true, ...given });
+    return JSON.stringify({ ok: true, answered: true, ...asked, ...given });
   },
   {
     name: "ask_owner",

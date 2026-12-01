@@ -3,6 +3,7 @@ import {
   buildThreadItems,
   pendingApprovalIds,
   pendingElicitationsIn,
+  pendingQuestionsIn,
   type ToolActivityGroup,
 } from "./toolActivity";
 import { summarizeActivities } from "./toolSummary";
@@ -361,5 +362,71 @@ describe("server questions (MCP elicitation)", () => {
     ];
     const [activity] = groups(buildThreadItems(messages))[0].activities;
     expect(activity.elicitation).toBeUndefined();
+  });
+});
+
+describe("Cameron's questions (ask_owner)", () => {
+  const pending = {
+    interruptId: "int-q",
+    toolCallId: "q1",
+    question: {
+      type: "owner_question" as const,
+      kind: "choice" as const,
+      toolCallId: "q1",
+      question: "Which account?",
+      options: [{ label: "CREDIT" }, { label: "CHECKING" }],
+      allowOwnAnswer: true,
+    },
+  };
+  const marker: MessageResponse = {
+    type: "ai",
+    data: { id: "elicit-int-q", content: "", pendingQuestions: [pending] },
+  };
+
+  it("puts the question on its call, never as an approval or an unfinished call", () => {
+    const messages = [ai("a1", "", [call("ask_owner", "q1")]), marker];
+    expect(pendingQuestionsIn(messages)).toEqual([pending]);
+    const [activity] = groups(buildThreadItems(messages, { settled: true }))[0].activities;
+    expect(activity.question).toEqual(pending);
+    expect(activity.isPending).toBe(false);
+    expect(activity.isUnfinished).toBe(false);
+    expect(pendingApprovalIds(messages)).toEqual([]);
+    expect(summarizeActivities([activity])).toBe("ask_owner · waiting for your answer");
+  });
+
+  it("drops the question once the call has its answer", () => {
+    const messages = [
+      ai("a1", "", [call("ask_owner", "q1")]),
+      marker,
+      toolResult("q1", "ask_owner", '{"ok":true,"answered":true,"choice":"CREDIT"}'),
+    ];
+    const [activity] = groups(buildThreadItems(messages))[0].activities;
+    expect(activity.question).toBeUndefined();
+    expect(summarizeActivities([activity])).toBe("ask_owner · answered");
+  });
+
+  it("says when the owner declined", () => {
+    const messages = [
+      ai("a1", "", [call("ask_owner", "q1")]),
+      toolResult("q1", "ask_owner", '{"ok":true,"answered":false,"declined":true}'),
+    ];
+    const [activity] = groups(buildThreadItems(messages))[0].activities;
+    expect(summarizeActivities([activity])).toBe("ask_owner · declined");
+  });
+
+  it("keeps a server's question and Cameron's on one marker", () => {
+    const both: MessageResponse = {
+      type: "ai",
+      data: {
+        id: "elicit-int-1",
+        content: "",
+        pendingElicitations: [
+          { interruptId: "int-1", server: "mail", tool: "search", requests: {} },
+        ],
+        pendingQuestions: [pending],
+      },
+    };
+    expect(pendingQuestionsIn([both])).toEqual([pending]);
+    expect(pendingElicitationsIn([both])).toHaveLength(1);
   });
 });

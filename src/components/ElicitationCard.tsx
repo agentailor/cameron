@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import { ExternalLink, MessageSquareWarning } from "lucide-react";
 import type { ElicitationCallbacks } from "@/types/message";
 import {
@@ -19,6 +19,7 @@ import {
 import { field as inputClass, primaryButton } from "@/components/ui/formStyles";
 import { secondaryButton } from "@/components/connections/styles";
 import { ApprovalCard } from "@/components/ui/approvalCard";
+import { BoldOnlyText } from "@/components/ui/boldOnlyText";
 
 /**
  * A connected server's question in the middle of a tool call (MCP elicitation). The call already
@@ -26,21 +27,6 @@ import { ApprovalCard } from "@/components/ui/approvalCard";
  * Its message is the server's text and may quote untrusted content (an email subject, say), so
  * only `**bold**` is rendered — never links, images or HTML.
  */
-
-function ServerText({ text }: { text: string }) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return (
-    <p className="text-foreground text-sm break-words whitespace-pre-wrap">
-      {parts.map((part, i) =>
-        /^\*\*[^*]+\*\*$/.test(part) ? (
-          <strong key={i}>{part.slice(2, -2)}</strong>
-        ) : (
-          <React.Fragment key={i}>{part}</React.Fragment>
-        ),
-      )}
-    </p>
-  );
-}
 
 /** A form whose only field is one choice: each choice is a button that answers at once. */
 function singleChoice(request: FormRequest) {
@@ -187,7 +173,7 @@ export function ElicitationCard({
 
         {requests.map(([key, request]) => (
           <div key={key} className="border-border space-y-3 rounded-md border px-3.5 py-3">
-            <ServerText text={request.message} />
+            <BoldOnlyText text={request.message} />
             {isUrlRequest(request) ? (
               <a
                 href={request.url}

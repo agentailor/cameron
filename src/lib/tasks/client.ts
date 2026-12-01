@@ -11,6 +11,7 @@ import type { ApprovalDecision } from "@/types/message";
 import type { RunWriteView } from "@/types/runWrite";
 import type { HomeResponse } from "@/types/home";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
+import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
 
 export const TASKS_QUERY_KEY = ["tasks"] as const;
 
@@ -99,7 +100,9 @@ export async function fetchRun(id: string): Promise<TaskRunDetail | null> {
 /** Resume a paused run on the server: every pending decision, or every answer. */
 export function resumeRun(
   id: string,
-  body: { decisions: Record<string, ApprovalDecision> } | { answers: ElicitationAnswers },
+  body:
+    | { decisions: Record<string, ApprovalDecision> }
+    | { answers?: ElicitationAnswers; questions?: QuestionAnswers },
 ) {
   return send<{ status: "running" }>(
     `/api/tasks/runs/${encodeURIComponent(id)}/resume`,

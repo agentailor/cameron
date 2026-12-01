@@ -9,6 +9,7 @@ import { TransactionRows, NotValidated } from "./TransactionRows";
 import { DocumentReading } from "./DocumentReading";
 import { DocumentLogPreview } from "./DocumentLogPreview";
 import { MemoryNotice, isMemoryChange } from "./MemoryNotice";
+import { QuestionAnswer, isQuestionAnswer } from "./QuestionAnswer";
 
 /**
  * Dispatch from the catalog in `config.ts` to a component. A tool with no entry renders as JSON.
@@ -115,6 +116,7 @@ export const ToolResult = ({ toolName, content }: { toolName?: string; content: 
     if (kind === "txnRows" && Array.isArray(p.transactions)) return <TransactionRows payload={p} />;
     if (kind === "document" && typeof p.kind === "string") return <DocumentReading payload={p} />;
     if (kind === "memory" && isMemoryChange(p)) return <MemoryNotice payload={p} />;
+    if (kind === "answer" && isQuestionAnswer(p)) return <QuestionAnswer payload={p} />;
   }
 
   return <Json value={parsed} />;
