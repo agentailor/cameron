@@ -22,6 +22,8 @@ function toDomain(row: Row): ChannelSetting {
     notifyNeedsYou: row.notifyNeedsYou,
     notifyFailed: row.notifyFailed,
     includeFigures: row.includeFigures,
+    redactLinks: row.redactLinks,
+    redactEmails: row.redactEmails,
     notifiedThrough: row.notifiedThrough ? columnToDate(row.notifiedThrough) : null,
   };
 }
@@ -37,6 +39,8 @@ export function defaultSetting(channel: string): ChannelSetting {
     notifyNeedsYou: true,
     notifyFailed: true,
     includeFigures: false,
+    redactLinks: true,
+    redactEmails: true,
     notifiedThrough: null,
   };
 }

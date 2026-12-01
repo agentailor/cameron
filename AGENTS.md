@@ -340,10 +340,11 @@ database client, no LangChain, no dependencies.
   claims the run (`claimChannelRun`), fixes the email grants and runs the agent on a message from
   `emailRunText` (`inboundMessage.ts`): who sent it, what runs without asking, and the body framed
   as DATA, since a forwarded receipt can carry instructions.
-  **Every link and email address in the subject and body is redacted** (`redactEmailText`):
-  a receipt's download link is a signed URL anyone can open, a forward or a quote carries the
-  owner's, Cameron's and the vendor's addresses, the agent needs none of them, and a useful one
-  can't be told apart from the rest reliably. Attachments are read as they are. **A reply in a conversation already on
+  **Every link and email address in the subject and body is redacted** (`redactText` in
+  `src/lib/privacy/redact.ts`, per `channel_setting.redact_links` / `redact_emails`, both on by
+  default): a receipt's download link is a signed URL anyone can open, a forward or a quote
+  carries the owner's, Cameron's and the vendor's addresses, the agent needs none of them, and a
+  useful one can't be told apart from the rest reliably. Attachments are read as they are. **A reply in a conversation already on
   its thread** gets a short frame and loses the conversation it quotes (`stripQuotedReply`: `>`
   lines and the attribution above them); a first email keeps its quotes, since a forward's quote
   can be the receipt. **How approval looks to the agent** is one shared sentence,
@@ -620,6 +621,12 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
   spawning a process), so nothing connects on page load and no tool count is stored — a stored count
   goes stale while looking current. Failures are typed (`auth_required`, `invalid_config`, `timeout`,
   `connect_failed`), never an empty list.
+- **A server's results can be redacted** before the model reads them, per server (links and/or
+  email addresses, both off by default; `mcp_server.redact_links` / `redact_emails`, migration
+  `0022`, checkboxes on its card): `createToolResolver` (`pool.ts`) wraps the resolved tool in
+  `redactingTool` (`redactResults.ts`), which redacts every string in the result and artifact,
+  keeping ids, numbers and shape. App side only: the disclosure package knows nothing of it.
+  [docs/PRIVACY.md](docs/PRIVACY.md).
 - `toServerConfig()` (`src/lib/mcp/serverConfig.ts`) turns a row into a client config, and
   `openSession()` (`src/lib/mcp/connector.ts`) connects it for BOTH the agent and the probe, so
   the page connects exactly the way the agent will.

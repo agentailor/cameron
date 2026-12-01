@@ -47,6 +47,8 @@ const makeServer = (overrides: Partial<MCPServer> = {}): MCPServer => ({
   oauthState: null,
   oauthStatus: "REQUIRED",
   oauthClient: null,
+  redactLinks: false,
+  redactEmails: false,
   createdAt: new Date(0),
   updatedAt: new Date(0),
   ...overrides,

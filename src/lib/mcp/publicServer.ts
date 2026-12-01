@@ -22,6 +22,8 @@ export interface PublicMCPServer {
   requiresAuth: boolean | null;
   oauthStatus: string | null;
   oauthClient: PublicOAuthClient | null;
+  redactLinks: boolean;
+  redactEmails: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,6 +43,8 @@ export function toPublicServer(server: MCPServer): PublicMCPServer {
     requiresAuth: server.requiresAuth,
     oauthStatus: server.oauthStatus,
     oauthClient: toPublicOAuthClient(server.oauthClient),
+    redactLinks: server.redactLinks,
+    redactEmails: server.redactEmails,
     createdAt: server.createdAt,
     updatedAt: server.updatedAt,
   };

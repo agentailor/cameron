@@ -33,6 +33,8 @@ function setting(overrides: Partial<ChannelSetting> = {}): ChannelSetting {
     notifyNeedsYou: true,
     notifyFailed: true,
     includeFigures: false,
+    redactLinks: true,
+    redactEmails: true,
     notifiedThrough: null,
     ...overrides,
   };
@@ -66,6 +68,8 @@ describe("parseEmailSettings", () => {
       notifyNeedsYou: true,
       notifyFailed: true,
       includeFigures: false,
+      redactLinks: true,
+      redactEmails: true,
     });
   });
 

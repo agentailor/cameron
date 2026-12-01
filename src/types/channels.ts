@@ -12,6 +12,9 @@ export interface ChannelSetting {
   notifyFailed: boolean;
   /** Off: alerts carry a headline and a link. On: also the figures. */
   includeFigures: boolean;
+  /** Links and email addresses removed from an inbound message before the agent reads it. */
+  redactLinks: boolean;
+  redactEmails: boolean;
   /** The outbox has emailed about every run whose status changed up to here. */
   notifiedThrough: Date | null;
 }

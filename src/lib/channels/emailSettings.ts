@@ -78,6 +78,8 @@ export function parseEmailSettings(input: {
   notifyNeedsYou?: unknown;
   notifyFailed?: unknown;
   includeFigures?: unknown;
+  redactLinks?: unknown;
+  redactEmails?: unknown;
 }): ChannelSettingsInput {
   const ownerAddresses = parseOwnerAddresses(input.ownerAddresses);
   const rawChannel = typeof input.channelAddress === "string" ? input.channelAddress : "";
@@ -102,6 +104,8 @@ export function parseEmailSettings(input: {
     notifyNeedsYou: flag(input.notifyNeedsYou, true),
     notifyFailed: flag(input.notifyFailed, true),
     includeFigures: flag(input.includeFigures, false),
+    redactLinks: flag(input.redactLinks, true),
+    redactEmails: flag(input.redactEmails, true),
   };
 }
 

@@ -119,6 +119,9 @@ export async function PATCH(request: Request) {
     if (description !== undefined) patch.description = description.trim() || null;
     if (type !== undefined) patch.type = type as MCPServerType;
     if (enabled !== undefined) patch.enabled = enabled;
+    // Applied to results when a call returns, so no reconnect is needed.
+    if (parsed.data.redactLinks !== undefined) patch.redactLinks = parsed.data.redactLinks;
+    if (parsed.data.redactEmails !== undefined) patch.redactEmails = parsed.data.redactEmails;
 
     const before =
       url !== undefined || client.value !== undefined || type === "stdio"

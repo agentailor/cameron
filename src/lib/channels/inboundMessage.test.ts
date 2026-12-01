@@ -7,8 +7,6 @@ import {
   emailRunText,
   emailThreadTitle,
   htmlToText,
-  redactAddresses,
-  redactEmailText,
   stripQuotedReply,
 } from "./inboundMessage";
 
@@ -187,30 +185,31 @@ describe("stripQuotedReply", () => {
   });
 });
 
-it("redactAddresses leaves text without an address alone", () => {
-  expect(redactAddresses("Paid $4 at 10:30 @ GitHub")).toBe("Paid $4 at 10:30 @ GitHub");
-  expect(redactAddresses("mailto:a.b@c.dev")).toBe("mailto:[email address]");
-});
+describe("emailRunText redaction", () => {
+  const message = { subject: "Receipt", text: "Pay at https://pay.example/x or ask a@b.example" };
 
-describe("redactEmailText", () => {
-  it("replaces every link, signed downloads and trackers included", () => {
-    const text =
-      "Download receipt https://58.email.stripe.com/CL0/https:%2F%2Fdashboard.stripe.com%2Freceipts" +
-      "%2Fpdf%3Fs=em/1/0100=452 Download invoice\n" +
-      "Questions? Visit our support site https://help.example.com or www.example.com/help.";
-    expect(redactEmailText(text)).toBe(
-      "Download receipt [link] Download invoice\n" +
-        "Questions? Visit our support site [link] or [link].",
-    );
+  it("redacts links and addresses by default, and says so", () => {
+    const text = emailRunText({ message, granted: [], skipped: [] });
+    expect(text).toContain("Pay at [link] or ask [email address]");
+    expect(text).toContain("Email addresses and links in it are redacted.");
   });
 
-  it("redacts links before addresses, so a link holding an @ goes whole", () => {
-    expect(
-      redactEmailText("See https://x.example/u/me@example.com?a=1 or mail me@example.com"),
-    ).toBe("See [link] or mail [email address]");
-  });
-
-  it("keeps a link inside parentheses or brackets apart from them", () => {
-    expect(redactEmailText("(https://a.example/x) [https://b.example]")).toBe("([link]) [[link]]");
+  it("follows the owner's settings, and says only what was removed", () => {
+    const linksOnly = emailRunText({
+      message,
+      granted: [],
+      skipped: [],
+      redaction: { links: true, emails: false },
+    });
+    expect(linksOnly).toContain("Pay at [link] or ask a@b.example");
+    expect(linksOnly).toContain(" Links in it are redacted.");
+    const none = emailRunText({
+      message,
+      granted: [],
+      skipped: [],
+      redaction: { links: false, emails: false },
+    });
+    expect(none).toContain("https://pay.example/x");
+    expect(none).not.toContain("redacted");
   });
 });

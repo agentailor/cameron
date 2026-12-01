@@ -58,6 +58,8 @@ function toDomain(row: MCPServerRow): MCPServer {
     oauthState: row.oauthState,
     oauthStatus: row.oauthStatus,
     oauthClient: readPreregisteredClient(open(row.id, "oauth_client", row.oauthClient)),
+    redactLinks: row.redactLinks,
+    redactEmails: row.redactEmails,
     createdAt: columnToDate(row.createdAt),
     updatedAt: columnToDate(row.updatedAt),
   };
@@ -77,6 +79,8 @@ export interface CreateMCPServerInput {
   url?: string | null;
   headers?: unknown;
   oauthClient?: PreregisteredClient | null;
+  redactLinks?: boolean;
+  redactEmails?: boolean;
 }
 
 export interface UpdateMCPServerPatch {
@@ -90,6 +94,8 @@ export interface UpdateMCPServerPatch {
   url?: string | null;
   headers?: unknown;
   oauthClient?: PreregisteredClient | null;
+  redactLinks?: boolean;
+  redactEmails?: boolean;
 }
 
 export async function list(): Promise<MCPServer[]> {
@@ -135,6 +141,8 @@ export async function create(input: CreateMCPServerInput): Promise<MCPServer> {
         url: input.url ?? null,
         headers: seal(id, "headers", input.headers ?? null),
         oauthClient: seal(id, "oauth_client", input.oauthClient ?? null),
+        redactLinks: input.redactLinks ?? false,
+        redactEmails: input.redactEmails ?? false,
         createdAt: timestamp,
         updatedAt: timestamp,
       })

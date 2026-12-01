@@ -59,6 +59,8 @@ const toInput = (s: Settings): EmailSettingsInput => ({
   notifyNeedsYou: s.notifyNeedsYou,
   notifyFailed: s.notifyFailed,
   includeFigures: s.includeFigures,
+  redactLinks: s.redactLinks,
+  redactEmails: s.redactEmails,
 });
 
 const CheckResult = ({ check }: { check: EmailCheck }) =>
@@ -302,6 +304,40 @@ export const EmailSettingsView = () => {
         <p className={`${panelRow} text-muted-foreground text-xs`}>
           A task&apos;s summary is emailed only if you turn that on for the task.
         </p>
+      </Panel>
+
+      <Panel id="email-redaction" label="What Cameron reads of your mail">
+        {(
+          [
+            [
+              "redactLinks",
+              "Remove links",
+              "A receipt's download link often opens it for anyone. Cameron needs none to log it.",
+            ],
+            [
+              "redactEmails",
+              "Remove email addresses",
+              "Yours, Cameron's and the sender's, before the model reads the email.",
+            ],
+          ] as const
+        ).map(([key, title, detail]) => (
+          <div key={key} className={`${panelRow} flex items-center gap-3`}>
+            <Switch
+              on={draft[key]}
+              label={title}
+              onChange={(on) => {
+                const next = { ...draft, [key]: on };
+                setDraft(next);
+                save.mutate(next);
+              }}
+              disabled={save.isPending}
+            />
+            <div>
+              <p className="text-sm">{title}</p>
+              <p className="text-muted-foreground text-xs">{detail}</p>
+            </div>
+          </div>
+        ))}
       </Panel>
     </>
   );

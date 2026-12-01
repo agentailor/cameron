@@ -11,6 +11,8 @@ export function toEmailSettingsView(setting: ChannelSetting) {
     notifyNeedsYou: setting.notifyNeedsYou,
     notifyFailed: setting.notifyFailed,
     includeFigures: setting.includeFigures,
+    redactLinks: setting.redactLinks,
+    redactEmails: setting.redactEmails,
     apiKeyEnv: RESEND_API_KEY_ENV,
     apiKeySet: apiKey() !== null,
   };

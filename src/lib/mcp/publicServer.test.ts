@@ -20,6 +20,8 @@ const server: MCPServer = {
   oauthState: "STATE",
   oauthStatus: "CONNECTED",
   oauthClient: { clientId: "own", clientSecret: "OWN_SECRET", scope: "gmail.readonly" },
+  redactLinks: false,
+  redactEmails: false,
   createdAt: new Date(0),
   updatedAt: new Date(0),
 };

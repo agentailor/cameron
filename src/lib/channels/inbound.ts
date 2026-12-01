@@ -6,6 +6,7 @@ import { ensureAgent } from "@/lib/agent";
 import * as messageRepo from "@/lib/repositories/channelMessageRepository";
 import * as taskRepo from "@/lib/repositories/taskRepository";
 import * as threadRepo from "@/lib/repositories/threadRepository";
+import * as settingRepo from "@/lib/repositories/channelSettingRepository";
 import { processAttachmentsForAI } from "@/lib/storage/content";
 import { uploadFile } from "@/lib/storage/upload";
 import { grantsForRun } from "@/lib/tasks/scheduler";
@@ -108,7 +109,14 @@ export async function handleEmail(
 
     const { kept, skipped } = await readAttachments(message, ctx.signal);
     // A reply in a conversation already on its thread: the first frame and the quoted part are there.
-    const text = emailRunText({ message, granted, skipped, followUp: existing !== null });
+    const setting = await settingRepo.get(EMAIL_CHANNEL);
+    const text = emailRunText({
+      message,
+      granted,
+      skipped,
+      followUp: existing !== null,
+      redaction: { links: setting.redactLinks, emails: setting.redactEmails },
+    });
     // The same shape the chat sends: the text, then a fileKey reference per attachment.
     const content: string | Array<{ type: string; text?: string }> =
       kept.length > 0 ? [{ type: "text", text }, ...(await processAttachmentsForAI(kept))] : text;
