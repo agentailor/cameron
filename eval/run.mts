@@ -173,6 +173,8 @@ async function main() {
             baseUrl: MODEL.baseUrl,
             bypassApprovalForEval: !testCase.approval,
             ...(testCase.grants ? { preApprovedTools: [...testCase.grants] } : {}),
+            // A task run's agent, as the app builds it for task runs only.
+            ...(testCase.questions ? { askOwner: true } : {}),
             ...(testCase.mcp
               ? { mcpForEval: { servers: mockServers, resolveTool: mockResolveTool } }
               : {}),

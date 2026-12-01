@@ -52,7 +52,8 @@ enabled.
    on the run (`task_run.thread_id`) before calling the model, so a run that fails still links to
    what it wrote;
 2. sends one message: a short framing (`taskMessage` in `outcome.ts`: the owner is away, approvals
-   wait, don't ask questions, say what's missing and stop) followed by the brief verbatim. With
+   wait, a question goes through `ask_owner` (a sign-in too) because one written in the reply is
+   never answered) followed by the brief verbatim. With
    grants, the framing names the run's granted tools and asks the report to say which changes
    were made without asking: otherwise the agent reports a granted write as "submitted for
    approval" when it already ran. Briefs say nothing about approval;

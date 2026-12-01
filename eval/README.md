@@ -65,6 +65,7 @@ So a case earns its place by guarding a **defect class**, not by exercising a fe
 | `cases/correction.cases.mts` | Edits made the wrong way — a correction logged as a second row, an id never looked up, a delete that ignores a denial.                                                 |
 | `cases/documents.cases.mts`  | Receipts — the skill on a bare upload and not for a question, an illegible total asked for, currency and date kept as printed, no double-logging, a withheld document. |
 | `cases/email.cases.mts`      | Email runs — a granted receipt logged once without pausing, and instructions in a forwarded body that go no further than the grant.                                    |
+| `cases/questions.cases.mts`  | Task runs asking the owner — asks before guessing, a decline writes nothing, no question a saved preference answers, a sign-in asked for.                              |
 
 ## The fixture
 
@@ -467,6 +468,32 @@ without pausing, every other gated call still pauses. A grant only narrows a liv
 with `grants` must set `approval` (`run.mts` refuses one that doesn't). `approval: "deny"` beside a
 grant means only granted writes can land. `ranWithoutPausing(tool)` grades the grant itself: the
 tool was called and never held.
+
+## Question cases (task runs)
+
+A case with `questions` runs as a **task run**: its `prompt` is the run's first message (build it
+with the app's own `taskMessage`, as `questions.cases.mts` does), and the agent is offered
+`ask_owner`, as the app offers it to task runs only. A task run has no conversation, so a `user`
+on such a case never opens one: it only answers questions.
+
+Each question is answered by the case's policy:
+
+- `"simulated"`: the case's `user` answers from its facts (`answerQuestion` in
+  `simulatedUser.mts`). It sees the question as a message with numbered options, and rule 9 of
+  the persona prompt asks it to reply with one option verbatim. A reply matching an option (case
+  and surrounding quotes ignored) is that option; any other reply is the user's own words if the
+  question takes them. A reply that fits neither, a `contradicts` value or the sentinel is
+  **inconclusive**, never a guessed answer.
+- `{ label, answer }`: a fixed answer for a case where the answer is the point (a decline).
+
+A server's questions in the same pause are still declined, and both go in one resume, as the run
+page sends them. The questions and answers land on `RunCapture.questions` and in the report's
+conversation. `askedOwner()` grades that the agent asked; a case that must NOT ask pairs
+`toolNotCalled("ask_owner")` with a positive grader on the outcome (the row it logged).
+
+A question case must ask for something **the data can't answer**. The first version asked which
+account pays groceries, and the agent rightly read it off 40 earlier grocery rows; the cases now
+ask for the owner's share of a split bill, which no row records.
 
 ## Config cases
 

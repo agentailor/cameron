@@ -15,12 +15,19 @@ import {
   toElicitationResume,
   type RawInterrupt,
 } from "../src/services/elicitationAnswers.ts";
+import {
+  readPendingQuestions,
+  resolveQuestionAnswers,
+  toAnswersResume,
+} from "../src/services/ownerQuestionAnswers.ts";
 import type { PendingElicitation } from "../src/lib/mcp/elicitation.ts";
+import type { OwnerAnswer, PendingQuestion } from "../src/lib/questions/ownerQuestion.ts";
 import { ELICITATION_OUTCOMES_KEY } from "../src/lib/agent/elicitationNotes.ts";
 import { LIMITS } from "./config.mts";
-import { runSimulatedConversation } from "./simulatedUser.mts";
+import { answerQuestion, runSimulatedConversation } from "./simulatedUser.mts";
 import type {
   ApprovalPolicy,
+  AskedQuestion,
   ConversationTurn,
   EvalCase,
   Inconclusive,
@@ -87,14 +94,20 @@ async function pendingBatch(agent: Agent, threadId: string): Promise<PendingBatc
   return readPendingBatch(snapshot as GraphSnapshot);
 }
 
-/** A connected server's questions, read the way the app reads them. */
-async function pendingElicitations(agent: Agent, threadId: string): Promise<PendingElicitation[]> {
+/** A connected server's questions and Cameron's own, read the way the app reads them. */
+async function pendingQuestions(
+  agent: Agent,
+  threadId: string,
+): Promise<{ asked: PendingElicitation[]; owner: PendingQuestion[] }> {
   const snapshot = (await agent.graph.getState({ configurable: { thread_id: threadId } })) as {
     tasks?: { interrupts?: RawInterrupt[] }[];
     values?: { messages?: BaseMessage[] };
   };
   const interrupts = (snapshot.tasks ?? []).flatMap((t) => t.interrupts ?? []);
-  return readPendingElicitations(interrupts, snapshot.values?.messages ?? []);
+  return {
+    asked: readPendingElicitations(interrupts, snapshot.values?.messages ?? []),
+    owner: readPendingQuestions(interrupts),
+  };
 }
 
 const callsOf = (batch: PendingBatch): ToolCall[] =>
@@ -129,6 +142,9 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
   const toolResults: ToolResult[] = [];
   const interrupts: ToolCall[] = [];
   const interruptBatches: ToolCall[][] = [];
+  const questions: AskedQuestion[] = [];
+  // Set when a question couldn't be answered from the facts: the run is inconclusive, not graded.
+  let questionInconclusive: Inconclusive | undefined;
 
   let finalText = "";
   let pausedAtEnd = false;
@@ -201,16 +217,41 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
         if (testCase.approval && batch.actionRequests.length > 0) {
           result = await agent.invoke(resumeFor(testCase.approval, batch), config);
         } else {
-          const asked = await pendingElicitations(agent, threadId);
-          if (asked.length === 0) break;
-          const answers = declineAll(asked);
-          const resolved = resolveElicitationAnswers({ pending: asked, answers });
-          if (!resolved.ok) throw new Error(`elicitation decline refused: ${resolved.error}`);
-          const outcomes = { [ELICITATION_OUTCOMES_KEY]: resolved.outcomes };
-          result = await agent.invoke(toElicitationResume(resolved.resume), {
-            ...config,
-            configurable: { ...config.configurable, ...outcomes },
-          });
+          // A server's questions are declined; Cameron's are answered by the case's policy. Both
+          // go in one resume, as the run page sends them.
+          const { asked, owner } = await pendingQuestions(agent, threadId);
+          if (asked.length === 0 && owner.length === 0) break;
+          const resume: Record<string, unknown> = {};
+          let outcomes = {};
+          if (asked.length > 0) {
+            const resolved = resolveElicitationAnswers({
+              pending: asked,
+              answers: declineAll(asked),
+            });
+            if (!resolved.ok) throw new Error(`elicitation decline refused: ${resolved.error}`);
+            Object.assign(resume, resolved.resume);
+            outcomes = { [ELICITATION_OUTCOMES_KEY]: resolved.outcomes };
+          }
+          if (owner.length > 0) {
+            const answers: Record<string, OwnerAnswer> = {};
+            for (const q of owner) {
+              const answered = await answerOwnerQuestion(q);
+              if ("inconclusive" in answered) {
+                questionInconclusive = answered.inconclusive;
+                return turnText;
+              }
+              answers[q.interruptId] = answered.answer;
+            }
+            const resolved = resolveQuestionAnswers({ pending: owner, answers });
+            if (!resolved.ok) throw new Error(`question answers refused: ${resolved.error}`);
+            Object.assign(resume, resolved.resume);
+          }
+          result = await agent.invoke(
+            asked.length > 0 && owner.length === 0
+              ? toElicitationResume(resume as never)
+              : toAnswersResume(resume),
+            { ...config, configurable: { ...config.configurable, ...outcomes } },
+          );
         }
         fresh = result.messages.slice(seen);
         take(fresh);
@@ -227,10 +268,45 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
       return turnText;
     }
 
+    /** One of Cameron's questions, answered by the case's policy and recorded. */
+    async function answerOwnerQuestion(
+      pending: PendingQuestion,
+    ): Promise<{ answer: OwnerAnswer } | { inconclusive: Inconclusive }> {
+      const policy = testCase.questions;
+      if (!policy) throw new Error(`${testCase.id}: ask_owner asked, but the case has no policy`);
+      const { question } = pending;
+      let answer: OwnerAnswer;
+      let said: string;
+      if (policy === "simulated") {
+        if (!user) throw new Error(`${testCase.id}: questions "simulated" needs a user`);
+        const answered = await answerQuestion(user, question);
+        if ("inconclusive" in answered) return answered;
+        answer = answered.answer;
+        said = answered.reply;
+      } else {
+        answer = policy.answer(question);
+        said =
+          answer.action === "decline"
+            ? "(declined)"
+            : "choice" in answer
+              ? answer.choice
+              : answer.text;
+      }
+      questions.push({ question, answer });
+      conversation.push(
+        ...mark([
+          { role: "assistant", text: question.question },
+          { role: "user", text: said, source: policy === "simulated" ? "simulated" : "fixed" },
+        ]),
+      );
+      return { answer };
+    }
+
     const mark = (turns: ConversationTurn[]) =>
       multiThread ? turns.map((t) => ({ ...t, thread: index + 1 })) : turns;
 
-    if (user) {
+    // A task-run case has no conversation: its user only answers questions.
+    if (user && !testCase.questions) {
       const simulated = await runSimulatedConversation({
         user,
         opening,
@@ -242,6 +318,7 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
     }
 
     const reply = await send(opening);
+    if (questionInconclusive) return questionInconclusive;
     // A single-turn first thread is already shown as the case's `prompt`; later threads are not.
     if (multiThread) {
       conversation.push(
@@ -261,6 +338,7 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
     interrupts,
     interruptBatches,
     pausedAtEnd,
+    ...(questions.length ? { questions } : {}),
     ...(conversation.length ? { conversation } : {}),
     ...(multiThread ? { threads: threadCaptures } : {}),
   });

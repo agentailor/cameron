@@ -80,6 +80,14 @@ describe("taskMessage", () => {
     expect(message.endsWith("Summarize last week.")).toBe(true);
   });
 
+  it("tells the agent to ask with ask_owner, sign-ins included, never in its reply", () => {
+    const message = taskMessage(makeTask());
+    expect(message).toContain("ask with `ask_owner`");
+    expect(message).toContain("never answered");
+    expect(message).toContain("sign in on Connections");
+    expect(message).not.toContain("say what it is and stop");
+  });
+
   it("without grants, says everything needing approval pauses and names no granted tools", () => {
     const message = taskMessage(makeTask());
     expect(message).toContain(`Anything that needs their approval ${APPROVAL_PAUSES}`);

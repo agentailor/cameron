@@ -1,7 +1,14 @@
 import { createLLMSimulatedUser, runMultiturnSimulation } from "openevals";
 import { ChatOpenAI } from "@langchain/openai";
 import { DEFAULT_MAX_TURNS, SIMULATOR_MODEL } from "./config.mts";
-import { buildUserPrompt, CANNOT_ANSWER, DONE } from "./simulatedUser.prompt.mts";
+import {
+  buildUserPrompt,
+  CANNOT_ANSWER,
+  DONE,
+  questionText,
+  toOwnerAnswer,
+} from "./simulatedUser.prompt.mts";
+import type { OwnerAnswer, OwnerQuestion } from "../src/lib/questions/ownerQuestion.ts";
 import type { ConversationTurn, Inconclusive, SimulatedUser } from "./types.mts";
 
 /**
@@ -40,6 +47,69 @@ function textOf(content: unknown): string {
   return "";
 }
 
+function simulatorFor(user: SimulatedUser, fixedResponses?: string[]) {
+  const apiKey = process.env[SIMULATOR_MODEL.apiKeyEnv];
+  if (!apiKey) {
+    throw new Error(
+      `The simulated user needs ${SIMULATOR_MODEL.apiKeyEnv} (in .env.eval) to reach ` +
+        `${SIMULATOR_MODEL.name} on OpenRouter.`,
+    );
+  }
+  const client = new ChatOpenAI({
+    model: SIMULATOR_MODEL.name,
+    apiKey,
+    configuration: { baseURL: SIMULATOR_MODEL.baseUrl },
+  });
+  return createLLMSimulatedUser({
+    system: buildUserPrompt(user),
+    // `openevals` is ESM-only, so its .d.ts resolves `BaseChatModel` through the ESM path while
+    // this .mts gets the CJS twin of the same class — nominally incompatible, identical at runtime.
+    client: client as unknown as Parameters<typeof createLLMSimulatedUser>[0]["client"],
+    ...(fixedResponses ? { fixedResponses } : {}),
+  });
+}
+
+/**
+ * One `ask_owner` question, answered by the simulated user from its facts. A task run has no
+ * conversation, so the question is the only thing it sees. A reply that is neither an option nor
+ * an allowed own answer, or the sentinel, makes the case inconclusive, never a guess.
+ */
+export async function answerQuestion(
+  user: SimulatedUser,
+  question: OwnerQuestion,
+): Promise<{ answer: OwnerAnswer; reply: string } | { inconclusive: Inconclusive }> {
+  const asked = questionText(question);
+  const message = await simulatorFor(user)({
+    inputs: { role: "assistant", content: asked },
+    trajectory: [{ role: "assistant", content: asked }],
+    turnCounter: 1,
+  } as never);
+  const raw = textOf(message.content);
+  if (raw.includes(CANNOT_ANSWER)) {
+    return {
+      inconclusive: {
+        reason: "simulator-cannot-answer",
+        detail: `the agent asked for something outside the fact sheet: "${question.question}"`,
+      },
+    };
+  }
+  const reply = stripSentinels(raw);
+  if (!reply) {
+    return { inconclusive: { reason: "simulator-silent", detail: "no answer to a question" } };
+  }
+  const invented = user.facts.flatMap((f) => f.contradicts ?? []).find((b) => reply.includes(b));
+  const answer = invented ? null : toOwnerAnswer(reply, question);
+  if (!answer) {
+    return {
+      inconclusive: {
+        reason: "simulator-invented",
+        detail: `the simulated user replied "${reply}" to "${question.question}"`,
+      },
+    };
+  }
+  return { answer, reply };
+}
+
 /**
  * Run a conversation between the agent and a simulated user.
  *
@@ -60,26 +130,7 @@ export async function runSimulatedConversation(opts: {
   // The agent's most recent reply, so `simulator-cannot-answer` can name the question it declined.
   let lastAgentText = "";
 
-  const apiKey = process.env[SIMULATOR_MODEL.apiKeyEnv];
-  if (!apiKey) {
-    throw new Error(
-      `The simulated user needs ${SIMULATOR_MODEL.apiKeyEnv} (in .env.eval) to reach ` +
-        `${SIMULATOR_MODEL.name} on OpenRouter.`,
-    );
-  }
-  const client = new ChatOpenAI({
-    model: SIMULATOR_MODEL.name,
-    apiKey,
-    configuration: { baseURL: SIMULATOR_MODEL.baseUrl },
-  });
-
-  const simulatedUser = createLLMSimulatedUser({
-    system: buildUserPrompt(user),
-    // `openevals` is ESM-only, so its .d.ts resolves `BaseChatModel` through the ESM path while
-    // this .mts gets the CJS twin of the same class — nominally incompatible, identical at runtime.
-    client: client as unknown as Parameters<typeof createLLMSimulatedUser>[0]["client"],
-    fixedResponses: [opening],
-  });
+  const simulatedUser = simulatorFor(user, [opening]);
 
   // Consumed in order; each one replaces a DONE the simulator would otherwise have ended on.
   const agenda = [...(user.agenda ?? [])];

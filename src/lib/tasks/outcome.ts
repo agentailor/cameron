@@ -66,8 +66,11 @@ export function taskMessage(task: TaskDefinition, granted: readonly string[] = [
   return [
     `Scheduled task: ${task.name}. The owner is not here; they will read this thread later.`,
     ...approval,
-    "Don't ask questions they can't answer now: if something you need is missing, say what it is" +
-      " and stop.",
+    "If you need something only the owner can tell you, ask with `ask_owner`: the run waits " +
+      "until they answer in the app, then continues. A question written in your reply is never " +
+      "answered.",
+    "If a connected server needs signing in, ask them with `ask_owner` to sign in on " +
+      "Connections, then try again once they answer.",
     ...(granted.length > 0 ? ["In your report, say which changes you made without asking."] : []),
     "",
     task.brief,
