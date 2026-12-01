@@ -14,6 +14,10 @@ export const EmailSettingsResponse = z
     notifyNeedsYou: z.boolean(),
     notifyFailed: z.boolean(),
     includeFigures: z.boolean(),
+    redactLinks: z.boolean().openapi({ description: "Links in inbound mail are removed." }),
+    redactEmails: z
+      .boolean()
+      .openapi({ description: "Email addresses in inbound mail are removed." }),
     apiKeyEnv: z.string().openapi({ description: "The variable the key is read from." }),
     apiKeySet: z.boolean().openapi({ description: "Whether it is set. The value is never sent." }),
   })
@@ -29,6 +33,8 @@ export const EmailSettingsRequest = z
     notifyNeedsYou: z.boolean().optional(),
     notifyFailed: z.boolean().optional(),
     includeFigures: z.boolean().optional(),
+    redactLinks: z.boolean().optional(),
+    redactEmails: z.boolean().optional(),
   })
   .openapi("EmailSettingsRequest");
 

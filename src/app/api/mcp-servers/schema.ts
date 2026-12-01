@@ -50,6 +50,10 @@ export const MCPServerResponse = z
     requiresAuth: z.boolean().nullable().optional(),
     oauthStatus: z.string().nullable().optional(),
     oauthClient: PublicOAuthClient.nullable().optional(),
+    redactLinks: z.boolean().openapi({ description: "Links removed from this server's results" }),
+    redactEmails: z
+      .boolean()
+      .openapi({ description: "Email addresses removed from this server's results" }),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   })
@@ -93,6 +97,8 @@ export const UpdateMCPServerBody = z
     oauthClient: OAuthClientBody.nullable()
       .optional()
       .openapi({ description: "null removes the client; omit to leave it unchanged" }),
+    redactLinks: z.boolean().optional(),
+    redactEmails: z.boolean().optional(),
   })
   .openapi("UpdateMCPServerBody");
 

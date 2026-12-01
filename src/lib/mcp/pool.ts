@@ -7,6 +7,7 @@ import {
 } from "@agentailor/mcp-disclosure";
 import { ConnectError, openSession } from "@/lib/mcp/connector";
 import { refreshCatalogFromManifest } from "@/lib/mcp/catalog";
+import { redactingTool } from "@/lib/mcp/redactResults";
 import type { MCPServer } from "@/types/mcp";
 
 // On globalThis so dev hot reload reuses the pool instead of leaking connections (and processes).
@@ -46,7 +47,8 @@ export function createToolResolver(
           message: `The server no longer has "${toolName}".`,
         };
       }
-      return { ok: true, tool, release };
+      const redaction = { links: server.redactLinks, emails: server.redactEmails };
+      return { ok: true, tool: redactingTool(tool, redaction), release };
     } catch (error) {
       return {
         ok: false,

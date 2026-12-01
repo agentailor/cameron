@@ -105,7 +105,8 @@ The run's first message is built by `emailRunText` (`src/lib/channels/inboundMes
 - **Redacted.** Every link and every email address in the subject and body is replaced
   (`[link]`, `[email address]`): a receipt's download link is a signed URL anyone can open, a
   forward carries your addresses, Cameron's and the vendor's, the agent needs none of them, and
-  a useful one can't be told from the rest reliably.
+  a useful one can't be told from the rest reliably. Both are on by default, each a switch on
+  `/email` ("What Cameron reads of your mail"); see [PRIVACY.md](PRIVACY.md).
 - **A reply is shorter.** A message in a conversation already on its thread gets a one-line frame
   and loses the conversation it quotes (`stripQuotedReply`: `>` lines and the "On … wrote:"
   above them). A first email keeps its quotes, because a forward's quote can be the receipt.
@@ -154,7 +155,7 @@ places, and both are your choice to turn on:
   the inbox for its own retention period. That is why alerts are headline and link by default.
   Replies to your own emails carry the answer, since you asked for it by email.
 - **What the agent reads goes to your model provider**, as everything in a chat does. The email
-  text is redacted first (links, addresses); attachments aren't.
+  text is redacted first (links, addresses, unless you turned that off); attachments aren't.
 
 What Cameron itself keeps is in your Postgres: the settings, each claimed message's id and
 verdict (never a stranger's content), the runs and their threads, and every email it sent.

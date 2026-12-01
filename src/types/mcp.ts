@@ -29,6 +29,9 @@ export interface MCPServer {
   oauthStatus: string | null;
   /** Server-only: holds the client secret. Browsers get {@link toPublicServer} instead. */
   oauthClient: PreregisteredClient | null;
+  /** Links / email addresses removed from this server's results before the model reads them. */
+  redactLinks: boolean;
+  redactEmails: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

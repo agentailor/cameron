@@ -7,8 +7,10 @@ import {
   fetchServerTools,
   ServerToolsError,
   setServerEnabled,
+  setServerRedaction,
   updateServer,
   type MCPServerView,
+  type ServerRedaction,
 } from "@/services/mcpService";
 
 const SERVERS_KEY = ["mcp-servers"];
@@ -50,6 +52,17 @@ export function useMCPServers() {
     onSettled: refresh,
   });
 
+  const redact = useMutation({
+    mutationFn: ({ id, redaction }: { id: string; redaction: ServerRedaction }) =>
+      setServerRedaction(id, redaction),
+    onMutate: ({ id, redaction }) => {
+      queryClient.setQueryData<MCPServerView[]>(SERVERS_KEY, (servers) =>
+        servers?.map((s) => (s.id === id ? { ...s, ...redaction } : s)),
+      );
+    },
+    onSettled: refresh,
+  });
+
   const remove = useMutation({
     mutationFn: (id: string) => deleteServer(id),
     onSuccess: (_, id) => {
@@ -65,6 +78,7 @@ export function useMCPServers() {
     create: create.mutateAsync,
     update: (id: string, input: ServerInput) => update.mutateAsync({ id, input }),
     setEnabled: (id: string, enabled: boolean) => toggle.mutate({ id, enabled }),
+    setRedaction: (id: string, redaction: ServerRedaction) => redact.mutate({ id, redaction }),
     remove: remove.mutateAsync,
     refresh,
   };

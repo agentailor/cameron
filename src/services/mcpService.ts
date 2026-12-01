@@ -20,6 +20,8 @@ export interface MCPServerView {
   requiresAuth: boolean | null;
   oauthStatus: string | null;
   oauthClient: PublicOAuthClient | null;
+  redactLinks: boolean;
+  redactEmails: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -64,6 +66,12 @@ export const updateServer = (id: string, input: ServerInput) =>
 
 export const setServerEnabled = (id: string, enabled: boolean) =>
   send<MCPServerView>("/api/mcp-servers", json("PATCH", { id, enabled }));
+
+/** What the model reads of this server's results; applies from the next call. */
+export type ServerRedaction = Partial<Pick<MCPServerView, "redactLinks" | "redactEmails">>;
+
+export const setServerRedaction = (id: string, redaction: ServerRedaction) =>
+  send<MCPServerView>("/api/mcp-servers", json("PATCH", { id, ...redaction }));
 
 export const deleteServer = (id: string) =>
   send<{ success: boolean }>(`/api/mcp-servers?id=${encodeURIComponent(id)}`, { method: "DELETE" });

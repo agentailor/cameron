@@ -5,7 +5,12 @@ import { Link2, Loader2, Pencil, Trash2 } from "lucide-react";
 import { OAuthStatusBadge } from "@/components/OAuthStatusBadge";
 import type { ServerInput } from "@/lib/mcp/configParse";
 import { OAuthStatus } from "@/lib/mcp/oauth-status";
-import { checkOAuth, inputFromServer, type MCPServerView } from "@/services/mcpService";
+import {
+  checkOAuth,
+  inputFromServer,
+  type MCPServerView,
+  type ServerRedaction,
+} from "@/services/mcpService";
 import { ServerForm } from "./ServerForm";
 import { ServerTools } from "./ServerTools";
 import { chip, iconButton, secondaryButton } from "./styles";
@@ -15,6 +20,7 @@ interface ServerCardProps {
   otherNames: string[];
   onUpdate: (input: ServerInput) => Promise<unknown>;
   onToggle: (enabled: boolean) => void;
+  onRedact: (redaction: ServerRedaction) => void;
   onDelete: () => Promise<unknown>;
   onOAuthChecked: () => void;
   callbackUrl: string | null;
@@ -33,6 +39,7 @@ export function ServerCard({
   otherNames,
   onUpdate,
   onToggle,
+  onRedact,
   onDelete,
   onOAuthChecked,
   callbackUrl,
@@ -200,6 +207,27 @@ export function ServerCard({
                 </button>
               </div>
             )}
+
+            <fieldset className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-0 p-0">
+              <legend className="text-muted-foreground float-left mr-1 text-xs">
+                Before Cameron reads its results, remove:
+              </legend>
+              {(
+                [
+                  ["redactLinks", "links"],
+                  ["redactEmails", "email addresses"],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={server[key]}
+                    onChange={(e) => onRedact({ [key]: e.target.checked })}
+                  />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
 
             <div className="mt-3">
               <ServerTools serverId={server.id} enabled={server.enabled} />

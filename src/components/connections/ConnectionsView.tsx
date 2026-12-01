@@ -10,8 +10,17 @@ import { primaryButton } from "./styles";
 const sectionLabel = "text-muted-foreground text-xs font-semibold tracking-wide uppercase";
 
 export function ConnectionsView({ callbackUrl }: { callbackUrl: string | null }) {
-  const { servers, isLoading, loadError, create, update, setEnabled, remove, refresh } =
-    useMCPServers();
+  const {
+    servers,
+    isLoading,
+    loadError,
+    create,
+    update,
+    setEnabled,
+    setRedaction,
+    remove,
+    refresh,
+  } = useMCPServers();
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
 
@@ -97,6 +106,7 @@ export function ConnectionsView({ callbackUrl }: { callbackUrl: string | null })
               otherNames={names.filter((n) => n !== server.name)}
               onUpdate={(input) => update(server.id, input)}
               onToggle={(enabled) => setEnabled(server.id, enabled)}
+              onRedact={(redaction) => setRedaction(server.id, redaction)}
               onDelete={() => remove(server.id)}
               onOAuthChecked={refresh}
               callbackUrl={callbackUrl}

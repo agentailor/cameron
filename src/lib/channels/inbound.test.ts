@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   getState: vi.fn(),
   recordRunError: vi.fn(),
   sendPlanned: vi.fn(),
+  getSetting: vi.fn(),
 }));
 
 vi.mock("@/lib/repositories/channelMessageRepository", () => ({
@@ -39,6 +40,7 @@ vi.mock("@/lib/repositories/threadRepository", () => ({
   create: h.create,
   clearRunError: h.clearRunError,
 }));
+vi.mock("@/lib/repositories/channelSettingRepository", () => ({ get: h.getSetting }));
 vi.mock("@/lib/tasks/scheduler", () => ({ grantsForRun: h.grantsForRun }));
 vi.mock("@/lib/storage/upload", () => ({ uploadFile: h.uploadFile }));
 vi.mock("@/lib/agent", () => ({ ensureAgent: h.ensureAgent }));
@@ -71,6 +73,7 @@ const sentContent = () => h.invoke.mock.calls[0][0].messages[0].content;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.getSetting.mockResolvedValue({ redactLinks: true, redactEmails: true });
   h.findRunThread.mockResolvedValue(null);
   h.findOpenRunByThread.mockResolvedValue(null);
   h.claimChannelRun.mockImplementation(async ({ threadId }) => ({ id: "run-1", ref: threadId }));
@@ -105,6 +108,16 @@ describe("handleEmail", () => {
       expect.anything(),
       expect.objectContaining({ status: "done" }),
     );
+  });
+
+  it("redacts the email as the owner's email settings say", async () => {
+    const body = "Receipt at https://shop.example/r/1 from billing@shop.example";
+    await handleEmail(message({ text: body }), ctx(), channel);
+    expect(sentContent()).toContain("Receipt at [link] from [email address]");
+
+    h.getSetting.mockResolvedValue({ redactLinks: false, redactEmails: false });
+    await handleEmail(message({ id: "m2", text: body }), ctx(), channel);
+    expect(h.invoke.mock.calls.at(-1)![0].messages[0].content).toContain(body);
   });
 
   it("never reads an unproven sender's mail: no thread, no run, a daily notice instead", async () => {

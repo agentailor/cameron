@@ -45,6 +45,8 @@ function setting(overrides: Partial<ChannelSetting> = {}): ChannelSetting {
     notifyNeedsYou: true,
     notifyFailed: true,
     includeFigures: false,
+    redactLinks: true,
+    redactEmails: true,
     notifiedThrough: ENABLED_AT,
     ...overrides,
   };

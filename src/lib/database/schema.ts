@@ -73,6 +73,9 @@ export const mcpServers = pgTable(
     oauthStatus: varchar("oauth_status"),
     // A pre-registered client (sealed). Set means no dynamic registration.
     oauthClient: json("oauth_client"),
+    // Redact links / email addresses in this server's results before the model reads them.
+    redactLinks: boolean("redact_links").default(false).notNull(),
+    redactEmails: boolean("redact_emails").default(false).notNull(),
     createdAt: timestamp("created_at", { precision: 3, mode: "string" })
       .default(sql`CURRENT_TIMESTAMP`)
       .notNull(),
@@ -342,6 +345,9 @@ export const channelSettings = pgTable("channel_setting", {
   notifyFailed: boolean("notify_failed").default(true).notNull(),
   // Off: alerts carry a headline and a link. On: also the figures.
   includeFigures: boolean("include_figures").default(false).notNull(),
+  // Redact links / email addresses in an inbound message before the agent reads it.
+  redactLinks: boolean("redact_links").default(true).notNull(),
+  redactEmails: boolean("redact_emails").default(true).notNull(),
   // The outbox has emailed about every run whose status changed up to here. Reset to
   // `enabled_at` when the channel is turned on, so a toggle switched on never emails the past.
   notifiedThrough: timestamp("notified_through", { precision: 3, mode: "string" }),

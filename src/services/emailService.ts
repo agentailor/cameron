@@ -8,6 +8,8 @@ export interface EmailSettingsView {
   notifyNeedsYou: boolean;
   notifyFailed: boolean;
   includeFigures: boolean;
+  redactLinks: boolean;
+  redactEmails: boolean;
   apiKeyEnv: string;
   apiKeySet: boolean;
 }
@@ -15,7 +17,12 @@ export interface EmailSettingsView {
 /** What the form saves. The addresses are the field's text; the server splits and checks them. */
 export type EmailSettingsInput = Pick<
   EmailSettingsView,
-  "channelAddress" | "notifyNeedsYou" | "notifyFailed" | "includeFigures"
+  | "channelAddress"
+  | "notifyNeedsYou"
+  | "notifyFailed"
+  | "includeFigures"
+  | "redactLinks"
+  | "redactEmails"
 > & { ownerAddresses: string };
 
 export type EmailCheck =
