@@ -101,7 +101,11 @@ export async function grantsForThread(threadId: string): Promise<string[]> {
 async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
   // First, so a missing model fails before a thread is created.
   const granted = await grantsForRun({ kind: "task", id: task.name }, run.id);
-  const agent = await ensureAgent({ preApprovedTools: granted, recordWritesFor: run.id });
+  const agent = await ensureAgent({
+    preApprovedTools: granted,
+    recordWritesFor: run.id,
+    askOwner: true,
+  });
   const { threadId, continuing } = await threadFor(task, run, ctx);
   const config = {
     configurable: { thread_id: threadId },

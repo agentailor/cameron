@@ -1,6 +1,7 @@
 import type { TaskRun } from "@agentailor/agent-tasks";
 import type { ApprovalDecision } from "@/types/message";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
+import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
 
 /**
  * Resuming a paused task run from its run page, owned by the server: validate, claim, then run
@@ -8,10 +9,13 @@ import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
  * without a database. See docs/TASKS.md.
  */
 
-/** The owner's answer to what the run is paused on: approvals or a server's question, never both. */
+/**
+ * The owner's answer to what the run is paused on: approvals, or answers (a server's questions,
+ * Cameron's `ask_owner` questions, or both). Never approvals and answers together.
+ */
 export type ResumeInput =
   | { decisions: Record<string, ApprovalDecision> }
-  | { answers: ElicitationAnswers };
+  | { answers?: ElicitationAnswers; questions?: QuestionAnswers };
 
 export type ResumeRefusalCode = "not_found" | "not_paused" | "already_resuming" | "refused";
 

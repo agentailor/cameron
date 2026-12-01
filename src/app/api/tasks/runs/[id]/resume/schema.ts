@@ -4,17 +4,40 @@ import { ApprovalDecisions, ElicitationAnswersParam } from "@/app/api/agent/stre
 
 const jsonBody = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schema } } });
 
-/** Exactly one of the two: a run pauses on approvals or on a server's question, never both. */
+/** One answer per waiting `ask_owner` question, keyed by interrupt id. Checked against it later. */
+const QuestionAnswersParam = z
+  .record(
+    z.string().min(1),
+    z.union([
+      z.strictObject({ action: z.literal("answer"), choice: z.string() }),
+      z.strictObject({ action: z.literal("answer"), text: z.string() }),
+      z.strictObject({ action: z.literal("decline") }),
+    ]),
+  )
+  .refine((a) => Object.keys(a).length > 0, { message: "questions must not be empty" });
+
+/**
+ * Approvals, or answers: a run pauses on approvals or on questions (a server's, Cameron's, or
+ * both from one step), never approvals and questions together.
+ */
 export const ResumeRunRequest = z
   .union([
     z.strictObject({ decisions: ApprovalDecisions }),
-    z.strictObject({ answers: ElicitationAnswersParam }),
+    z
+      .strictObject({
+        answers: ElicitationAnswersParam.optional(),
+        questions: QuestionAnswersParam.optional(),
+      })
+      .refine((b) => b.answers !== undefined || b.questions !== undefined, {
+        message: "send answers, questions, or both",
+      }),
   ])
   .openapi("ResumeRunRequest", {
     description:
       "`decisions`: every pending call id to allow or deny. `answers`: every waiting server " +
-      "request, by interrupt id then request key. A missing, unknown or extra entry is refused " +
-      "and nothing resumes.",
+      "request, by interrupt id then request key. `questions`: every waiting question from " +
+      "Cameron, by interrupt id: an option (`choice`), the owner's own `text`, or `decline`. " +
+      "A missing, unknown or extra entry is refused and nothing resumes.",
   });
 
 const ResumeRefusal = z

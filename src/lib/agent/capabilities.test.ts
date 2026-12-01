@@ -112,6 +112,10 @@ describe("listCapabilities", () => {
     for (const g of groups) {
       expect(builtin, `${g} is not spread into builtin`).toContain(`...${g}`);
     }
+    // Task runs only, so it is conditional.
+    expect(builtin, "ask_owner is not offered to task runs").toContain(
+      "...(cfg?.askOwner ? ownerQuestionTools : [])",
+    );
     // Built per agent from its own model, so it is a call, not an array.
     expect(builtin, "document tools are not spread into builtin").toContain(
       "...createDocumentTools(",

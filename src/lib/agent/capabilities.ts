@@ -5,6 +5,7 @@ import { categoryTools } from "./tools/categories";
 import { configTools } from "./tools/config";
 import { chartTools } from "./tools/charts";
 import { createMemoryTools } from "./tools/memory";
+import { ownerQuestionTools } from "./tools/ownerQuestions";
 import { ANNOUNCED_TOOL_NAMES, GATED_TOOL_NAMES as GATED_TOOL_NAMES_LOCAL } from "./gatedTools";
 
 /**
@@ -97,6 +98,8 @@ const GROUPS: { label: string; tools: { name: string; description: string }[] }[
   { label: "Skills", tools: SKILL_CAPABILITIES },
   // Built with no memories: the page lists the tools, not what is saved.
   { label: "Memory", tools: createMemoryTools([]) },
+  // Offered to scheduled task runs only.
+  { label: "Questions (tasks)", tools: ownerQuestionTools },
 ];
 
 const gated = new Set<string>(GATED_TOOL_NAMES_LOCAL);

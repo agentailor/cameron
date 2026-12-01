@@ -8,7 +8,7 @@ import { ELICITATION_OUTCOMES_KEY } from "@/lib/agent/elicitationNotes";
 import type { ElicitationAction } from "@/lib/mcp/elicitation";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import { tracingEnabled } from "@/lib/tracing/config";
-import { buildElicitationResume, buildResumeCommand } from "@/services/resumeInputs";
+import { buildAnswersResume, buildResumeCommand } from "@/services/resumeInputs";
 import { recordRunError } from "@/services/agentService";
 import { grantsForThread, policyForRun, syncTaskRun } from "./scheduler";
 import { permanentFailureOf } from "./outcome";
@@ -26,27 +26,30 @@ const deps: ResumeDeps = {
 
   async prepare(run, input) {
     const threadId = run.ref;
-    // The run's own grants, fixed when it started; never from the request.
+    // getRun is taskRepo.getRun, so the run carries its source.
+    const sourced = run as typeof run & Pick<AppRun, "sourceKind">;
+    // The run's own grants, fixed when it started; never from the request. The same tools as
+    // the run had, or a paused `ask_owner` call couldn't resume.
     const agent = await ensureAgent({
       preApprovedTools: await grantsForThread(threadId),
       recordWritesFor: run.id,
+      askOwner: sourced.sourceKind === "task",
     });
 
     let command: Command;
     let outcomes: Record<string, ElicitationAction> = {};
-    if ("answers" in input) {
-      const built = await buildElicitationResume(agent, threadId, input.answers);
-      if (!built.ok) return built;
-      command = built.command;
-      outcomes = built.outcomes;
-    } else {
+    if ("decisions" in input) {
       const built = await buildResumeCommand(agent, threadId, input.decisions);
       if (!built.ok) return built;
       command = built.command;
+    } else {
+      const built = await buildAnswersResume(agent, threadId, input);
+      if (!built.ok) return built;
+      command = built.command;
+      outcomes = built.outcomes;
     }
 
-    // getRun is taskRepo.getRun, so the run carries its source.
-    const { timeoutMs } = await policyForRun(run as typeof run & Pick<AppRun, "sourceKind">);
+    const { timeoutMs } = await policyForRun(sourced);
     return {
       ok: true,
       execute: async () => {
