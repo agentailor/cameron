@@ -21,6 +21,23 @@ const WAITING_ON: Record<string, string> = {
   question: "Cameron has a question for you.",
 };
 
+/** How long after the owner acted on a run in the app a new pause waits before it's emailed. */
+export const QUIET_AFTER_OWNER_MS = 10 * 60_000;
+
+/**
+ * Whether a paused run's email waits: the owner acted on it in the app moments ago (Run now, a
+ * resume), so they likely see the pause there. If it is still the same pause once the quiet time
+ * is over, it's emailed then; if they acted meanwhile, that pause is never emailed. Failed and
+ * finished runs are never held.
+ */
+export function heldForOwner(
+  run: Pick<TaskRun, "status"> & { ownerActedAt?: Date },
+  now: Date,
+): boolean {
+  if (run.status !== "paused" || !run.ownerActedAt) return false;
+  return now.getTime() - run.ownerActedAt.getTime() < QUIET_AFTER_OWNER_MS;
+}
+
 export function runUrl(appUrl: string, runId: string): string {
   return `${appUrl}/tasks/runs/${encodeURIComponent(runId)}`;
 }

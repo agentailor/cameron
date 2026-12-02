@@ -380,6 +380,10 @@ database client, no LangChain, no dependencies.
   STATE, so no code path that pauses, fails or finishes a run needs to call it. **Dated by
   `status_changed_at`, not `started_at`**: a paused run has no finish time, and a run can start
   long before it pauses. **The watermark is why a toggle switched on doesn't email the past.**
+  **A pause right after the owner acted on the run is held** (`heldForOwner`,
+  `QUIET_AFTER_OWNER_MS` = 10 min, from `task_run.owner_acted_at`, set by Run now and by a
+  resume claim, migration `0023`): the watermark stays at it and it's emailed once the quiet time
+  is over if the run is still at that pause; a pause the owner moved past is never emailed.
 - **An email run gets a reply, not an alert** (`planRunReply`, kind `reply`): into its email's
   thread (`replyTargetFor`: the run's `source_ref` → `channel_message.thread_id`; a message gone
   falls back to a new email), keyed `run:<id>:reply:<status>:<started_at>`, so a run resumed in

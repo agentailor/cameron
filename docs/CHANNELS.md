@@ -136,8 +136,14 @@ How each one is sent:
 
 - **Once.** Every email has a key (`run:<id>:paused:<started_at>`, `run:<id>:reply:<status>:…`,
   `unverified:<day>`), claimed once with its subject and body and sent as Resend's
-  `Idempotency-Key`. A run resumed in the app that pauses again gets a new key, so it emails
+  `Idempotency-Key`. A run resumed in the app that pauses again gets a new key, so it can email
   again; nothing emails twice.
+- **Not while you're there.** A run that pauses within 10 minutes of you acting on it in the app
+  (Run now, or resuming it: `task_run.owner_acted_at`, migration `0023`) isn't emailed then:
+  you're probably still looking. The outbox holds it (`heldForOwner`, its watermark stays at
+  the pause) and emails it once the 10 minutes are up if the run is still at that pause; if you
+  answered it meanwhile, it's never emailed. Failures and finished runs are never held. Before,
+  a run you were stepping through in the app emailed you at every pause.
 - **Retried as stored.** A failed send is retried with the content first claimed, never a
   rebuild (the provider rejects a reused key with a different body), up to 5 attempts.
 - **A watermark** (`notified_through`) is why switching an alert on doesn't email the past.

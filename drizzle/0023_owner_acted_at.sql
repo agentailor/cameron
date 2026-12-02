@@ -1,0 +1,1 @@
+ALTER TABLE "task_run" ADD COLUMN "owner_acted_at" timestamp(3);
