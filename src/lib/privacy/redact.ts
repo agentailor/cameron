@@ -22,7 +22,9 @@ export function redactAddresses(text: string): string {
   return text.replace(EMAIL_ADDRESS, "[email address]");
 }
 
-const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"'()[\]]+/gi;
+// No word boundary before the scheme: in a JSON result "<" arrives as "<", so a link follows
+// a letter. A backslash ends a link: in JSON, "\n" and ">" are text, not part of the URL.
+const LINK = /(?:https?:\/\/|\bwww\.)[^\s<>"'()[\]\\]+/gi;
 
 /**
  * Every web link replaced: a receipt's "download" link is a signed URL that opens it for anyone,
