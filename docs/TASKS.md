@@ -33,8 +33,8 @@ the Docker image that is UTC unless `TZ` is set).
 ## Tasks of your own
 
 Besides the built-in files, the owner can have up to 20 tasks of their own (`MAX_OWN_TASKS`), kept
-in the `task` table (migration `0024_own_tasks`) with the same fields as a `TASK.md`. How they get
-there (the agent drafting one, the page) comes next; what holds now:
+in the `task` table (migration `0024_own_tasks`) with the same fields as a `TASK.md`. They are
+drafted in chat, with the agent's task tools (below); the page comes next.
 
 - **One definition of valid** for both: `validateTask` in the package (name, description,
   schedule and zone, tools, a brief of at most 8,000 characters), which reports every problem at
@@ -48,6 +48,25 @@ there (the agent drafting one, the page) comes next; what holds now:
   later release added a built-in under the name of one of the owner's: theirs stays, and the
   built-in is skipped with a logged error.
 - `task_setting`, `task_run` and `tool_grant` key on the name, so an own task uses them as is.
+
+### Drafting one in chat
+
+Four tools, offered in chat only (`ownerTasks`; a task or email run never creates tasks), in
+`src/lib/agent/tools/ownTaskTools.ts`:
+
+- `list_tasks` and `load_task` read what exists: every task with its next run, whether it's on and
+  its origin, then one in full.
+- `validate_task` checks a draft and shows what it would do, saving nothing: every problem
+  (`checkNewTask`, plus each listed tool against the saved catalog and sign-in state: built-in or
+  which server, whether it pauses, whether its server is on and signed in), the next three runs
+  in plain words in the task's zone (else the owner's), and the suggested grants (what pauses and
+  can be granted). Signed in is checked here, at creation only: a sign-in that expires later
+  makes the run ask for a new one.
+- `create_task` is gated and never grantable. It refuses with `validation_required` unless
+  `validate_task` passed with the same arguments (in memory, like the CSV import's), and the
+  approval card shows that validation, never the agent's description. The task is created
+  **off**, with **no grants**; its result links to the task on `/tasks`, where the owner tries it
+  with Run now, grants tools and turns it on.
 
 ## Grants
 

@@ -11,6 +11,7 @@
 export const VALIDATOR_FOR: Record<string, string> = {
   update_transaction: "validate_transaction_update",
   delete_transaction: "validate_transaction_delete",
+  create_task: "validate_task",
 };
 
 const VALIDATORS = new Set(Object.values(VALIDATOR_FOR));

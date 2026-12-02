@@ -44,11 +44,12 @@ One row in `tool_grant`: `(scope_kind, scope_id, tool)`, unique together.
 | `update_transaction`, `set_config`                    | yes       | changes records in place                      |
 | `import_transactions_csv`                             | yes       | adds many records at once                     |
 | `delete_transaction`                                  | **never** | a hard delete: always asks                    |
+| `create_task`                                         | **never** | a run must never create tasks unattended      |
 | any MCP tool                                          | yes       | the server's own `readOnlyHint`, or a warning |
 | built-in reads, memory, `load_tools`                  | no need   | they already run                              |
 
-The risk is a description, not a rule: the owner decides. Only `delete_transaction` is barred,
-because a hard delete has no undo; `NEVER_GRANTABLE_TOOL_NAMES` makes `pausesFor` pause it
+The risk is a description, not a rule: the owner decides. Only `delete_transaction` and
+`create_task` are barred: a hard delete has no undo, and a run must never create tasks unattended; `NEVER_GRANTABLE_TOOL_NAMES` makes `pausesFor` pause it
 whatever it is given. `grants.test.ts` fails if a new built-in write isn't classified, so a new
 write can't become grantable without a risk.
 

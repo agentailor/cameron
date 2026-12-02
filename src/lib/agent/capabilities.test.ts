@@ -78,6 +78,15 @@ describe("listCapabilities", () => {
     expect(listed).toEqual(real.map((t) => t.name).sort());
   });
 
+  it("lists the same task tools the agent registers", async () => {
+    const { ownTaskTools } = await import("./tools/ownTaskTools");
+    const listed = listCapabilities()
+      .filter((c) => c.group === "Your tasks")
+      .map((c) => c.name)
+      .sort();
+    expect(listed).toEqual(ownTaskTools.map((t) => t.name).sort());
+  });
+
   it("lists the same skill tools the agent registers", async () => {
     const { skillTools } = await import("./tools/skills");
     const listed = listCapabilities()
@@ -112,6 +121,9 @@ describe("listCapabilities", () => {
     for (const g of groups) {
       expect(builtin, `${g} is not spread into builtin`).toContain(`...${g}`);
     }
+    expect(builtin, "the task tools are not offered in chat").toContain(
+      "...(cfg?.ownerTasks ? ownTaskTools : [])",
+    );
     // Task runs only, so it is conditional.
     expect(builtin, "ask_owner is not offered to task runs").toContain(
       "...(cfg?.askOwner ? ownerQuestionTools : [])",

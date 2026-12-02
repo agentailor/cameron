@@ -204,14 +204,26 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
       interrupt and one resume answers all by interrupt id (`buildAnswersResume`); nothing resumes
       until every pending question of either kind has an answer.
     - Not grantable, and an answer is never an approval.
+  - `src/lib/agent/tools/ownTaskTools.ts` — the owner's own tasks, drafted in chat: `list_tasks`,
+    `load_task` and `validate_task` (read-only) + `create_task` (gated, **never grantable**).
+    Offered in **chat only** (`ownerTasks` on `AgentConfigOptions`, set by `streamResponse`): a
+    task or email run never creates tasks. The validate → write pattern of the CSV import:
+    `create_task` returns `validation_required` unless `validate_task` passed with the same
+    arguments (`draftFingerprint`, in memory), and the approval card shows that validation
+    (`VALIDATOR_FOR` in `editPreview.ts`). `validate_task` (`src/lib/tasks/validateDraft.ts`)
+    adds to `checkNewTask` the draft's tools against the saved catalog and sign-in state
+    (`draftTools.ts`, pure, connects to nothing: signed in is checked at creation only) and its
+    next three runs in plain words. Created **off**, with **no grants**; the result card links
+    to the task on `/tasks` (`#task-<name>`), where Run now, grants and the switch are.
 - **Tool Approval**: Human-in-the-loop via `approvalGateMiddleware` (`src/lib/agent/approvalGate.ts`),
   which wraps langchain's `humanInTheLoopMiddleware`. **Built-in writes and every MCP tool pause**;
   the rest runs. The rule is one function, `requiresApproval(name)` in
   `src/lib/agent/gatedTools.ts`: a name pauses unless it is in `UNGATED_TOOL_NAMES`, an
-  **allowlist** of built-in reads (incl. `run_sql`), the memory tools, `ask_owner` (task runs'
-  questions) and `load_tools` (which only changes what the model sees). `GATED_TOOL_NAMES` (`log_expense`, `import_transactions_csv`,
+  **allowlist** of built-in reads (incl. `run_sql`, `list_tasks`, `load_task`, `validate_task`),
+  the memory tools, `ask_owner` (task runs' questions) and `load_tools` (which only changes what
+  the model sees). `GATED_TOOL_NAMES` (`log_expense`, `import_transactions_csv`,
   `create_category`, `set_config`, `update_transaction`, `delete_transaction`,
-  `log_from_document`) still names the built-in writes. An allowlist because `interruptOn` is
+  `log_from_document`, `create_task`) still names the built-in writes. An allowlist because `interruptOn` is
   keyed by name and a name missing from it runs unreviewed — and MCP tool names are only known
   mid-thread (`load_tools`, saved `toolDefinitions`), so the wrapper builds `interruptOn` per model
   step from the names actually called. `capabilities.test.ts` pins the two lists to the registered
@@ -257,7 +269,8 @@ LangChain.
   (`refreshOwnTasks`). On a name clash the first created wins: the built-in is skipped.
 - **Grants** ([docs/GRANTS.md](docs/GRANTS.md)): a `tool_grant` row lets a tool run without
   pausing within a scope: `task`, or `channel` (email; Cameron's own writes only, set on `/email`). Every built-in write is grantable except
-  `delete_transaction` (a hard delete, barred in `pausesFor`); MCP tools are granted one by one
+  `delete_transaction` (a hard delete) and `create_task` (a run never creates tasks), barred in
+  `pausesFor`; MCP tools are granted one by one
   ("all tools listed now" grants each), so a new server tool asks first. A run fixes its grants
   when it starts (`task_run.granted_tools`) and a resumed turn on its thread reuses them; never in
   ordinary chat, never from a request. `readPendingBatch` matches the gate's own requests, since
