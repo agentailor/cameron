@@ -266,6 +266,9 @@ export const taskRuns = pgTable(
     // When `status` last changed (claimed, paused, finished, resumed). The email outbox reads
     // runs by it: a paused run has no finish time, and its start can be long before the pause.
     statusChangedAt: timestamp("status_changed_at", { precision: 3, mode: "string" }),
+    // When the owner last acted on this run in the app (Run now, a resume): a pause soon after
+    // isn't emailed, since they were just there. Null for a scheduled or email-started run.
+    ownerActedAt: timestamp("owner_acted_at", { precision: 3, mode: "string" }),
   },
   (table) => [
     uniqueIndex("task_run_slot_key")

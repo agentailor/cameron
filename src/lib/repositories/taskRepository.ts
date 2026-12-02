@@ -25,7 +25,12 @@ type RunRow = typeof taskRuns.$inferSelect;
 export type RunSourceKind = "task" | "channel";
 
 /** A run as the app sees it: the package's `TaskRun`, plus what started it. */
-export type AppRun = TaskRun & { sourceKind: RunSourceKind; sourceRef: string | null };
+export type AppRun = TaskRun & {
+  sourceKind: RunSourceKind;
+  sourceRef: string | null;
+  /** When the owner last acted on it in the app (Run now, a resume). */
+  ownerActedAt?: Date;
+};
 
 const isTask = eq(taskRuns.sourceKind, "task");
 
@@ -44,6 +49,7 @@ function toDomain(row: RunRow): AppRun {
     startedAt: columnToDate(row.startedAt),
     ...(row.finishedAt ? { finishedAt: columnToDate(row.finishedAt) } : {}),
     attempts: row.attempts,
+    ...(row.ownerActedAt ? { ownerActedAt: columnToDate(row.ownerActedAt) } : {}),
   };
 }
 
@@ -290,6 +296,7 @@ export async function claimResume(runId: string, now: Date): Promise<boolean> {
       error: null,
       startedAt: column(now),
       statusChangedAt: column(now),
+      ownerActedAt: column(now),
     })
     .where(and(eq(taskRuns.id, runId), eq(taskRuns.status, "paused")))
     .returning({ id: taskRuns.id });
@@ -316,6 +323,8 @@ export async function claimRun(input: NewRun): Promise<AppRun | null> {
       status: "running",
       startedAt: column(input.startedAt),
       statusChangedAt: column(input.startedAt),
+      // Run now is the owner in the app; a scheduled slot is not.
+      ownerActedAt: input.trigger === "manual" ? column(input.startedAt) : null,
     })
     // The slot index is partial (task runs only); ON CONFLICT must name its predicate to use it.
     .onConflictDoNothing({ target: [taskRuns.taskName, taskRuns.slot], where: isTask })

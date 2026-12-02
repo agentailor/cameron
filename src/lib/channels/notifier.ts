@@ -12,6 +12,7 @@ import { EMAIL_CHANNEL, type ChannelSetting } from "@/types/channels";
 import { emailChannel } from "./email";
 import { markdownToEmailHtml } from "./emailHtml";
 import {
+  heldForOwner,
   pendingCallsOf,
   planRunNotification,
   planRunReply,
@@ -216,7 +217,13 @@ export async function notifyOnce(deps: NotifierDeps = defaultDeps): Promise<Noti
   const mark = (settings.notifiedThrough ?? settings.enabledAt).getTime();
   const after = new Date(Math.max(settings.enabledAt.getTime(), mark - OVERLAP_MS));
   const runs = await deps.listNotifiable({ after, limit: CANDIDATE_LIMIT });
+  // Paused moments after the owner acted on it: re-read on later ticks until it's due.
+  let heldFrom: Date | null = null;
   for (const r of runs) {
+    if (heldForOwner(r.run, tickStart)) {
+      if (!heldFrom || r.settledAt < heldFrom) heldFrom = r.settledAt;
+      continue;
+    }
     let planned: PlannedNotification | null;
     if (r.run.sourceKind === "channel") {
       const [context, writes] = await Promise.all([
@@ -232,8 +239,10 @@ export async function notifyOnce(deps: NotifierDeps = defaultDeps): Promise<Noti
     record(planned.key, (await sendStored(channel, stored(planned), deps)).ok);
   }
 
-  // A full page leaves the rest for the next tick; otherwise everything up to now is done.
-  const through = runs.length === CANDIDATE_LIMIT ? runs[runs.length - 1].settledAt : tickStart;
+  // A full page leaves the rest for the next tick; otherwise everything up to now is done, except
+  // a held run, which the watermark stays at (keys keep the re-read from emailing twice).
+  const page = runs.length === CANDIDATE_LIMIT ? runs[runs.length - 1].settledAt : tickStart;
+  const through = heldFrom && heldFrom < page ? heldFrom : page;
   await deps.advanceNotifiedThrough(EMAIL_CHANNEL, through);
   return result;
 }

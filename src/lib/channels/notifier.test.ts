@@ -33,6 +33,7 @@ import {
 } from "./notifier";
 
 const ENABLED_AT = new Date("2026-11-30T07:00:00Z");
+import { QUIET_AFTER_OWNER_MS } from "./notifications";
 const NOW = new Date("2026-11-30T10:00:00Z");
 
 function setting(overrides: Partial<ChannelSetting> = {}): ChannelSetting {
@@ -379,6 +380,59 @@ describe("notifyOnce", () => {
       sent: ["run:e1:reply:done:2026-11-30T08:00:00.000Z"],
     });
     expect(replies.at(-1)?.target).toEqual({ id: "msg-e1", threadId: "provider-e1" });
+  });
+
+  describe("right after the owner acted on a run", () => {
+    // Paused at 09:59, a minute after the owner resumed it in the app; NOW is 10:00.
+    const acted = new Date("2026-11-30T09:58:00Z");
+    const paused = () =>
+      notifiable("r1", "paused", "2026-11-30T09:59:00Z", {
+        startedAt: acted,
+        ownerActedAt: acted,
+      });
+
+    it("holds the pause's email, and keeps the watermark at it", async () => {
+      const { deps, sent, settings } = setup([paused()]);
+
+      expect(await notifyOnce(deps)).toEqual({ sent: [], failed: [] });
+
+      expect(sent).toHaveLength(0);
+      expect(settings().notifiedThrough).toEqual(new Date("2026-11-30T09:59:00Z"));
+    });
+
+    it("emails it once the quiet time is over and the run is still at that pause", async () => {
+      let now = NOW;
+      const { deps, sent } = setup([paused()], { now: () => now });
+      await notifyOnce(deps);
+
+      now = new Date(acted.getTime() + QUIET_AFTER_OWNER_MS);
+      await notifyOnce(deps);
+
+      expect(sent.map((m) => m.idempotencyKey)).toEqual(["run:r1:paused:2026-11-30T09:58:00.000Z"]);
+    });
+
+    it("never emails a pause the owner moved past in the meantime", async () => {
+      let now = NOW;
+      const runs = [paused()];
+      const { deps, sent } = setup(runs, { now: () => now });
+      await notifyOnce(deps);
+
+      // The owner answered it: the run is running again, so nothing about that pause is listed.
+      runs.length = 0;
+      now = new Date(acted.getTime() + QUIET_AFTER_OWNER_MS);
+      await notifyOnce(deps);
+
+      expect(sent).toHaveLength(0);
+    });
+
+    it("still emails a failure at once", async () => {
+      const failed = notifiable("r1", "failed", "2026-11-30T09:59:00Z", { ownerActedAt: acted });
+      const { deps, sent } = setup([failed]);
+
+      await notifyOnce(deps);
+
+      expect(sent).toHaveLength(1);
+    });
   });
 
   it("doesn't email a finished run whose task didn't opt in", async () => {
