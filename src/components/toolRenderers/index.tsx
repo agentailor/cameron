@@ -10,6 +10,7 @@ import { DocumentReading } from "./DocumentReading";
 import { DocumentLogPreview } from "./DocumentLogPreview";
 import { MemoryNotice, isMemoryChange } from "./MemoryNotice";
 import { QuestionAnswer, isQuestionAnswer } from "./QuestionAnswer";
+import { TaskCreated, TaskDraftPreview, TaskValidation, isTaskCreated } from "./TaskDraft";
 
 /**
  * Dispatch from the catalog in `config.ts` to a component. A tool with no entry renders as JSON.
@@ -75,6 +76,8 @@ export const ToolArgs = ({
     }
     case "documentLog":
       return <DocumentLogPreview args={args} reading={preview} />;
+    case "taskDraft":
+      return gate ? <TaskDraftPreview args={args} preview={preview} /> : <FieldGrid args={args} />;
     case "filters":
     case "fields":
     case "file":
@@ -117,6 +120,9 @@ export const ToolResult = ({ toolName, content }: { toolName?: string; content: 
     if (kind === "document" && typeof p.kind === "string") return <DocumentReading payload={p} />;
     if (kind === "memory" && isMemoryChange(p)) return <MemoryNotice payload={p} />;
     if (kind === "answer" && isQuestionAnswer(p)) return <QuestionAnswer payload={p} />;
+    if (kind === "taskValidation" && Array.isArray(p.problems))
+      return <TaskValidation payload={p} />;
+    if (kind === "taskCreated" && isTaskCreated(p)) return <TaskCreated payload={p} />;
   }
 
   return <Json value={parsed} />;

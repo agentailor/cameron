@@ -16,6 +16,7 @@ import { skillTools } from "./tools/skills";
 import { createDocumentTools } from "./tools/documents";
 import { createMemoryTools } from "./tools/memory";
 import { ownerQuestionTools } from "./tools/ownerQuestions";
+import { ownTaskTools } from "./tools/ownTaskTools";
 import * as memoryRepo from "@/lib/repositories/memoryRepository";
 import { listSkills } from "@/lib/skills/registry";
 import { createAgent } from "langchain";
@@ -83,6 +84,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
     // recall's description lists the memories saved when this message started.
     ...createMemoryTools(await memoryRepo.list()),
     ...(cfg?.askOwner ? ownerQuestionTools : []),
+    ...(cfg?.ownerTasks ? ownTaskTools : []),
   ];
   const builtinTools = (needsSchemaSanitizing(provider)
     ? builtin.map((t) => sanitizeTool(t as unknown as DynamicStructuredTool))

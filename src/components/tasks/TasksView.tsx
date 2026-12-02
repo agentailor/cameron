@@ -269,7 +269,7 @@ const TaskItem = ({
   }
 
   return (
-    <li className={panelRow}>
+    <li id={`task-${task.name}`} className={`${panelRow} scroll-mt-16`}>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2.5">
         <div className="min-w-0 flex-[999_1_380px]">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">

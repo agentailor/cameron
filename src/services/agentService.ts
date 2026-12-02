@@ -40,6 +40,8 @@ export async function streamResponse(params: {
     model: opts?.model,
     provider: opts?.provider,
     tools: opts?.tools,
+    // The owner is here: the chat is where tasks are drafted.
+    ownerTasks: true,
   });
 
   // A pending approval or server question resumes its interrupt; otherwise start a fresh turn.

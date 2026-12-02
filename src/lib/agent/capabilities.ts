@@ -74,6 +74,33 @@ const DOCUMENT_CAPABILITIES = [
   },
 ];
 
+// Transcribed for the same reason as the skills: ./tools/ownTaskTools reaches the task registry,
+// which reads the filesystem at module load. capabilities.test.ts pins these to the real tools.
+const TASK_CAPABILITIES = [
+  {
+    name: "list_tasks",
+    description:
+      "List every scheduled task, built-in and your own: schedule, next run, whether it's on, " +
+      "and the tools it declares. Read-only.",
+  },
+  {
+    name: "load_task",
+    description: "Read one task in full, brief included. Read-only.",
+  },
+  {
+    name: "validate_task",
+    description:
+      "Check a drafted task before it's created: its next runs, and whether each tool it lists " +
+      "exists and can run. Saves nothing.",
+  },
+  {
+    name: "create_task",
+    description:
+      "Create a task you asked for, exactly as validated. Created off; grants nothing; never " +
+      "grantable itself.",
+  },
+];
+
 /** Tools that mutate the ledger and pause for approval. Names must match ./tools/*. */
 export { GATED_TOOL_NAMES } from "./gatedTools";
 
@@ -100,6 +127,8 @@ const GROUPS: { label: string; tools: { name: string; description: string }[] }[
   { label: "Memory", tools: createMemoryTools([]) },
   // Offered to scheduled task runs only.
   { label: "Questions (tasks)", tools: ownerQuestionTools },
+  // Offered in chat only.
+  { label: "Your tasks", tools: TASK_CAPABILITIES },
 ];
 
 const gated = new Set<string>(GATED_TOOL_NAMES_LOCAL);

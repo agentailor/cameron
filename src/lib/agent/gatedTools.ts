@@ -20,6 +20,8 @@ export const GATED_TOOL_NAMES = [
   "update_transaction",
   "delete_transaction",
   "log_from_document",
+  // A schedule is a standing commitment, and never grantable (below).
+  "create_task",
 ] as const;
 
 /**
@@ -53,6 +55,10 @@ export const UNGATED_TOOL_NAMES = [
   "recall",
   // Asking changes nothing; an answer is not an approval.
   "ask_owner",
+  // Reading tasks and checking a draft change nothing.
+  "list_tasks",
+  "load_task",
+  "validate_task",
   ...ANNOUNCED_TOOL_NAMES,
   LOAD_TOOLS_TOOL_NAME,
 ] as const;
@@ -67,8 +73,11 @@ export function requiresApproval(name: string): boolean {
   return isGatedTool(name) || !(UNGATED_TOOL_NAMES as readonly string[]).includes(name);
 }
 
-/** Writes the owner can never pre-approve: `delete_transaction` is a hard delete, no undo. */
-export const NEVER_GRANTABLE_TOOL_NAMES = ["delete_transaction"] as const;
+/**
+ * Writes the owner can never pre-approve: `delete_transaction` is a hard delete, no undo; a run
+ * must never create tasks unattended (`create_task`).
+ */
+export const NEVER_GRANTABLE_TOOL_NAMES = ["delete_transaction", "create_task"] as const;
 
 export function isNeverGrantable(name: string): boolean {
   return (NEVER_GRANTABLE_TOOL_NAMES as readonly string[]).includes(name);

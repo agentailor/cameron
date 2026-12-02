@@ -23,6 +23,7 @@ export type ArgsRenderer =
   | "txnUpdate"
   | "txnDelete"
   | "documentLog"
+  | "taskDraft"
   | "json";
 export type ResultRenderer =
   | "table"
@@ -33,6 +34,8 @@ export type ResultRenderer =
   | "document"
   | "memory"
   | "answer"
+  | "taskValidation"
+  | "taskCreated"
   | "json";
 
 export interface ToolRenderers {
@@ -79,6 +82,12 @@ export const TOOL_RENDERERS: Record<string, ToolRenderers> = {
   render_chart: { args: "sql", result: "chart" },
   // The question and the owner's answer, kept in view: it steered what the run did next.
   ask_owner: { args: "fields", result: "answer", open: true },
+  // Tasks of your own. The approval card shows the matched validation (editPreview.ts); the
+  // created task stays in view with its way to the task's page.
+  list_tasks: { args: null, result: "json" },
+  load_task: { args: "fields", result: "json" },
+  validate_task: { args: "fields", result: "taskValidation" },
+  create_task: { args: "taskDraft", result: "taskCreated", open: "ok" },
 };
 
 const FALLBACK: ToolRenderers = { args: "json", result: "json" };

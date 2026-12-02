@@ -27,6 +27,11 @@ export interface AgentConfigOptions {
   /** Offer `ask_owner`: task runs only, for now (docs/TASKS.md). Never from a request's input. */
   askOwner?: boolean;
   /**
+   * Offer the task tools (`list_tasks`, `load_task`, `validate_task`, `create_task`): the chat
+   * only, where the owner is present. A task or email run never creates tasks.
+   */
+  ownerTasks?: boolean;
+  /**
    * In-process mock MCP servers, used instead of the stored ones. FOR THE EVAL HARNESS ONLY: those
    * cases test whether the model finds and uses capabilities, not MCP plumbing.
    */
