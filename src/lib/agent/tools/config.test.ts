@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { callTool } from "./testing";
-import { DEFAULT_CURRENCY } from "@/lib/config/catalog";
+import { DEFAULT_CURRENCY, serverTimezone } from "@/lib/config/catalog";
 
 /** Contract tests for the config tools — repository stubbed. See docs/TESTING.md. */
 
@@ -90,6 +90,33 @@ describe("set_config", () => {
 
     expect(res).toMatchObject({ ok: false, error: "unknown_key" });
     expect(res.validKeys.map((k: { key: string }) => k.key)).toContain("currency");
+    expect(configRepo.set).not.toHaveBeenCalled();
+  });
+});
+
+describe("timezone", () => {
+  it("falls back to the server's zone, reported as not set", async () => {
+    vi.mocked(configRepo.get).mockResolvedValue(null);
+
+    const res = await callTool(getConfig, { key: "timezone" });
+
+    expect(res).toMatchObject({ key: "timezone", isSet: false, value: serverTimezone() });
+  });
+
+  it("saves an IANA zone", async () => {
+    vi.mocked(configRepo.set).mockResolvedValue(entry("timezone", "Europe/Paris"));
+
+    const res = await callTool(setConfig, { key: "timezone", value: " Europe/Paris " });
+
+    expect(configRepo.set).toHaveBeenCalledWith("timezone", "Europe/Paris");
+    expect(res).toMatchObject({ ok: true, value: "Europe/Paris" });
+  });
+
+  it("refuses an abbreviation or an offset, writing nothing", async () => {
+    for (const value of ["CET", "+01:00", "Paris", "Europe/Atlantis"]) {
+      const res = await callTool(setConfig, { key: "timezone", value });
+      expect(res).toMatchObject({ ok: false, error: "invalid_value" });
+    }
     expect(configRepo.set).not.toHaveBeenCalled();
   });
 });

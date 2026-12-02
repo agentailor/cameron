@@ -26,8 +26,9 @@ tools: # optional: the tools it expects to use (docs/GRANTS.md)
 The brief: what the agent should do.
 ```
 
-A task without `timezone` uses the server's (`TZ`, else the system zone). In the Docker image that
-is UTC unless `TZ` is set.
+A task without `timezone` uses the owner's `timezone` setting (`get_config` / `set_config`, read
+on each scheduler tick by `ownerTimezone()`), else the server's (`TZ`, else the system zone; in
+the Docker image that is UTC unless `TZ` is set).
 
 ## Grants
 
@@ -51,9 +52,12 @@ enabled.
 1. creates a thread titled `<task> · <date>`, of kind `task` (the run page, below), and records it
    on the run (`task_run.thread_id`) before calling the model, so a run that fails still links to
    what it wrote;
-2. sends one message: a short framing (`taskMessage` in `outcome.ts`: the owner is away, approvals
-   wait, a question goes through `ask_owner` (a sign-in too) because one written in the reply is
-   never answered) followed by the brief verbatim. With
+2. sends one message: a short framing (`taskMessage` in `outcome.ts`: the owner is away, the day
+   the run is for, approvals wait, a question goes through `ask_owner` (a sign-in too) because one
+   written in the reply is never answered) followed by the brief verbatim. The day is the run's
+   slot in the task's zone, else the owner's ("This run is for Tuesday 1 December 2026
+   (Europe/Paris). Treat that as today, even if it continues on a later day."): a run that pauses
+   or is recovered continues days later, and "last month" must still mean the slot's. With
    grants, the framing names the run's granted tools and asks the report to say which changes
    were made without asking: otherwise the agent reports a granted write as "submitted for
    approval" when it already ran. Briefs say nothing about approval;

@@ -23,6 +23,7 @@ import {
 import type { PendingElicitation } from "../src/lib/mcp/elicitation.ts";
 import type { OwnerAnswer, PendingQuestion } from "../src/lib/questions/ownerQuestion.ts";
 import { ELICITATION_OUTCOMES_KEY } from "../src/lib/agent/elicitationNotes.ts";
+import { withCurrentDate } from "../src/lib/agent/messageContext.ts";
 import { LIMITS } from "./config.mts";
 import { answerQuestion, runSimulatedConversation } from "./simulatedUser.mts";
 import type {
@@ -131,6 +132,16 @@ function resumeFor(
 }
 
 /**
+ * The owner's message as the app sends it: today's date first (messageContext.ts). A task-run
+ * case's prompt is already the run's framing, which names its own day, so it goes as is.
+ */
+async function asOwnerMessage(text: string): Promise<string> {
+  // Imported here: the config repository binds DATABASE_URL at load, set only once run.mts starts.
+  const { ownerTimezone } = await import("../src/lib/config/timezone.ts");
+  return withCurrentDate(text, { at: new Date(), ...(await ownerTimezone()) });
+}
+
+/**
  * Builds the agent for one message. The app rebuilds it per message (tools such as `recall` list
  * what was in the database when the message started), so the eval does too: a memory saved in one
  * thread must be visible to the next exactly as it would be in the app.
@@ -184,6 +195,8 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
       scoped.finalText = text || scoped.finalText;
     }
 
+    const asSent = (text: string) => (testCase.questions ? text : asOwnerMessage(text));
+
     /** One user message in, the agent's reply out, approval interrupts settled. */
     async function send(text: string): Promise<string> {
       const agent = await agentFor();
@@ -193,7 +206,7 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
         signal: AbortSignal.any([deadline, AbortSignal.timeout(LIMITS.timeoutMs)]),
       };
 
-      let result = await agent.invoke({ messages: [new HumanMessage(text)] }, config);
+      let result = await agent.invoke({ messages: [new HumanMessage(await asSent(text))] }, config);
       let fresh = result.messages.slice(seen);
       take(fresh);
       seen = result.messages.length;

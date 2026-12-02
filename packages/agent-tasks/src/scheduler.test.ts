@@ -123,6 +123,16 @@ describe("tick", () => {
     await scheduler.idle();
     expect(store.runs[0].slot.toISOString()).toBe("2026-11-23T07:00:00.000Z");
   });
+
+  it("reads the default zone on each tick, so a change applies without a restart", async () => {
+    const zone = vi.fn(async () => "Europe/Paris");
+    const { scheduler, store } = setup({ defaultTimezone: zone });
+    store.enable("weekly-digest", ENABLED_AT);
+    await scheduler.tick();
+    await scheduler.idle();
+    expect(zone).toHaveBeenCalled();
+    expect(store.runs[0].slot.toISOString()).toBe("2026-11-23T07:00:00.000Z");
+  });
 });
 
 describe("overlap", () => {

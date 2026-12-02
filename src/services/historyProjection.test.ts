@@ -26,6 +26,27 @@ const aiWithToolCall = {
 };
 
 describe("projectMessage", () => {
+  it("shows the owner's text without the date line the agent was given", () => {
+    const sent = "[Current date: 2026-12-02 (Wednesday), Europe/Paris]\n\nHow much on dining?";
+    const plain = __projectMessage({ type: "human", data: { id: "h1", content: sent } } as never);
+    expect(plain.data.content).toBe("How much on dining?");
+
+    const withFile = __projectMessage({
+      type: "human",
+      data: {
+        id: "h2",
+        content: [
+          { type: "text", text: sent },
+          { type: "text", text: "fileKey: abc.pdf" },
+        ],
+      },
+    } as never);
+    expect(withFile.data.content).toEqual([
+      { type: "text", text: "How much on dining?" },
+      { type: "text", text: "fileKey: abc.pdf" },
+    ]);
+  });
+
   it("drops LangChain fields no component reads", () => {
     const out = __projectMessage(aiWithToolCall);
     for (const key of [

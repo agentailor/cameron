@@ -13,6 +13,7 @@ import * as taskRepo from "@/lib/repositories/taskRepository";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import { tracingEnabled } from "@/lib/tracing/config";
 import { defaultTimezone, listTasks } from "./registry";
+import { ownerTimezone } from "@/lib/config/timezone";
 import { isGrantableIn } from "./grants";
 import type { AppRun } from "@/lib/repositories/taskRepository";
 import type { GrantScope } from "@/types/grant";
@@ -115,7 +116,10 @@ async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
 
   const step = continuing ? continuationOf(await snapshotOf(agent, threadId)) : "start";
   if (step === "start") {
-    await agent.invoke({ messages: [new HumanMessage(taskMessage(task, granted))] }, config);
+    // A task's own zone, else the owner's: the day the slot falls on where it was scheduled.
+    const zone = task.timezone ? { timezone: task.timezone, isSet: true } : await ownerTimezone();
+    const message = taskMessage(task, granted, { slot: run.slot, ...zone });
+    await agent.invoke({ messages: [new HumanMessage(message)] }, config);
   } else if (step === "resume") {
     await agent.invoke(null, config); // from the last checkpoint
   }
@@ -155,7 +159,8 @@ export function getScheduler(): Scheduler {
     tasks: listTasks,
     store: taskRepo.taskStore,
     execute: executeTask,
-    defaultTimezone: defaultTimezone(),
+    // Read each tick: the owner can set their zone without a restart.
+    defaultTimezone,
     policy: policyFor,
     maxConcurrentRuns: async () => (await readGlobalLimits()).maxConcurrentRuns,
     onError: (error, { phase, runId }) =>

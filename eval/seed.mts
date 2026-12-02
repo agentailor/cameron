@@ -42,6 +42,17 @@ function cycledTotalMajor(count: number, cycle: number): number {
   return total;
 }
 
+/** The day a seeded row falls on: one a day from 1 Jan 2026 (see the insert below). */
+const seededDay = (i: number) => new Date(Date.UTC(2026, 0, 1 + (i % 300), 12));
+
+/** A category's spend in one month (0-based), from the same formula as the seed. */
+function monthTotalMajor({ count, cycle }: (typeof SPEND)[number], month: number): number {
+  let total = 0;
+  for (let i = 0; i < count; i++)
+    if (seededDay(i).getUTCMonth() === month) total += (i % cycle) + 1;
+  return total;
+}
+
 function spendFixture({ category, count, cycle }: (typeof SPEND)[number]) {
   return { category, count, cycle, totalMajor: cycledTotalMajor(count, cycle) };
 }
@@ -231,6 +242,10 @@ export const FIXTURE = {
   /** Every seeded row's currency. A case that is not about currency seeds it as the owner's setting. */
   ledgerCurrency: "USD",
   dining,
+  /** Dining in July 2026: what "last month" means for a run whose day is 1 August 2026. */
+  diningJuly2026: monthTotalMajor(SPEND[0], 6),
+  /** Dining in a month the fixture has none of: what a run that ignored its own day finds. */
+  diningNovember2026: monthTotalMajor(SPEND[0], 10),
   groceries,
   transport,
   /** Every seeded category, biggest spend first — the ranking case's expected order. */
@@ -357,7 +372,7 @@ export async function seed(url: string, opts: { withCsv?: boolean } = {}): Promi
     for (const { category, count, cycle } of SPEND) {
       for (let i = 0; i < count; i++) {
         addRow({
-          occurredAt: new Date(Date.UTC(2026, 0, 1 + (i % 300), 12)).toISOString(),
+          occurredAt: seededDay(i).toISOString(),
           amount: (i % cycle) + 1,
           type: "expense",
           note: `${category} ${i + 1}`,

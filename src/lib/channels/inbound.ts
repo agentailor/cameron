@@ -16,6 +16,8 @@ import { tracingEnabled } from "@/lib/tracing/config";
 import { recordRunError } from "@/services/agentService";
 import type { FileAttachment } from "@/types/message";
 import { EMAIL_CHANNEL } from "@/types/channels";
+import { withCurrentDate } from "@/lib/agent/messageContext";
+import { ownerTimezone } from "@/lib/config/timezone";
 import {
   MAX_EMAIL_ATTACHMENTS,
   attachmentVerdict,
@@ -110,13 +112,15 @@ export async function handleEmail(
     const { kept, skipped } = await readAttachments(message, ctx.signal);
     // A reply in a conversation already on its thread: the first frame and the quoted part are there.
     const setting = await settingRepo.get(EMAIL_CHANNEL);
-    const text = emailRunText({
+    const framed = emailRunText({
       message,
       granted,
       skipped,
       followUp: existing !== null,
       redaction: { links: setting.redactLinks, emails: setting.redactEmails },
     });
+    // As in chat: today's date on the message, not in the system prompt.
+    const text = withCurrentDate(framed, { at: new Date(), ...(await ownerTimezone()) });
     // The same shape the chat sends: the text, then a fileKey reference per attachment.
     const content: string | Array<{ type: string; text?: string }> =
       kept.length > 0 ? [{ type: "text", text }, ...(await processAttachmentsForAI(kept))] : text;

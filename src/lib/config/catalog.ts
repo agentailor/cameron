@@ -11,11 +11,32 @@
 /** Last-resort currency when the owner has not set one. */
 export const DEFAULT_CURRENCY = "USD";
 
+/** The server's zone (`TZ`, else the system's): what an unset `timezone` falls back to. */
+export function serverTimezone(): string {
+  return process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+/**
+ * Whether a name is an IANA Area/Location zone this runtime knows (`Europe/Paris`), or `UTC`.
+ * `Intl` also takes abbreviations ('CET') and offsets ('+01:00'), which don't follow daylight
+ * saving where the owner lives, so they are refused.
+ */
+export function isTimezone(name: string): boolean {
+  if (name !== "UTC" && !/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+$/.test(name)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export interface ConfigKeyDef {
   key: string;
   /** Shown to the agent by `get_config` so it knows what the key is for. */
   description: string;
-  fallback: string;
+  /** What reads see when the owner has set nothing; a function when it depends on the server. */
+  fallback: string | (() => string);
   /**
    * Normalize + validate a proposed value. Returns the value to store, or an error string
    * explaining the rejection in terms the agent can act on.
@@ -46,7 +67,31 @@ export const CONFIG_KEYS = {
       return { ok: true, value: trimmed.toUpperCase() };
     },
   },
+  timezone: {
+    key: "timezone",
+    description:
+      "The owner's IANA time zone (e.g. 'Europe/Paris', 'America/New_York'), used for today's " +
+      "date and for when their scheduled tasks run.",
+    fallback: serverTimezone,
+    parse: (raw: string) => {
+      const trimmed = raw.trim();
+      if (!isTimezone(trimmed)) {
+        return {
+          ok: false,
+          error:
+            `"${raw}" is not an IANA time zone. Use a name like 'Europe/Paris' or ` +
+            `'America/New_York', not an abbreviation ('CET') or an offset ('+01:00').`,
+        };
+      }
+      return { ok: true, value: trimmed };
+    },
+  },
 } as const satisfies Record<string, ConfigKeyDef>;
+
+/** A key's fallback, resolved now. */
+export function fallbackOf(def: ConfigKeyDef): string {
+  return typeof def.fallback === "function" ? def.fallback() : def.fallback;
+}
 
 export type ConfigKey = keyof typeof CONFIG_KEYS;
 

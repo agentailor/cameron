@@ -24,6 +24,11 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("Prepare figures for a tax return.");
   });
 
+  it("carries no date, so it never changes from day to day, and says where the date is", () => {
+    expect(SYSTEM_PROMPT).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(SYSTEM_PROMPT).toContain("start with a `[Current date: …]` line");
+  });
+
   it("keeps the base prompt and tells the agent how to load a skill", () => {
     const prompt = buildSystemPrompt([{ name: "demo", description: "A demo." }]);
 

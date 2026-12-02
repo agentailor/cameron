@@ -25,7 +25,8 @@ export async function GET() {
     );
     const byName = new Map(settings.map((s) => [s.taskName, s]));
     const now = new Date();
-    const tasks = listTasks().map((t) => toTaskView(t, byName.get(t.name), defaultTimezone(), now));
+    const zone = await defaultTimezone();
+    const tasks = listTasks().map((t) => toTaskView(t, byName.get(t.name), zone, now));
     const body: HomeResponse = {
       needsYou: paused.map((r) => toHomeRun(r, counts)),
       recent: recent.map((r) => toHomeRun(r, counts)),

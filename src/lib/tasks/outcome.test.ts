@@ -80,6 +80,17 @@ describe("taskMessage", () => {
     expect(message.endsWith("Summarize last week.")).toBe(true);
   });
 
+  it("names the run's own day, which stays today if it continues later", () => {
+    const slot = new Date("2026-12-01T08:00:00Z");
+    const message = taskMessage(makeTask(), [], { slot, timezone: "Europe/Paris", isSet: true });
+    expect(message).toContain(
+      "This run is for Tuesday 1 December 2026 (Europe/Paris). Treat that as today, even if it " +
+        "continues on a later day.",
+    );
+    const unset = taskMessage(makeTask(), [], { slot, timezone: "UTC", isSet: false });
+    expect(unset).toContain("(the server's time zone; the owner hasn't set theirs)");
+  });
+
   it("tells the agent to ask with ask_owner, sign-ins included, never in its reply", () => {
     const message = taskMessage(makeTask());
     expect(message).toContain("ask with `ask_owner`");
