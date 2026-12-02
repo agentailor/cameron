@@ -248,6 +248,13 @@ LangChain.
 - **A task is `tasks/<name>/TASK.md`** (closed frontmatter `name`, `description`, `schedule`,
   `timezone`, `tools`; the body is the brief; `tools` is a declaration Cameron shows as suggested
   grants), read once at startup like skills.
+- **Tasks of the owner's own** live in the `task` table (migration `0024`, `ownTaskRepository`),
+  same fields, at most 20 (`MAX_OWN_TASKS`). `validateTask` (package, pure, every problem at once,
+  brief ≤ 8,000) is the one definition of valid for files and stored tasks; `checkNewTask` /
+  `createOwnTask` (`src/lib/tasks/ownTasks.ts`) add a free name across both and the cap, for every
+  path that stores one. `listTasks()` / `getTask()` (`registry.ts`, now async) merge both with an
+  `origin`; the owner's are cached in memory on `globalThis` and reloaded on each write
+  (`refreshOwnTasks`). On a name clash the first created wins: the built-in is skipped.
 - **Grants** ([docs/GRANTS.md](docs/GRANTS.md)): a `tool_grant` row lets a tool run without
   pausing within a scope: `task`, or `channel` (email; Cameron's own writes only, set on `/email`). Every built-in write is grantable except
   `delete_transaction` (a hard delete, barred in `pausesFor`); MCP tools are granted one by one

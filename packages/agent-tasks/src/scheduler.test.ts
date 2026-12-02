@@ -109,7 +109,7 @@ describe("tick", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("ignores an enabled task whose file is gone", async () => {
+  it("ignores an enabled task that is gone", async () => {
     const { scheduler, store, execute } = setup();
     store.enable("removed-task", ENABLED_AT);
     await scheduler.tick();
@@ -360,7 +360,7 @@ describe("recovery after a restart", () => {
     expect(store.runs[0]).toMatchObject({ status: "done", attempts: 2 });
   });
 
-  it("fails a left-over run whose task file is gone", async () => {
+  it("fails a left-over run whose task is gone", async () => {
     const { scheduler, store, execute } = setup();
     store.seed({ taskName: "removed-task", startedAt: new Date("2026-11-25T11:58:00Z") });
     await scheduler.tick();

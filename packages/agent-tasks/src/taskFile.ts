@@ -1,5 +1,5 @@
 import { parseDocument } from "yaml";
-import { validateSchedule } from "./schedule";
+import { validateTask } from "./validate";
 import type { TaskFileResult } from "./types";
 
 /** Closed on purpose: an unknown key is a typo, and ignoring it drops the author's intent. */
@@ -12,14 +12,10 @@ export const TASK_FRONTMATTER_KEYS = [
 ] as const;
 
 const STRING_KEYS = ["name", "description", "schedule", "timezone"] as const;
-const TOOL_NAME = /^[A-Za-z0-9_-]+$/;
 
 export const TASK_FILE = "TASK.md";
-export const MAX_NAME_LENGTH = 64;
-export const MAX_DESCRIPTION_LENGTH = 1024;
 
 const FENCE = "---";
-const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 function split(source: string): { yaml: string; body: string } | { error: string } {
   const lines = source.split(/\r?\n/);
@@ -44,18 +40,6 @@ function stringField(fm: Record<string, unknown>, key: string): string | undefin
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "string") return new Error(`\`${key}\` must be a string.`);
   return value.trim();
-}
-
-/** `tools`: a list of tool names, deduplicated. Absent is an empty list. */
-function toolList(value: unknown): string[] | Error {
-  if (value === undefined || value === null) return [];
-  if (!Array.isArray(value)) return new Error("`tools` must be a list of tool names.");
-  for (const item of value) {
-    if (typeof item !== "string" || !TOOL_NAME.test(item)) {
-      return new Error(`\`tools\` has "${String(item)}": a tool name is letters, digits, _ and -.`);
-    }
-  }
-  return [...new Set(value as string[])];
 }
 
 /** Parse and validate one `TASK.md`. `dirName` must equal the task's `name`. */
@@ -94,46 +78,23 @@ export function parseTaskFile(dirName: string, source: string): TaskFileResult {
   if (!name) return { ok: false, error: "Missing `name` in frontmatter." };
   if (!description) return { ok: false, error: "Missing `description` in frontmatter." };
   if (!schedule) return { ok: false, error: "Missing `schedule` in frontmatter." };
+  if (parts.body === "") return { ok: false, error: "Task body is empty: there is no brief." };
 
-  if (!KEBAB_CASE.test(name)) {
-    return {
-      ok: false,
-      error: `Name "${name}" must be kebab-case (lowercase letters, digits, single hyphens).`,
-    };
-  }
-  if (name.length > MAX_NAME_LENGTH) {
-    return {
-      ok: false,
-      error: `Name is ${name.length} characters; the maximum is ${MAX_NAME_LENGTH}.`,
-    };
-  }
+  // The rest is what any task must satisfy, a file or a stored one: one definition.
+  const checked = validateTask({
+    name,
+    description,
+    schedule,
+    timezone,
+    tools: record.tools,
+    brief: parts.body,
+  });
+  const problems = checked.ok ? [] : checked.problems;
+  const nameProblem = problems.find((p) => p.field === "name");
+  if (nameProblem) return { ok: false, error: nameProblem.message };
   if (name !== dirName) {
     return { ok: false, error: `Name "${name}" does not match its directory "${dirName}".` };
   }
-  if (description.length > MAX_DESCRIPTION_LENGTH) {
-    return {
-      ok: false,
-      error: `Description is ${description.length} characters; the maximum is ${MAX_DESCRIPTION_LENGTH}.`,
-    };
-  }
-
-  const check = validateSchedule(schedule, timezone);
-  if (!check.ok) return { ok: false, error: check.error };
-
-  const tools = toolList(record.tools);
-  if (tools instanceof Error) return { ok: false, error: tools.message };
-
-  if (parts.body === "") return { ok: false, error: "Task body is empty: there is no brief." };
-
-  return {
-    ok: true,
-    task: {
-      name,
-      description,
-      schedule,
-      ...(timezone ? { timezone } : {}),
-      ...(tools.length > 0 ? { tools } : {}),
-      brief: parts.body,
-    },
-  };
+  if (!checked.ok) return { ok: false, error: checked.problems[0].message };
+  return { ok: true, task: checked.task };
 }

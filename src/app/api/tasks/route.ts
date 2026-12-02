@@ -19,7 +19,7 @@ export async function GET() {
     ]);
     const byName = new Map(settings.map((s) => [s.taskName, s]));
     const now = new Date();
-    const tasks = listTasks();
+    const tasks = await listTasks();
     const zone = await defaultTimezone();
     const grants = await Promise.all(
       tasks.map((t) => grantRepo.listTools({ kind: "task", id: t.name })),

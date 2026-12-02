@@ -221,6 +221,27 @@ export const memories = pgTable(
 // what ran. Not granted to `cameron_analytics`.
 
 /** Whether the owner turned a task on, and since when: slots before `enabled_at` never run. */
+/**
+ * Tasks of the owner's own (v10): the same fields as a `TASK.md`, kept in the database. Built-in
+ * tasks stay files; the registry merges both, and a name is unique across both. `updated_at` is
+ * the version an edit checks. Not granted to `cameron_analytics`. See docs/TASKS.md.
+ */
+export const ownTasks = pgTable("task", {
+  name: text("name").primaryKey().notNull(),
+  description: text("description").notNull(),
+  schedule: text("schedule").notNull(),
+  timezone: text("timezone"),
+  tools: text("tools")
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
+  brief: text("brief").notNull(),
+  createdAt: timestamp("created_at", { precision: 3, mode: "string" })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
+  updatedAt: timestamp("updated_at", { precision: 3, mode: "string" }).notNull(),
+});
+
 export const taskSettings = pgTable("task_setting", {
   taskName: text("task_name").primaryKey().notNull(),
   enabled: boolean("enabled").notNull(),

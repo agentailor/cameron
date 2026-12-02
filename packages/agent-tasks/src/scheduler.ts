@@ -20,7 +20,7 @@ export const DEFAULT_MAX_CONCURRENT_RUNS = 3;
 export const DEFAULT_INTERVAL_MS = 60_000;
 export const DEFAULT_RETRY_DELAY_MS = 30_000;
 export const DEFAULT_STOP_GRACE_MS = 10_000;
-export const TASK_GONE_ERROR = "The task's file is gone, so the run could not continue.";
+export const TASK_GONE_ERROR = "The task no longer exists, so the run could not continue.";
 /** setTimeout fires at once for anything larger (about 24.8 days). */
 export const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
@@ -33,8 +33,8 @@ export type SchedulerErrorPhase = "tick" | "execute" | "record";
 type MaybePromise<T> = T | Promise<T>;
 
 export interface SchedulerOptions {
-  /** The task definitions, or a function returning them on each tick. */
-  tasks: TaskDefinition[] | (() => TaskDefinition[]);
+  /** The task definitions, or a function returning them on each tick (it may read a store). */
+  tasks: TaskDefinition[] | (() => MaybePromise<TaskDefinition[]>);
   store: TaskStore;
   execute: TaskExecutor;
   clock?: Clock;
@@ -127,7 +127,8 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
   let timer: ReturnType<typeof setInterval> | undefined;
   let ticking: Promise<TaskRun[]> | undefined;
 
-  const definitions = () => (typeof opts.tasks === "function" ? opts.tasks() : opts.tasks);
+  const definitions = async () =>
+    typeof opts.tasks === "function" ? await opts.tasks() : opts.tasks;
 
   async function maxRuns(): Promise<number> {
     const value =
@@ -304,7 +305,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
 
   async function pass(): Promise<TaskRun[]> {
     const now = clock.now();
-    const byName = new Map(definitions().map((t) => [t.name, t]));
+    const byName = new Map((await definitions()).map((t) => [t.name, t]));
     let capacity = (await maxRuns()) - inFlight.size;
     if (capacity <= 0) return [];
 
@@ -315,7 +316,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
     for (const { taskName, enabledAt } of await opts.store.listEnablements()) {
       if (capacity <= 0) break; // the rest wait for the next tick; their slot is still due then
       const task = byName.get(taskName);
-      if (!task) continue; // enabled, but its file is gone
+      if (!task) continue; // enabled, but the task is gone
       const slot = latestDueSlot(task.schedule, {
         now,
         timezone: task.timezone ?? defaultTimezone,
@@ -375,7 +376,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
     },
 
     async runNow(taskName) {
-      const task = definitions().find((t) => t.name === taskName);
+      const task = (await definitions()).find((t) => t.name === taskName);
       if (!task) return { ok: false, error: "unknown_task" };
       if (inFlight.size >= (await maxRuns())) return { ok: false, error: "busy" };
       const now = clock.now();
