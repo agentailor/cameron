@@ -48,7 +48,7 @@ registry.registerPath({
   summary: "List the tools a task could be granted",
   description:
     "Cameron's own writes (with their risk), each enabled server's tools from its stored " +
-    "catalog, what is granted, and what the task's file suggests. Never connects to a server.",
+    "catalog, what is granted, and what the task suggests. Never connects to a server.",
   tags: ["Tasks"],
   request,
   responses: {

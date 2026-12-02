@@ -24,6 +24,7 @@ export default defineConfig({
     "config",
     "document",
     "memory",
+    "task",
     "task_setting",
     "task_run",
     "tool_grant",

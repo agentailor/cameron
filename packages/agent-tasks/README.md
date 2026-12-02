@@ -136,7 +136,7 @@ change them without a restart.
   can read 0): a restart isn't the run's fault, so it doesn't use a retry.
 - **Recovery:** a `running` run that started before this scheduler was created was left by a
   previous process. A tick takes it over with `restartRun` (compare-and-set on `startedAt`, so
-  only one scheduler wins) and calls the executor with `previousRef`. If its task file is gone, it
+  only one scheduler wins) and calls the executor with `previousRef`. If its task is gone, it
   fails. A later `start()` of the same scheduler recovers the runs its own `stop()` aborted.
   **Recovery counts against `maxRetries`**: a run whose process died mid-attempt (killed, out of
   memory) never reaches the retry check, so a left-over run with no retries left is failed

@@ -23,7 +23,7 @@ async function viewFor(name: string, suggested: string[] = []) {
 /** Every tool the task could be granted, what is granted, and what its file suggests. */
 export async function GET(_request: Request, { params }: Params) {
   const { name } = await params;
-  const task = getTask(name);
+  const task = await getTask(name);
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
   try {
     return NextResponse.json((await viewFor(name, task.tools)).view);
@@ -36,7 +36,7 @@ export async function GET(_request: Request, { params }: Params) {
 /** Replace the task's grants. Applies from its next run; a run in progress keeps its own. */
 export async function PUT(request: Request, { params }: Params) {
   const { name } = await params;
-  const task = getTask(name);
+  const task = await getTask(name);
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
 
   const parsed = SetGrantsRequest.safeParse(await request.json().catch(() => null));

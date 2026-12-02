@@ -420,7 +420,7 @@ export async function listRunning(): Promise<AppRun[]> {
   const rows = await db
     .select()
     .from(taskRuns)
-    // Task runs only: the scheduler would recover a channel run as a task whose file is gone.
+    // Task runs only: the scheduler would recover a channel run as a task that is gone.
     .where(and(isTask, eq(taskRuns.status, "running")))
     .orderBy(asc(taskRuns.startedAt), asc(taskRuns.id));
   return rows.map(toDomain);

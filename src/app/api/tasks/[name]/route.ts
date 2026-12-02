@@ -15,7 +15,7 @@ export const runtime = "nodejs";
  */
 export async function PUT(request: Request, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params;
-  const task = getTask(name);
+  const task = await getTask(name);
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
 
   const parsed = UpdateTaskRequest.safeParse(await request.json().catch(() => null));

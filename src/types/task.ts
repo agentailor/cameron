@@ -15,7 +15,7 @@ export interface TaskView {
   limits: { timeoutMinutes: number | null; maxRetries: number | null };
   /** Tools the owner lets this task run without approval. */
   grantedTools: string[];
-  /** The tools the task's file declares (`tools`), offered as suggested grants; a hint only. */
+  /** The tools the task declares (`tools`), offered as suggested grants; a hint only. */
   suggestedGrants: string[];
   /** Email the run's summary when it finishes (if email is on). */
   emailSummary: boolean;
@@ -83,7 +83,7 @@ export interface TaskRunView {
 /** `GET /api/tasks/runs/{id}`: one run's record, and what it waits on. */
 export interface TaskRunDetail {
   run: TaskRunView;
-  /** Null when the task's file is gone. */
+  /** Null when the task is gone (its file removed, or the owner deleted it). */
   task: { name: string; description: string } | null;
   /** The tools this run may use without asking, fixed when it started; null before then. */
   grantedTools: string[] | null;

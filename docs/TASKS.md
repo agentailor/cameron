@@ -1,7 +1,7 @@
 # Scheduled tasks
 
-Cameron can do work on a schedule while the owner is away: a weekly digest, say. A task is a file;
-each run is the **same agent with the same approval gate** on a new thread; anything that would
+Cameron can do work on a schedule while the owner is away: a weekly digest, say. A built-in task
+is a file; a task of the owner's own is stored in the database (below). Each run is the **same agent with the same approval gate** on a new thread; anything that would
 change the records pauses until the owner approves it on the run's page.
 
 The generic machinery (task files, cron slots, run lifecycle, the loop) is the workspace package
@@ -29,6 +29,25 @@ The brief: what the agent should do.
 A task without `timezone` uses the owner's `timezone` setting (`get_config` / `set_config`, read
 on each scheduler tick by `ownerTimezone()`), else the server's (`TZ`, else the system zone; in
 the Docker image that is UTC unless `TZ` is set).
+
+## Tasks of your own
+
+Besides the built-in files, the owner can have up to 20 tasks of their own (`MAX_OWN_TASKS`), kept
+in the `task` table (migration `0024_own_tasks`) with the same fields as a `TASK.md`. How they get
+there (the agent drafting one, the page) comes next; what holds now:
+
+- **One definition of valid** for both: `validateTask` in the package (name, description,
+  schedule and zone, tools, a brief of at most 8,000 characters), which reports every problem at
+  once. A file adds its own checks (frontmatter, name = directory).
+- **One check before storing** (`checkNewTask` / `createOwnTask`, `src/lib/tasks/ownTasks.ts`),
+  whichever path stores it: valid, a name no built-in and none of the owner's has, under the cap.
+- **One list** (`listTasks()`, `registry.ts`): built-in and own, merged and sorted, each with its
+  `origin`. The owner's are read from the database once and kept in memory, reloaded after each
+  write (`refreshOwnTasks`); the scheduler reads the list on every tick.
+- **A name clash: the first created wins.** Creation refuses a built-in's name, so a clash means a
+  later release added a built-in under the name of one of the owner's: theirs stays, and the
+  built-in is skipped with a logged error.
+- `task_setting`, `task_run` and `tool_grant` key on the name, so an own task uses them as is.
 
 ## Grants
 
