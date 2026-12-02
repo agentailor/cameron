@@ -25,6 +25,14 @@ describe("redactText", () => {
     );
   });
 
+  it("redacts a link inside escaped JSON, and only the link", () => {
+    // As a Gmail result arrives: "<" and ">" escaped, new lines as "\n" text.
+    const json = String.raw`Help center<https://support.google.com/cloud/#topic=1>\n\nContact us`;
+    expect(redactText(json, REDACT_ALL)).toBe(String.raw`Help center<[link]>\n\nContact us`);
+    const ad = String.raw`billing<https://c.gle/AGSJxQ_x>`;
+    expect(redactText(ad, REDACT_ALL)).toBe(String.raw`billing<[link]>`);
+  });
+
   it("applies each switch on its own", () => {
     const text = "https://a.example/x and me@example.com";
     expect(redactText(text, { links: true, emails: false })).toBe("[link] and me@example.com");
