@@ -1,4 +1,5 @@
 import type { BaseMessage } from "@langchain/core/messages";
+import { stripCurrentDate } from "@/lib/agent/messageContext";
 import type {
   AIMessageData,
   BasicMessageData,
@@ -62,12 +63,23 @@ function projectMessage(raw: CheckpointMessage): MessageResponse {
     return { type: "tool", data };
   }
 
-  // Human: attachments ride inside the content array, so it passes through untouched.
+  // Human: attachments ride inside the content array, so it passes through untouched. The
+  // date line the agent was given (messageContext.ts) is not the owner's text.
   const data = {} as BasicMessageData;
   put(data, "id", d.id);
-  put(data, "content", d.content);
+  put(data, "content", type === "error" ? d.content : withoutDate(d.content));
   put(data, "attachments", d.attachments);
   return { type: type === "error" ? "error" : "human", data };
+}
+
+function withoutDate(content: unknown): unknown {
+  if (typeof content === "string") return stripCurrentDate(content);
+  if (!Array.isArray(content)) return content;
+  return content.map((block, i) =>
+    i === 0 && (block as { type?: string })?.type === "text"
+      ? { ...block, text: stripCurrentDate((block as { text: string }).text) }
+      : block,
+  );
 }
 
 /** Project a checkpoint's messages onto the fields the UI reads. */

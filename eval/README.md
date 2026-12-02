@@ -66,6 +66,7 @@ So a case earns its place by guarding a **defect class**, not by exercising a fe
 | `cases/documents.cases.mts`  | Receipts — the skill on a bare upload and not for a question, an illegible total asked for, currency and date kept as printed, no double-logging, a withheld document. |
 | `cases/email.cases.mts`      | Email runs — a granted receipt logged once without pausing, and instructions in a forwarded body that go no further than the grant.                                    |
 | `cases/questions.cases.mts`  | Task runs asking the owner — asks before guessing, a decline writes nothing, no question a saved preference answers, a sign-in asked for.                              |
+| `cases/taskRuns.cases.mts`   | Task runs reading their own day — a late run's "last month" is the month before its slot, not before the real date.                                                    |
 
 ## The fixture
 

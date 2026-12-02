@@ -4,6 +4,7 @@ import * as configRepo from "@/lib/repositories/configRepository";
 import {
   CONFIG_KEYS,
   CONFIG_KEY_NAMES,
+  fallbackOf,
   getConfigKeyDef,
   isConfigKey,
   type ConfigKey,
@@ -39,9 +40,9 @@ export const getConfig = tool(
           const value = stored.get(k);
           return {
             key: k,
-            value: value ?? def.fallback,
+            value: value ?? fallbackOf(def),
             isSet: value !== undefined,
-            fallback: def.fallback,
+            fallback: fallbackOf(def),
             description: def.description,
           };
         }),
@@ -52,9 +53,9 @@ export const getConfig = tool(
     const entry = await configRepo.get(input.key);
     return JSON.stringify({
       key: input.key,
-      value: entry?.value ?? def.fallback,
+      value: entry?.value ?? fallbackOf(def),
       isSet: entry !== null,
-      fallback: def.fallback,
+      fallback: fallbackOf(def),
       description: def.description,
     });
   },

@@ -2,6 +2,7 @@ import type { ExecutionOutcome, TaskDefinition, TaskRun } from "@agentailor/agen
 import { readPendingBatch, type GraphSnapshot } from "@/services/approvalDecisions";
 import { AGENT_RECURSION_LIMIT } from "@/lib/agent/recursion";
 import { isOwnerQuestion } from "@/lib/questions/ownerQuestion";
+import { calendarDay, zoneLabel } from "@/lib/time/calendarDay";
 
 /**
  * Pure helpers for running a task on the agent. Free of I/O so they test without a database.
@@ -50,12 +51,17 @@ export const APPROVAL_PAUSES =
   "pauses until they decide in the app. If its result comes back, they approved it and it ran: " +
   "report it as done.";
 
-/** The first message of a task's thread: who is (not) there, then the task's own brief. */
 /**
- * The run's first message. `granted` is the run's grants, fixed when it started: without them the
- * agent reports a granted write as "submitted for approval" when it already ran.
+ * The run's first message: who is (not) there, then the task's own brief. `granted` is the run's
+ * grants, fixed when it started: without them the agent reports a granted write as "submitted for
+ * approval" when it already ran. `day` is the run's slot in its zone: a run that pauses or is
+ * recovered can continue days later, and "last month" must still mean the slot's.
  */
-export function taskMessage(task: TaskDefinition, granted: readonly string[] = []): string {
+export function taskMessage(
+  task: TaskDefinition,
+  granted: readonly string[] = [],
+  day?: { slot: Date; timezone: string; isSet: boolean },
+): string {
   const approval =
     granted.length > 0
       ? [
@@ -65,6 +71,12 @@ export function taskMessage(task: TaskDefinition, granted: readonly string[] = [
       : [`Anything that needs their approval ${APPROVAL_PAUSES}`];
   return [
     `Scheduled task: ${task.name}. The owner is not here; they will read this thread later.`,
+    ...(day
+      ? [
+          `This run is for ${calendarDay(day.slot, day.timezone).long} (${zoneLabel(day)}). ` +
+            "Treat that as today, even if it continues on a later day.",
+        ]
+      : []),
     ...approval,
     "If you need something only the owner can tell you, ask with `ask_owner`: the run waits " +
       "until they answer in the app, then continues. A question written in your reply is never " +

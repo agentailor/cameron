@@ -36,7 +36,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ name
     const setting = await taskRepo.getSetting(name);
     const grants = await grantRepo.listTools({ kind: "task", id: name });
     return NextResponse.json(
-      toTaskView(task, setting ?? undefined, defaultTimezone(), new Date(), grants),
+      toTaskView(task, setting ?? undefined, await defaultTimezone(), new Date(), grants),
     );
   } catch (error) {
     console.error("Error updating task:", error);

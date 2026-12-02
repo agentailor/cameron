@@ -121,7 +121,7 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
   - `src/lib/agent/tools/categories.ts` — `list_categories` (read-only) and `create_category`
     (mutating/gated).
   - `src/lib/agent/tools/config.ts` — `get_config` (read-only) and `set_config` (mutating/gated):
-    owner-level settings, currently just `currency`. The key catalog is **closed and lives in
+    owner-level settings: `currency` and `timezone`. The key catalog is **closed and lives in
     TypeScript** (`src/lib/config/catalog.ts`, a zero-import leaf that also owns the single
     `DEFAULT_CURRENCY` literal) — `set_config` rejects an uncatalogued key with `unknown_key` and
     an invalid value with `invalid_value`, writing nothing, so an agent-invented key can never
@@ -129,6 +129,16 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
     returning only its fallback is byte-identical to the owner having chosen that fallback, which
     is the whole defect (issue #11 — a French CSV imported as USD). `key` on `set_config` is a
     plain string, not an enum, so a bad key returns a correctable payload instead of a schema throw.
+    **`timezone`** is an IANA Area/Location name (or `UTC`; abbreviations and offsets are refused);
+    unset, its fallback is the server's zone, resolved at read time (`fallbackOf`). The owner's
+    zone (`ownerTimezone()`, `src/lib/config/timezone.ts`) drives schedules, task views, today's
+    date on each message and the run's day in the task framing.
+  - **Today's date rides on the owner's message, never in the system prompt** (`messageContext.ts`:
+    `[Current date: 2026-12-02 (Wednesday), Europe/Paris]` then a blank line, added by the chat,
+    email runs and the eval runner alike). The system prompt stays constant, so a provider's prompt
+    cache keeps it and every earlier turn; it only explains the prefix. A task run's framing names
+    its own day instead. The history projection strips the prefix, so the owner never sees it.
+    (The prompt's old `Current date` was a module constant: frozen at the server's start, in UTC.)
   - `src/lib/agent/tools/csvImport.ts` — a FOUR-tool flow (inspect → propose → validate → import):
     `inspect_csv`, `validate_csv_import` and `read_csv_rows` (read-only) + `import_transactions_csv`
     (mutating/gated). Full detail in [docs/CSV_IMPORT_FLOW.md](docs/CSV_IMPORT_FLOW.md). The load-bearing

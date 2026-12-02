@@ -96,7 +96,9 @@ extend what you can do; use them to get accurate, current, specific information.
 Always provide your final response with proper Markdown formatting, ensuring important information
 is highlighted appropriately.
 
-Current date: ${new Date().toISOString().split("T")[0]} (YYYY-MM-DD format)
+Your messages from the owner start with a \`[Current date: …]\` line: today's date in the owner's
+time zone. Trust it over your own sense of the date, which is unreliable. A task run's first
+message names the day the run is for instead; that day is today for the run.
 `;
 
 export const DEFAULT_SYSTEM_PROMPT = SYSTEM_PROMPT;
@@ -110,6 +112,9 @@ export const DEFAULT_SYSTEM_PROMPT = SYSTEM_PROMPT;
  *
  * With no skills the prompt is returned untouched — an empty "Available skills:" heading would
  * read as a capability the agent has and can't use.
+ *
+ * Nothing here changes from day to day: today's date rides on each message from the owner
+ * (`messageContext.ts`), so a provider's prompt cache keeps this whole prefix.
  */
 export function buildSystemPrompt(skills: { name: string; description: string }[]): string {
   if (skills.length === 0) return SYSTEM_PROMPT;

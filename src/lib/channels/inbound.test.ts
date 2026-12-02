@@ -41,6 +41,9 @@ vi.mock("@/lib/repositories/threadRepository", () => ({
   clearRunError: h.clearRunError,
 }));
 vi.mock("@/lib/repositories/channelSettingRepository", () => ({ get: h.getSetting }));
+vi.mock("@/lib/config/timezone", () => ({
+  ownerTimezone: async () => ({ timezone: "Europe/Paris", isSet: true }),
+}));
 vi.mock("@/lib/tasks/scheduler", () => ({ grantsForRun: h.grantsForRun }));
 vi.mock("@/lib/storage/upload", () => ({ uploadFile: h.uploadFile }));
 vi.mock("@/lib/agent", () => ({ ensureAgent: h.ensureAgent }));
@@ -102,6 +105,10 @@ describe("handleEmail", () => {
       recordWritesFor: "run-1",
     });
     expect(sentContent()).toContain("Coffee $4");
+    // Today's date rides on the message, as in chat.
+    expect(sentContent()).toMatch(
+      /^\[Current date: \d{4}-\d{2}-\d{2} \(\w+\), Europe\/Paris\]\n\n/,
+    );
     expect(sentContent()).toContain("An email from the owner, to Cameron's address.");
     expect(h.updateStatus).toHaveBeenCalledWith(
       "run-1",

@@ -20,13 +20,12 @@ export async function GET() {
     const byName = new Map(settings.map((s) => [s.taskName, s]));
     const now = new Date();
     const tasks = listTasks();
+    const zone = await defaultTimezone();
     const grants = await Promise.all(
       tasks.map((t) => grantRepo.listTools({ kind: "task", id: t.name })),
     );
     const body: TasksResponse = {
-      tasks: tasks.map((t, i) =>
-        toTaskView(t, byName.get(t.name), defaultTimezone(), now, grants[i]),
-      ),
+      tasks: tasks.map((t, i) => toTaskView(t, byName.get(t.name), zone, now, grants[i])),
       runs: runs.map(toRunView),
       limits: toLimitsView(global),
     };

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { loadTasks, type TaskDefinition } from "@agentailor/agent-tasks";
+import { ownerTimezone } from "@/lib/config/timezone";
 
 /**
  * Task files (`tasks/<name>/TASK.md`), read once at module load like skills: adding or editing a
@@ -22,7 +23,7 @@ export function getTask(name: string): TaskDefinition | undefined {
   return REGISTRY.tasks.find((t) => t.name === name);
 }
 
-/** The zone a task without its own is read in: the server's (`TZ`, else the system zone). */
-export function defaultTimezone(): string {
-  return process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+/** The zone a task without its own is read in: the owner's `timezone`, else the server's. */
+export async function defaultTimezone(): Promise<string> {
+  return (await ownerTimezone()).timezone;
 }

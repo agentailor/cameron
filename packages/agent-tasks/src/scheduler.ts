@@ -38,8 +38,8 @@ export interface SchedulerOptions {
   store: TaskStore;
   execute: TaskExecutor;
   clock?: Clock;
-  /** Zone for tasks that name none. Default `UTC`. */
-  defaultTimezone?: string;
+  /** Zone for tasks that name none, read on each tick. Default `UTC`. */
+  defaultTimezone?: string | (() => MaybePromise<string>);
   intervalMs?: number;
   /** Overrides of {@link DEFAULT_TASK_POLICY} for one task, read each time a run starts. */
   policy?: (taskName: string) => MaybePromise<Partial<TaskPolicy> | undefined>;
@@ -111,7 +111,8 @@ export function formatDuration(ms: number): string {
 
 export function createScheduler(opts: SchedulerOptions): Scheduler {
   const clock = opts.clock ?? systemClock;
-  const defaultTimezone = opts.defaultTimezone ?? "UTC";
+  const zoneOption = opts.defaultTimezone ?? "UTC";
+  const zone = async () => (typeof zoneOption === "function" ? zoneOption() : zoneOption);
   const intervalMs = opts.intervalMs ?? DEFAULT_INTERVAL_MS;
   const retryDelayMs = opts.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
   const sleep = opts.sleep ?? defaultSleep;
@@ -310,6 +311,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
     const started = await recoverOrphans(byName, capacity, now);
     capacity -= started.length;
 
+    const defaultTimezone = await zone();
     for (const { taskName, enabledAt } of await opts.store.listEnablements()) {
       if (capacity <= 0) break; // the rest wait for the next tick; their slot is still due then
       const task = byName.get(taskName);

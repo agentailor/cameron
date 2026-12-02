@@ -11,6 +11,8 @@ import type { ElicitationAction } from "@/lib/mcp/elicitation";
 import { buildElicitationResume, buildResumeCommand, pendingElicitationsOf } from "./resumeInputs";
 import { ELICITATION_OUTCOMES_KEY } from "@/lib/agent/elicitationNotes";
 import { processAttachmentsForAI } from "@/lib/storage/content";
+import { withCurrentDate } from "@/lib/agent/messageContext";
+import { ownerTimezone } from "@/lib/config/timezone";
 import { streamMessages, type AgentRun } from "./messageStream";
 import { markPendingCalls, projectHistory } from "./historyProjection";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
@@ -76,11 +78,13 @@ async function buildMessageContent(
   userText: string,
   opts?: MessageOptions,
 ): Promise<string | Array<{ type: string; text?: string; image_url?: { url: string } }>> {
+  // Today's date rides on the message, never in the system prompt (messageContext.ts).
+  const text = withCurrentDate(userText, { at: new Date(), ...(await ownerTimezone()) });
   if (opts?.attachments && opts.attachments.length > 0) {
     const attachmentContents = await processAttachmentsForAI(opts.attachments);
-    return [{ type: "text", text: userText }, ...attachmentContents];
+    return [{ type: "text", text }, ...attachmentContents];
   }
-  return userText;
+  return text;
 }
 
 /**
