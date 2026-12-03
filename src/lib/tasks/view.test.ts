@@ -34,6 +34,18 @@ describe("toTaskView", () => {
   });
 });
 
+describe("toTaskView origin", () => {
+  it("is built-in unless the task says it's the owner's, with its run count", () => {
+    expect(toTaskView(makeTask(), undefined, "UTC", NOW)).toMatchObject({
+      origin: "built-in",
+      runCount: 0,
+    });
+    expect(
+      toTaskView({ ...makeTask(), origin: "own" }, undefined, "UTC", NOW, [], 4),
+    ).toMatchObject({ origin: "own", runCount: 4 });
+  });
+});
+
 describe("toRunView", () => {
   it("exposes the run's ref as its thread, and absent fields as null", () => {
     const view = toRunView({

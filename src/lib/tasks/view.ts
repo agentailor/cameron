@@ -9,15 +9,17 @@ import type { AppRun, TaskSetting } from "@/lib/repositories/taskRepository";
 import type { TaskLimitsView, TaskRunView, TaskView } from "@/types/task";
 import type { MessageResponse } from "@/types/message";
 import type { GlobalLimits } from "./settings";
+import type { TaskOrigin } from "./mergeTasks";
 
 /** Pure projections from the package's types to the `/api/tasks` payload. */
 
 export function toTaskView(
-  task: TaskDefinition,
+  task: TaskDefinition & { origin?: TaskOrigin },
   setting: TaskSetting | undefined,
   timezone: string,
   now: Date,
   grantedTools: string[] = [],
+  runCount = 0,
 ): TaskView {
   const enabled = setting?.enabled ?? false;
   const zone = task.timezone ?? timezone;
@@ -36,6 +38,8 @@ export function toTaskView(
     // Cameron reads a task's declared tools as the ones to suggest granting.
     suggestedGrants: task.tools ?? [],
     emailSummary: setting?.emailSummary ?? false,
+    origin: task.origin ?? "built-in",
+    runCount,
   };
 }
 

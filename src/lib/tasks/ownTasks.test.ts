@@ -5,7 +5,11 @@ const h = vi.hoisted(() => ({
   count: vi.fn(),
   create: vi.fn(),
   updateIfUnchanged: vi.fn(),
+  removeWithRuns: vi.fn(),
   refresh: vi.fn(),
+  findOpenRun: vi.fn(),
+  listRunThreadIds: vi.fn(),
+  deleteCheckpoints: vi.fn(),
 }));
 
 vi.mock("@/lib/repositories/ownTaskRepository", () => ({
@@ -13,15 +17,29 @@ vi.mock("@/lib/repositories/ownTaskRepository", () => ({
   count: h.count,
   create: h.create,
   updateIfUnchanged: h.updateIfUnchanged,
+  removeWithRuns: h.removeWithRuns,
 }));
+vi.mock("@/lib/repositories/taskRepository", () => ({
+  findOpenRun: h.findOpenRun,
+  listRunThreadIds: h.listRunThreadIds,
+}));
+vi.mock("@/lib/agent/memory", () => ({ deleteThreadCheckpoints: h.deleteCheckpoints }));
 vi.mock("./registry", () => ({
   isBuiltInName: (name: string) => name === "weekly-digest",
   refreshOwnTasks: h.refresh,
 }));
 
 const { ConflictError } = await import("@/lib/database/errors");
-const { MAX_OWN_TASKS, checkNewTask, checkTaskChange, createOwnTask, diffTask, updateOwnTask } =
-  await import("./ownTasks");
+const {
+  MAX_OWN_TASKS,
+  checkNewTask,
+  checkTaskChange,
+  createOwnTask,
+  deleteOwnTask,
+  diffTask,
+  editOwnTaskText,
+  updateOwnTask,
+} = await import("./ownTasks");
 
 const draft = {
   name: "monthly-dining",
@@ -171,5 +189,80 @@ describe("updateOwnTask", () => {
       error: "invalid",
     });
     expect(h.updateIfUnchanged).not.toHaveBeenCalled();
+  });
+});
+
+describe("editOwnTaskText", () => {
+  it("changes the description and brief on the stored task, keeping the rest", async () => {
+    h.get.mockResolvedValue(stored);
+    h.updateIfUnchanged.mockResolvedValue({ status: "updated", removedGrants: [] });
+    const text = { description: "Dining, monthly.", brief: "Report the total and the top 3." };
+    expect(await editOwnTaskText("monthly-dining", text, stored.version)).toMatchObject({
+      ok: true,
+    });
+    expect(h.updateIfUnchanged).toHaveBeenCalledWith(
+      {
+        name: "monthly-dining",
+        schedule: stored.schedule,
+        tools: stored.tools,
+        ...text,
+      },
+      stored.version,
+    );
+  });
+
+  it("refuses a built-in task, and a name that's gone", async () => {
+    const text = { description: "x", brief: "y" };
+    expect(await editOwnTaskText("weekly-digest", text, "v")).toEqual({
+      ok: false,
+      error: "built_in",
+    });
+    expect(await editOwnTaskText("gone", text, "v")).toEqual({ ok: false, error: "not_found" });
+    expect(h.updateIfUnchanged).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteOwnTask", () => {
+  beforeEach(() => {
+    h.get.mockResolvedValue(stored);
+    h.findOpenRun.mockResolvedValue(null);
+    h.listRunThreadIds.mockResolvedValue(["t1", "t2"]);
+    h.removeWithRuns.mockResolvedValue({ status: "deleted", runs: 2 });
+  });
+
+  it("clears each run's checkpoints, then deletes the rest, then reloads the registry", async () => {
+    const order: string[] = [];
+    h.deleteCheckpoints.mockImplementation(async (id: string) => void order.push(id));
+    h.removeWithRuns.mockImplementation(async () => {
+      order.push("rows");
+      return { status: "deleted", runs: 2 };
+    });
+    expect(await deleteOwnTask("monthly-dining")).toEqual({ ok: true, runs: 2 });
+    expect(order).toEqual(["t1", "t2", "rows"]);
+    expect(h.refresh).toHaveBeenCalled();
+  });
+
+  it("refuses while a run is open, touching nothing", async () => {
+    h.findOpenRun.mockResolvedValue({ id: "run-7" });
+    expect(await deleteOwnTask("monthly-dining")).toEqual({
+      ok: false,
+      error: "run_open",
+      runId: "run-7",
+    });
+    expect(h.deleteCheckpoints).not.toHaveBeenCalled();
+    expect(h.removeWithRuns).not.toHaveBeenCalled();
+  });
+
+  it("refuses when a run opened since the check (the locked re-check)", async () => {
+    h.removeWithRuns.mockResolvedValue({ status: "run_open", runId: "run-8" });
+    expect(await deleteOwnTask("monthly-dining")).toMatchObject({ error: "run_open" });
+    expect(h.refresh).not.toHaveBeenCalled();
+  });
+
+  it("refuses a built-in task and an unknown name", async () => {
+    h.get.mockResolvedValue(null);
+    expect(await deleteOwnTask("weekly-digest")).toEqual({ ok: false, error: "built_in" });
+    expect(await deleteOwnTask("gone")).toEqual({ ok: false, error: "not_found" });
+    expect(h.removeWithRuns).not.toHaveBeenCalled();
   });
 });

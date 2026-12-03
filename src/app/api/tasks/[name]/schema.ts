@@ -35,3 +35,30 @@ registry.registerPath({
     500: { description: "Failed to update task", ...jsonBody(ErrorResponse) },
   },
 });
+
+const TaskDeletion = z
+  .object({ deleted: z.string(), runs: z.number().int() })
+  .openapi("TaskDeletion");
+const TaskRefusal = z
+  .object({ error: z.string(), message: z.string(), runId: z.string().optional() })
+  .openapi("TaskRefusal");
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/tasks/{name}",
+  operationId: "deleteTask",
+  summary: "Delete one of your own tasks",
+  description:
+    "Deletes the task with its runs, their write records and conversations, its setting and " +
+    "grants. What its runs wrote to the ledger stays. Built-in tasks can't be deleted; a task " +
+    "with a run still running or paused is refused (409, with the run's id).",
+  tags: ["Tasks"],
+  request: { params: z.object({ name: z.string() }) },
+  responses: {
+    200: { description: "Deleted", ...jsonBody(TaskDeletion) },
+    400: { description: "A built-in task", ...jsonBody(TaskRefusal) },
+    404: { description: "Task not found", ...jsonBody(TaskRefusal) },
+    409: { description: "A run is still open", ...jsonBody(TaskRefusal) },
+    500: { description: "Failed to delete", ...jsonBody(TaskRefusal) },
+  },
+});

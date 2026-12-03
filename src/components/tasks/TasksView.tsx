@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hourglass, Loader2, Mail, Play, SlidersHorizontal } from "lucide-react";
+import { Hourglass, Loader2, Mail, Pencil, Play, SlidersHorizontal, Trash2 } from "lucide-react";
 import {
   TASKS_QUERY_KEY,
   fetchTasks,
@@ -18,6 +18,7 @@ import { runTitle, triggerLabel } from "@/lib/tasks/runSource";
 import type { TaskLimitsView, TaskRunView, TaskView } from "@/types/task";
 import { LimitInputs, toRequest, useDrafts } from "./LimitInputs";
 import { TaskGrants } from "./TaskGrants";
+import { DeleteOwnTask, OwnTaskEditor } from "./OwnTaskEditor";
 import { runHref, runNotice } from "./runNotice";
 
 /** The global value, else the default: what a task inherits when it sets nothing. */
@@ -247,6 +248,8 @@ const TaskItem = ({
   // The run Run now started, followed through the polled list until it settles.
   const [started, setStarted] = useState<TaskRunView | null>(null);
   const [editing, setEditing] = useState(false);
+  // Your own tasks only: editing the text, or confirming a delete.
+  const [own, setOwn] = useState<"edit" | "delete" | null>(null);
   const timeout = task.limits.timeoutMinutes ?? inheritedOf(limits, "timeoutMinutes");
   const maxRetries = task.limits.maxRetries ?? inheritedOf(limits, "maxRetries");
   const ownLimits = task.limits.timeoutMinutes !== null || task.limits.maxRetries !== null;
@@ -322,6 +325,28 @@ const TaskItem = ({
               <Mail className="h-3 w-3" />
               summary by email: {task.emailSummary ? "on" : "off"}
             </button>
+            {task.origin === "own" && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setOwn((m) => (m === "edit" ? null : "edit"))}
+                  aria-expanded={own === "edit"}
+                  className={linkButton}
+                >
+                  <Pencil className="h-3 w-3" />
+                  edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOwn((m) => (m === "delete" ? null : "delete"))}
+                  aria-expanded={own === "delete"}
+                  className={linkButton}
+                >
+                  <Trash2 className="h-3 w-3" />
+                  delete
+                </button>
+              </>
+            )}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2.5">
@@ -363,6 +388,8 @@ const TaskItem = ({
       {failed && <p className="text-destructive mt-2 text-xs">{failed}</p>}
       {started && <StartedRun run={lastRun?.id === started.id ? lastRun : started} />}
       {editing && <TaskLimitsEditor task={task} limits={limits} onDone={() => setEditing(false)} />}
+      {own === "edit" && <OwnTaskEditor task={task} onDone={() => setOwn(null)} />}
+      {own === "delete" && <DeleteOwnTask task={task} onDone={() => setOwn(null)} />}
       <TaskGrants task={task} />
     </li>
   );
@@ -442,38 +469,63 @@ export const TasksView = () => {
   const taskRuns = data.runs.filter((r) => r.source === "task");
   for (const run of taskRuns) if (!lastRun.has(run.taskName)) lastRun.set(run.taskName, run);
   const paused = data.runs.filter((r) => r.status === "paused");
+  const yours = data.tasks.filter((t) => t.origin === "own");
+  const builtIn = data.tasks.filter((t) => t.origin === "built-in");
+  const item = (t: TaskView) => (
+    <TaskItem
+      key={t.name}
+      task={t}
+      lastRun={lastRun.get(t.name)}
+      waiting={paused.filter((r) => r.source === "task" && r.taskName === t.name)}
+      limits={data.limits}
+    />
+  );
 
   return (
     <>
       <WaitingForYou runs={paused} />
       <Panel
-        id="tasks"
-        label="Tasks"
-        aside={`${data.tasks.length} built-in`}
+        id="your-tasks"
+        label="Your tasks"
+        aside={`${yours.length} of ${data.maxOwnTasks}`}
         note={
           <>
-            A task is a file, <code className="font-mono">tasks/&lt;name&gt;/TASK.md</code>, read
-            when Cameron starts. Each run gets its own conversation.
+            To create a task, or change its schedule, time zone or tools,{" "}
+            <Link href="/" className="text-foreground underline underline-offset-2">
+              ask Cameron in chat
+            </Link>
+            : it checks them and shows the next runs. The description and the brief can be edited
+            here.
           </>
         }
       >
-        {data.tasks.length === 0 ? (
+        {yours.length === 0 ? (
           <p className="text-muted-foreground px-3.5 py-3 text-sm leading-relaxed">
-            No tasks yet. Add a <code className="font-mono">tasks/&lt;name&gt;/TASK.md</code> file
-            and restart Cameron.
+            No tasks of your own yet. Ask Cameron in chat to create one: say what it should do and
+            when.
           </p>
         ) : (
-          <ul>
-            {data.tasks.map((t) => (
-              <TaskItem
-                key={t.name}
-                task={t}
-                lastRun={lastRun.get(t.name)}
-                waiting={paused.filter((r) => r.source === "task" && r.taskName === t.name)}
-                limits={data.limits}
-              />
-            ))}
-          </ul>
+          <ul>{yours.map(item)}</ul>
+        )}
+      </Panel>
+      <Panel
+        id="tasks"
+        label="Built-in tasks"
+        aside={`${builtIn.length} built-in`}
+        note={
+          <>
+            A built-in task is a file, <code className="font-mono">tasks/&lt;name&gt;/TASK.md</code>
+            , read when Cameron starts. Each run gets its own conversation.
+          </>
+        }
+      >
+        {builtIn.length === 0 ? (
+          <p className="text-muted-foreground px-3.5 py-3 text-sm leading-relaxed">
+            No built-in tasks. Add a <code className="font-mono">tasks/&lt;name&gt;/TASK.md</code>{" "}
+            file and restart Cameron.
+          </p>
+        ) : (
+          <ul>{builtIn.map(item)}</ul>
         )}
       </Panel>
       <AllRuns runs={data.runs} />

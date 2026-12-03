@@ -17,6 +17,8 @@ export const TaskResponse = z
     grantedTools: z.array(z.string()),
     suggestedGrants: z.array(z.string()),
     emailSummary: z.boolean(),
+    origin: z.enum(["built-in", "own"]),
+    runCount: z.number().int(),
   })
   .openapi("Task");
 
@@ -104,6 +106,7 @@ registry.registerPath({
           tasks: z.array(TaskResponse),
           runs: z.array(TaskRunResponse),
           limits: TaskLimitsResponse,
+          maxOwnTasks: z.number().int(),
         }),
       ),
     },

@@ -416,6 +416,37 @@ export async function hasOpenRun(taskName: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/** A task's run still running or paused, if any: what refuses deleting the task. */
+export async function findOpenRun(taskName: string): Promise<AppRun | null> {
+  const [row] = await db
+    .select()
+    .from(taskRuns)
+    .where(
+      and(isTask, eq(taskRuns.taskName, taskName), inArray(taskRuns.status, ["running", "paused"])),
+    )
+    .limit(1);
+  return row ? toDomain(row) : null;
+}
+
+/** The threads a task's runs wrote to, for deleting the task. */
+export async function listRunThreadIds(taskName: string): Promise<string[]> {
+  const rows = await db
+    .select({ threadId: taskRuns.threadId })
+    .from(taskRuns)
+    .where(and(isTask, eq(taskRuns.taskName, taskName)));
+  return rows.flatMap((r) => (r.threadId ? [r.threadId] : []));
+}
+
+/** How many runs each task has, by name. */
+export async function countRunsByTask(): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ taskName: taskRuns.taskName, runs: sql<number>`count(*)::int` })
+    .from(taskRuns)
+    .where(isTask)
+    .groupBy(taskRuns.taskName);
+  return new Map(rows.map((r) => [r.taskName, r.runs]));
+}
+
 export async function listRunning(): Promise<AppRun[]> {
   const rows = await db
     .select()

@@ -1,6 +1,8 @@
 import { validateTask, type TaskDefinition, type TaskDraft } from "@agentailor/agent-tasks";
 import * as ownTaskRepo from "@/lib/repositories/ownTaskRepository";
 import { ConflictError } from "@/lib/database/errors";
+import * as taskRepo from "@/lib/repositories/taskRepository";
+import { deleteThreadCheckpoints } from "@/lib/agent/memory";
 import { isBuiltInName, refreshOwnTasks } from "./registry";
 
 /**
@@ -139,4 +141,50 @@ export async function updateOwnTask(draft: TaskDraft, version: string): Promise<
   if (written.status !== "updated") return { ok: false, error: written.status };
   await refreshOwnTasks();
   return { ok: true, task: check.task, removedGrants: written.removedGrants };
+}
+
+/**
+ * The owner's edit on the tasks page: the description and the brief only. The schedule, time
+ * zone and tools are changed in chat, where they are checked against the catalog. Built on the
+ * stored task, so the rest can't change; then `updateOwnTask`, grants removed as for any change.
+ */
+export async function editOwnTaskText(
+  name: string,
+  text: { description: string; brief: string },
+  version: string,
+): Promise<OwnTaskUpdate | { ok: false; error: "built_in" }> {
+  const current = await ownTaskRepo.get(name);
+  if (!current)
+    return isBuiltInName(name)
+      ? { ok: false, error: "built_in" }
+      : { ok: false, error: "not_found" };
+  const { version: _v, createdAt: _c, updatedAt: _u, ...definition } = current;
+  return updateOwnTask({ ...definition, ...text }, version);
+}
+
+export type OwnTaskDeletion =
+  | { ok: true; runs: number }
+  | { ok: false; error: "not_found" | "built_in" }
+  | { ok: false; error: "run_open"; runId: string };
+
+/**
+ * Delete one of the owner's tasks and everything under its name: its runs, their records and
+ * their conversations in both stores, its setting and grants. What the runs wrote to the ledger
+ * stays. Refused while a run is open. Checkpoints first, as deleting a chat does: a failure
+ * there leaves the rest in place. See docs/TASKS.md.
+ */
+export async function deleteOwnTask(name: string): Promise<OwnTaskDeletion> {
+  if (!(await ownTaskRepo.get(name))) {
+    return { ok: false, error: isBuiltInName(name) ? "built_in" : "not_found" };
+  }
+  const open = await taskRepo.findOpenRun(name);
+  if (open) return { ok: false, error: "run_open", runId: open.id };
+  for (const threadId of await taskRepo.listRunThreadIds(name)) {
+    await deleteThreadCheckpoints(threadId);
+  }
+  const removed = await ownTaskRepo.removeWithRuns(name);
+  if (removed.status === "run_open") return { ok: false, error: "run_open", runId: removed.runId };
+  if (removed.status === "not_found") return { ok: false, error: "not_found" };
+  await refreshOwnTasks();
+  return { ok: true, runs: removed.runs };
 }

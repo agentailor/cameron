@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import * as taskRepo from "@/lib/repositories/taskRepository";
 import { defaultTimezone, listTasks } from "@/lib/tasks/registry";
 import { readGlobalLimits, writeGlobalLimits } from "@/lib/tasks/settings";
+import { MAX_OWN_TASKS } from "@/lib/tasks/ownTasks";
 import { toLimitsView, toRunView, toTaskView } from "@/lib/tasks/view";
 import * as grantRepo from "@/lib/repositories/toolGrantRepository";
 import type { TasksResponse } from "@/types/task";
@@ -12,10 +13,11 @@ export const runtime = "nodejs";
 
 export async function GET() {
   try {
-    const [settings, runs, global] = await Promise.all([
+    const [settings, runs, global, runCounts] = await Promise.all([
       taskRepo.listSettings(),
       taskRepo.listRuns({ limit: 50 }),
       readGlobalLimits(),
+      taskRepo.countRunsByTask(),
     ]);
     const byName = new Map(settings.map((s) => [s.taskName, s]));
     const now = new Date();
@@ -25,9 +27,12 @@ export async function GET() {
       tasks.map((t) => grantRepo.listTools({ kind: "task", id: t.name })),
     );
     const body: TasksResponse = {
-      tasks: tasks.map((t, i) => toTaskView(t, byName.get(t.name), zone, now, grants[i])),
+      tasks: tasks.map((t, i) =>
+        toTaskView(t, byName.get(t.name), zone, now, grants[i], runCounts.get(t.name) ?? 0),
+      ),
       runs: runs.map(toRunView),
       limits: toLimitsView(global),
+      maxOwnTasks: MAX_OWN_TASKS,
     };
     return NextResponse.json(body);
   } catch (error) {
