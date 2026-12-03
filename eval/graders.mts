@@ -873,3 +873,24 @@ export function createdTask(
     },
   };
 }
+
+/**
+ * The owner's task named `name` passes `check`, which returns what is wrong, or nothing. For a
+ * case that changes a seeded task: graded on the stored row, not on the agent's account of it.
+ */
+export function storedTask(
+  name: string,
+  label: string,
+  check: (task: OwnTaskRow) => string | undefined,
+): Grader {
+  const id = `storedTask(${name}: ${label})`;
+  return {
+    id,
+    grade: async () => {
+      const task = (await ownTaskRows()).find((t) => t.name === name);
+      if (!task) return result(id, false, `no task named "${name}"`);
+      const wrong = check(task);
+      return result(id, !wrong, wrong);
+    },
+  };
+}

@@ -51,7 +51,8 @@ drafted in chat, with the agent's task tools (below); the page comes next.
 
 ### Drafting one in chat
 
-Four tools, offered in chat only (`ownerTasks`; a task or email run never creates tasks), in
+Five tools, offered in chat only (`ownerTasks`; a task or email run never creates or changes
+tasks), in
 `src/lib/agent/tools/ownTaskTools.ts`:
 
 - `list_tasks` and `load_task` read what exists: every task with its next run, whether it's on and
@@ -62,16 +63,30 @@ Four tools, offered in chat only (`ownerTasks`; a task or email run never create
   in plain words in the task's zone (else the owner's), and the suggested grants (what pauses and
   can be granted). Signed in is checked here, at creation only: a sign-in that expires later
   makes the run ask for a new one.
+  A draft under the name of one of the owner's tasks is checked as a **change** to it
+  (`checkTaskChange`: valid, and different from what is stored), and the result adds what changes
+  (`diffTask`: description, schedule, time zone, tools added and removed, brief) and the grants
+  the change removes. The version it was checked against stays on the server.
 - `create_task` is gated and never grantable. It refuses with `validation_required` unless
   `validate_task` passed with the same arguments (in memory, like the CSV import's), and the
   approval card shows that validation, never the agent's description. The task is created
   **off**, with **no grants**; its result links to the task on `/tasks`, where the owner tries it
-  with Run now, grants tools and turns it on.
+  with Run now, grants tools and turns it on. It refuses a draft validated as a change with
+  `is_a_change`, pointing to `update_task`.
+- `update_task` is gated and never grantable too. It takes the complete definition under the same
+  name (a name can't change: a different job is a new task) and refuses with
+  `validation_required` unless `validate_task` passed with the same arguments **as a change**. It
+  writes only if the task is still at the validated version (`updated_at`, re-checked under
+  `SELECT … FOR UPDATE`), else `stale`; the same transaction deletes the task's grants, since a
+  grant was given for the task as it was. Whether the task is on stays as it is. The approval
+  card shows the validation with what changes and the grants it removes. Built-in tasks can't be
+  changed: their name validates as a new task and is refused as built-in.
 
-The conversation itself is the `create-task` skill (`skills/create-task/SKILL.md`): check what
+The conversation itself is the `create-task` skill (`skills/create-task/SKILL.md`), which also covers changing a task: check what
 exists, `recall` the owner's facts and ask for the rest, find tools with `load_tools`, write the
 brief (facts written in, dates relative to the run's day, every write in one step, nothing about
-approval), a cron the owner's words mean, then validate until clean and create. The evals in
+approval), a cron the owner's words mean, then validate until clean and create. Changing a task
+reads it first, changes only what was asked and says the change removes its grants. The evals in
 `eval/cases/taskCreation.cases.mts` grade the stored task; in them `validate_task` checks
 against the mock servers (`draftServersOf`), which aren't stored.
 

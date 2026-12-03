@@ -27,7 +27,7 @@ export interface AgentConfigOptions {
   /** Offer `ask_owner`: task runs only, for now (docs/TASKS.md). Never from a request's input. */
   askOwner?: boolean;
   /**
-   * Offer the task tools (`list_tasks`, `load_task`, `validate_task`, `create_task`): the chat
+   * Offer the task tools (`list_tasks`, `load_task`, `validate_task`, `create_task`, `update_task`): the chat
    * only, where the owner is present. A task or email run never creates tasks.
    */
   ownerTasks?: boolean;

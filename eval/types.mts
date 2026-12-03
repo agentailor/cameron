@@ -22,6 +22,16 @@ export interface MemorySeed {
   content: string;
 }
 
+/** A task of the owner's own a case seeds after the reset, for a case about changing one. */
+export interface OwnTaskSeed {
+  name: string;
+  description: string;
+  schedule: string;
+  timezone?: string;
+  tools: string[];
+  brief: string;
+}
+
 /** A conversation after the first, on a thread of its own. */
 export interface CaseThread {
   /** Its opening user message. */
@@ -260,6 +270,8 @@ export interface EvalCase {
   grants?: readonly string[];
   /** Memories written after the fixture reset, for a case about using a stored preference. */
   memories?: readonly MemorySeed[];
+  /** Tasks of the owner's own written after the fixture reset, for a case about changing one. */
+  ownTasks?: readonly OwnTaskSeed[];
   /** Extra ledger rows written after the fixture reset, e.g. a bank import a receipt duplicates. */
   ledger?: readonly LedgerRow[];
   /**

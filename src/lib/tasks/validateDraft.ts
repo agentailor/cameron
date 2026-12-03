@@ -3,7 +3,9 @@ import * as mcpServerRepo from "@/lib/repositories/mcpServerRepository";
 import * as catalogRepo from "@/lib/repositories/mcpServerCatalogRepository";
 import { needsAuth } from "@/lib/mcp/connector";
 import { ownerTimezone } from "@/lib/config/timezone";
-import { checkNewTask, type OwnTaskProblem } from "./ownTasks";
+import * as ownTaskRepo from "@/lib/repositories/ownTaskRepository";
+import * as grantRepo from "@/lib/repositories/toolGrantRepository";
+import { checkNewTask, checkTaskChange, type OwnTaskProblem, type TaskChanges } from "./ownTasks";
 import {
   catalogToolNames,
   checkDraftTools,
@@ -14,7 +16,9 @@ import {
 
 /**
  * Everything `validate_task` reports about a drafted task: the stored-task rules (`checkNewTask`),
- * its tools against the connected servers, and its next runs. SERVER ONLY.
+ * its tools against the connected servers, and its next runs. A draft under the name of one of
+ * the owner's tasks is checked as a change to it (`checkTaskChange`): what changes, the grants
+ * it removes, and the version it was checked against. SERVER ONLY.
  */
 
 export interface DraftValidation {
@@ -27,6 +31,8 @@ export interface DraftValidation {
   suggestedGrants: string[];
   /** The task as it would be stored, when `ok`. */
   task?: TaskDefinition;
+  /** Set when the draft changes one of the owner's tasks. */
+  edit?: { version: string; changes: TaskChanges; removesGrants: string[] };
 }
 
 export async function loadDraftServers(): Promise<DraftServer[]> {
@@ -48,7 +54,9 @@ export async function validateDraft(
   opts: { now?: Date; servers?: DraftServer[] } = {},
 ): Promise<DraftValidation> {
   const now = opts.now ?? new Date();
-  const check = await checkNewTask(draft);
+  const current = draft.name?.trim() ? await ownTaskRepo.get(draft.name.trim()) : null;
+  const change = current ? checkTaskChange(draft, current) : null;
+  const check = change ?? (await checkNewTask(draft));
   const problems: OwnTaskProblem[] = check.ok ? [] : [...check.problems];
   const names = Array.isArray(draft.tools) ? (draft.tools as string[]) : [];
   const toolCheck = checkDraftTools(names, opts.servers ?? (await loadDraftServers()));
@@ -65,5 +73,14 @@ export async function validateDraft(
     tools: toolCheck.tools,
     suggestedGrants: toolCheck.suggestedGrants,
     ...(problems.length === 0 && check.ok ? { task: check.task } : {}),
+    ...(current
+      ? {
+          edit: {
+            version: current.version,
+            changes: change?.ok ? change.changes : {},
+            removesGrants: await grantRepo.listTools({ kind: "task", id: current.name }),
+          },
+        }
+      : {}),
   };
 }

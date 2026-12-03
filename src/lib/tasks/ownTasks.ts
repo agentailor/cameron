@@ -13,6 +13,10 @@ export const MAX_OWN_TASKS = 20;
 
 export type OwnTaskProblem = { field: "name" | "count" | string; message: string };
 
+/** A built-in name, whether the draft meant to create or to change: neither is possible. */
+const builtInNameMessage = (name: string) =>
+  `"${name}" is a built-in task: it can't be changed, and a new task needs another name.`;
+
 export type OwnTaskCheck =
   | { ok: true; task: TaskDefinition }
   | { ok: false; problems: OwnTaskProblem[] };
@@ -27,7 +31,7 @@ export async function checkNewTask(draft: TaskDraft): Promise<OwnTaskCheck> {
   const name = draft.name?.trim();
   if (name && !problems.some((p) => p.field === "name")) {
     if (isBuiltInName(name)) {
-      problems.push({ field: "name", message: `"${name}" is a built-in task's name.` });
+      problems.push({ field: "name", message: builtInNameMessage(name) });
     } else if (await ownTaskRepo.get(name)) {
       problems.push({ field: "name", message: `You already have a task named "${name}".` });
     }
@@ -62,4 +66,77 @@ export async function createOwnTask(draft: TaskDraft): Promise<OwnTaskCheck> {
   }
   await refreshOwnTasks();
   return check;
+}
+
+/** What a change to a task does, field by field (`from` → `to`); absent fields are unchanged. */
+export interface TaskChanges {
+  description?: { from: string; to: string };
+  schedule?: { from: string; to: string };
+  timezone?: { from: string | null; to: string | null };
+  tools?: { added: string[]; removed: string[] };
+  brief?: { from: string; to: string };
+}
+
+/** The difference between a stored task and its new definition. Pure. */
+export function diffTask(current: TaskDefinition, next: TaskDefinition): TaskChanges {
+  const changes: TaskChanges = {};
+  if (current.description !== next.description) {
+    changes.description = { from: current.description, to: next.description };
+  }
+  if (current.schedule !== next.schedule) {
+    changes.schedule = { from: current.schedule, to: next.schedule };
+  }
+  if ((current.timezone ?? null) !== (next.timezone ?? null)) {
+    changes.timezone = { from: current.timezone ?? null, to: next.timezone ?? null };
+  }
+  const before = new Set(current.tools ?? []);
+  const after = new Set(next.tools ?? []);
+  const added = [...after].filter((t) => !before.has(t)).sort();
+  const removed = [...before].filter((t) => !after.has(t)).sort();
+  if (added.length > 0 || removed.length > 0) changes.tools = { added, removed };
+  if (current.brief !== next.brief) changes.brief = { from: current.brief, to: next.brief };
+  return changes;
+}
+
+export type TaskChangeCheck =
+  | { ok: true; task: TaskDefinition; current: ownTaskRepo.OwnTask; changes: TaskChanges }
+  | { ok: false; problems: OwnTaskProblem[]; current: ownTaskRepo.OwnTask };
+
+/**
+ * Whether a draft can replace one of the owner's tasks (`current`, under the same name): valid,
+ * and different from what is stored. No name or cap check: the task already exists.
+ */
+export function checkTaskChange(draft: TaskDraft, current: ownTaskRepo.OwnTask): TaskChangeCheck {
+  const checked = validateTask(draft);
+  if (!checked.ok) return { ok: false, problems: [...checked.problems], current };
+  const changes = diffTask(current, checked.task);
+  if (Object.keys(changes).length === 0) {
+    return {
+      ok: false,
+      problems: [{ field: "task", message: "Nothing changes: this is the task as it is." }],
+      current,
+    };
+  }
+  return { ok: true, task: checked.task, current, changes };
+}
+
+export type OwnTaskUpdate =
+  | { ok: true; task: TaskDefinition; removedGrants: string[] }
+  | { ok: false; error: "not_found" | "stale" }
+  | { ok: false; error: "invalid"; problems: OwnTaskProblem[] };
+
+/**
+ * Change one of the owner's tasks if it is still at `version`, dropping its grants in the same
+ * transaction, then reload the registry. See docs/TASKS.md.
+ */
+export async function updateOwnTask(draft: TaskDraft, version: string): Promise<OwnTaskUpdate> {
+  const current = await ownTaskRepo.get(draft.name?.trim() ?? "");
+  if (!current) return { ok: false, error: "not_found" };
+  if (current.version !== version) return { ok: false, error: "stale" };
+  const check = checkTaskChange(draft, current);
+  if (!check.ok) return { ok: false, error: "invalid", problems: check.problems };
+  const written = await ownTaskRepo.updateIfUnchanged(check.task, version);
+  if (written.status !== "updated") return { ok: false, error: written.status };
+  await refreshOwnTasks();
+  return { ok: true, task: check.task, removedGrants: written.removedGrants };
 }

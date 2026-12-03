@@ -90,13 +90,20 @@ const TASK_CAPABILITIES = [
   {
     name: "validate_task",
     description:
-      "Check a drafted task before it's created: its next runs, and whether each tool it lists " +
-      "exists and can run. Saves nothing.",
+      "Check a drafted task before it's created or changed: its next runs, whether each tool it " +
+      "lists exists and can run, and for a change, what changes and the grants it removes. " +
+      "Saves nothing.",
   },
   {
     name: "create_task",
     description:
       "Create a task you asked for, exactly as validated. Created off; grants nothing; never " +
+      "grantable itself.",
+  },
+  {
+    name: "update_task",
+    description:
+      "Change one of your own tasks, exactly as validated. Removes the task's grants; never " +
       "grantable itself.",
   },
 ];
