@@ -12,6 +12,8 @@ vi.mock("@/lib/mcp/connector", () => ({ needsAuth: () => false }));
 vi.mock("@/lib/config/timezone", () => ({
   ownerTimezone: async () => ({ timezone: "Europe/Paris" }),
 }));
+vi.mock("@/lib/repositories/taskRepository", () => ({}));
+vi.mock("@/lib/agent/memory", () => ({ deleteThreadCheckpoints: vi.fn() }));
 vi.mock("./registry", () => ({
   isBuiltInName: (name: string) => name === "weekly-digest",
   refreshOwnTasks: vi.fn(),

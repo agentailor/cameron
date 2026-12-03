@@ -123,3 +123,64 @@ export function undoRunWrite(runId: string, writeId: string) {
 export function deleteRunThread(runId: string) {
   return send<{ success: true }>(`/api/tasks/runs/${encodeURIComponent(runId)}/thread`, "DELETE");
 }
+
+/** One of the owner's tasks in full, with the version an edit sends back. */
+export interface OwnTaskDefinition {
+  name: string;
+  description: string;
+  schedule: string;
+  timezone: string | null;
+  tools: string[];
+  brief: string;
+  version: string;
+}
+
+export function fetchTaskDefinition(name: string) {
+  return send<OwnTaskDefinition>(`/api/tasks/${encodeURIComponent(name)}/definition`, "GET");
+}
+
+export type TaskEditResult =
+  | { ok: true; removedGrants: string[] }
+  | { ok: false; error: string; problems: { field: string; message: string }[] };
+
+/** The page's edit: the description and the brief. */
+export async function editTaskText(
+  name: string,
+  body: { description: string; brief: string; version: string },
+): Promise<TaskEditResult> {
+  try {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(name)}/definition`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok) return { ok: true, removedGrants: json.removedGrants ?? [] };
+    return {
+      ok: false,
+      error: json.message ?? "Something went wrong.",
+      problems: Array.isArray(json.problems) ? json.problems : [],
+    };
+  } catch {
+    return { ok: false, error: "Couldn't reach Cameron.", problems: [] };
+  }
+}
+
+export type TaskDeleteResult =
+  | { ok: true }
+  | { ok: false; error: string; openRunId: string | null };
+
+export async function deleteTask(name: string): Promise<TaskDeleteResult> {
+  try {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(name)}`, { method: "DELETE" });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok) return { ok: true };
+    return {
+      ok: false,
+      error: json.message ?? "Something went wrong.",
+      openRunId: typeof json.runId === "string" ? json.runId : null,
+    };
+  } catch {
+    return { ok: false, error: "Couldn't reach Cameron.", openRunId: null };
+  }
+}

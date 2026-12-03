@@ -277,6 +277,10 @@ LangChain.
   path that stores one. `listTasks()` / `getTask()` (`registry.ts`, now async) merge both with an
   `origin`; the owner's are cached in memory on `globalThis` and reloaded on each write
   (`refreshOwnTasks`). On a name clash the first created wins: the built-in is skipped.
+  **On `/tasks`** they're listed first, under "Your tasks", with Edit (the description and brief
+  only, `PUT /api/tasks/{name}/definition`; schedule, time zone and tools are changed in chat)
+  and Delete (`DELETE /api/tasks/{name}`: runs, their records, both thread stores, setting,
+  grants; refused while a run is open). See [docs/TASKS.md](docs/TASKS.md#on-the-tasks-page).
 - **Grants** ([docs/GRANTS.md](docs/GRANTS.md)): a `tool_grant` row lets a tool run without
   pausing within a scope: `task`, or `channel` (email; Cameron's own writes only, set on `/email`). Every built-in write is grantable except
   `delete_transaction` (a hard delete), `create_task` and `update_task` (a run never creates or

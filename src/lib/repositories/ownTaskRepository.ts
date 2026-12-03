@@ -1,7 +1,7 @@
-import { and, asc, count as countRows, eq } from "drizzle-orm";
+import { and, asc, count as countRows, eq, inArray } from "drizzle-orm";
 import type { TaskDefinition } from "@agentailor/agent-tasks";
 import db from "@/lib/database/db";
-import { ownTasks, toolGrants } from "@/lib/database/schema";
+import { ownTasks, taskRuns, taskSettings, threads, toolGrants } from "@/lib/database/schema";
 import { columnToDate } from "@/lib/database/timestamps";
 import { ConflictError, isUniqueViolation } from "@/lib/database/errors";
 
@@ -108,5 +108,43 @@ export async function updateIfUnchanged(
       .where(and(eq(toolGrants.scopeKind, "task"), eq(toolGrants.scopeId, task.name)))
       .returning({ tool: toolGrants.tool });
     return { status: "updated" as const, removedGrants: removed.map((g) => g.tool).sort() };
+  });
+}
+
+export type TaskRemoval =
+  | { status: "deleted"; runs: number }
+  | { status: "not_found" }
+  | { status: "run_open"; runId: string };
+
+/**
+ * Delete a task with everything kept under its name, in one transaction: its runs (their write
+ * records cascade), their thread rows, its setting and grants. Refused while a run is open,
+ * re-checked here with the task row locked. The checkpoints are the caller's (another store).
+ */
+export async function removeWithRuns(name: string): Promise<TaskRemoval> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ name: ownTasks.name })
+      .from(ownTasks)
+      .where(eq(ownTasks.name, name))
+      .for("update");
+    if (!row) return { status: "not_found" as const };
+    const ofTask = and(eq(taskRuns.sourceKind, "task"), eq(taskRuns.taskName, name));
+    const [open] = await tx
+      .select({ id: taskRuns.id })
+      .from(taskRuns)
+      .where(and(ofTask, inArray(taskRuns.status, ["running", "paused"])))
+      .limit(1);
+    if (open) return { status: "run_open" as const, runId: open.id };
+
+    const runs = await tx.delete(taskRuns).where(ofTask).returning({ threadId: taskRuns.threadId });
+    const threadIds = runs.flatMap((r) => (r.threadId ? [r.threadId] : []));
+    if (threadIds.length > 0) await tx.delete(threads).where(inArray(threads.id, threadIds));
+    await tx.delete(taskSettings).where(eq(taskSettings.taskName, name));
+    await tx
+      .delete(toolGrants)
+      .where(and(eq(toolGrants.scopeKind, "task"), eq(toolGrants.scopeId, name)));
+    await tx.delete(ownTasks).where(eq(ownTasks.name, name));
+    return { status: "deleted" as const, runs: runs.length };
   });
 }

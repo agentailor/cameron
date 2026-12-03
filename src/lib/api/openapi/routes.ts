@@ -17,6 +17,7 @@ import "@/app/api/tasks/schema";
 import "@/app/api/tasks/[name]/schema";
 import "@/app/api/tasks/[name]/run/schema";
 import "@/app/api/tasks/[name]/grants/schema";
+import "@/app/api/tasks/[name]/definition/schema";
 import "@/app/api/tasks/runs/[id]/schema";
 import "@/app/api/tasks/runs/[id]/resume/schema";
 import "@/app/api/tasks/runs/[id]/writes/[writeId]/undo/schema";

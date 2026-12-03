@@ -19,6 +19,10 @@ export interface TaskView {
   suggestedGrants: string[];
   /** Email the run's summary when it finishes (if email is on). */
   emailSummary: boolean;
+  /** A file shipped with Cameron, or one of the owner's own (editable on the page). */
+  origin: "built-in" | "own";
+  /** How many runs the task has: what deleting it removes. */
+  runCount: number;
 }
 
 /** `GET /api/tasks/{name}/grants`: every tool the task could be granted. */
@@ -105,4 +109,6 @@ export interface TasksResponse {
   tasks: TaskView[];
   runs: TaskRunView[];
   limits: TaskLimitsView;
+  /** How many tasks of their own an owner may have. */
+  maxOwnTasks: number;
 }

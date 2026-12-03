@@ -34,7 +34,8 @@ the Docker image that is UTC unless `TZ` is set).
 
 Besides the built-in files, the owner can have up to 20 tasks of their own (`MAX_OWN_TASKS`), kept
 in the `task` table (migration `0024_own_tasks`) with the same fields as a `TASK.md`. They are
-drafted in chat, with the agent's task tools (below); the page comes next.
+drafted in chat, with the agent's task tools (below), and edited or deleted on `/tasks` too
+(below).
 
 - **One definition of valid** for both: `validateTask` in the package (name, description,
   schedule and zone, tools, a brief of at most 8,000 characters), which reports every problem at
@@ -48,6 +49,28 @@ drafted in chat, with the agent's task tools (below); the page comes next.
   later release added a built-in under the name of one of the owner's: theirs stays, and the
   built-in is skipped with a logged error.
 - `task_setting`, `task_run` and `tool_grant` key on the name, so an own task uses them as is.
+
+### On the tasks page
+
+`/tasks` lists **Your tasks** first (`origin: "own"`, "N of 20"), then **Built-in tasks**. Both
+have Run now, the switch, limits, the summary email and grants; your own also have Edit and
+Delete (`src/components/tasks/OwnTaskEditor.tsx`).
+
+- **Creating, and changing the schedule, time zone or tools, happen in chat.** They are the
+  fields with syntax and catalog checks, which Cameron explains, validates and previews (next
+  runs); a form would repeat all of it with worse feedback. The panel links to chat for them.
+- **Edit changes the description and the brief** (`GET` / `PUT /api/tasks/{name}/definition`,
+  `editOwnTaskText`): built on the stored task, so the rest can't change, then `updateOwnTask`,
+  the same check, version guard (`stale` → 409, "reload it and redo your change") and grant
+  removal as `update_task`. The form says which grants saving removes before you save.
+- **Delete** (`DELETE /api/tasks/{name}`, `deleteOwnTask`) removes everything kept under the
+  name: the runs (their write records cascade, so their undo goes too), each run's thread in
+  **both** stores, the task's setting and grants, and the task. What the runs wrote to the ledger
+  stays. Checkpoints go first (`deleteThreadCheckpoints`), as a chat's delete does, then one
+  transaction (`ownTaskRepo.removeWithRuns`) that locks the task and re-checks for an open run.
+  **A run still running or paused refuses the delete** (409 with the run's id; the page links to
+  it). The confirm names how many runs go (`deletionNote`). Built-in tasks can't be edited or
+  deleted (400).
 
 ### Drafting one in chat
 
