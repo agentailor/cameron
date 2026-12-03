@@ -4,6 +4,8 @@ import * as threadRepo from "@/lib/repositories/threadRepository";
 import { getTask } from "@/lib/tasks/registry";
 import * as runWriteRepo from "@/lib/repositories/runWriteRepository";
 import { runSummaryOf, toRunView } from "@/lib/tasks/view";
+import { alwaysAllowable, toGrantsView } from "@/lib/tasks/grantsView";
+import { listServerTools } from "@/lib/tasks/toolInfo";
 import { toRunWriteView } from "@/lib/tasks/writes";
 import { fetchThreadHistory } from "@/services/agentService";
 import type { TaskRunDetail } from "@/types/task";
@@ -28,10 +30,23 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     // The failure is its own field here, not the chat's trailing error message.
     const messages = history.filter((m) => m.type !== "error");
     const task = run.sourceKind === "task" ? await getTask(run.taskName) : undefined;
+    // What a paused task run's approval cards may offer to always allow; the resume checks again.
+    const allowable =
+      task && run.status === "paused"
+        ? alwaysAllowable(
+            toGrantsView({
+              task: task.name,
+              granted: [],
+              suggested: [],
+              servers: await listServerTools(),
+            }),
+          )
+        : [];
     const detail: TaskRunDetail = {
       run: toRunView(run),
       task: task ? { name: task.name, description: task.description } : null,
       grantedTools,
+      alwaysAllowable: allowable,
       summary: runSummaryOf(messages),
       lastError,
       messages,

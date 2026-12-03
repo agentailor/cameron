@@ -118,6 +118,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
           runWritesMiddleware({
             runId: cfg.recordWritesFor,
             preApproved: cfg.preApprovedTools ?? [],
+            approvedCallIds: cfg.approvedCallIds,
             record: runWriteRepo.record,
             versionsOf: async (ids) =>
               (await transactionRepo.getManyByIds(ids)).map((r) => ({

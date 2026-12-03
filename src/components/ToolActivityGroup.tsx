@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { ChevronDown, ChevronRight, Check, X, Lock } from "lucide-react";
+import { ChevronDown, ChevronRight, Check, CheckCheck, X, Lock } from "lucide-react";
 import type {
   ElicitationCallbacks,
   RecordedDecision,
@@ -61,6 +61,11 @@ function chartOf(activity: ToolActivity): ChartPayload | null {
 
 /** What a decided gate says in place of its buttons. */
 function decisionStatus(recorded: RecordedDecision, undecided: number, writes: boolean): string {
+  const status = decisionProgress(recorded, undecided, writes);
+  return recorded.always ? `always allowed for this task · ${status}` : status;
+}
+
+function decisionProgress(recorded: RecordedDecision, undecided: number, writes: boolean): string {
   if (recorded.heldBack)
     return "not run: another call in this step was denied — Cameron will ask again";
   if (recorded.sent)
@@ -82,6 +87,9 @@ const ApprovalGate = ({
   const batched = callbacks.batchSize > 1;
   // Built-in writes say so; anything else gated is a connected server's tool (MCP).
   const writes = isGatedTool(activity.name);
+  const onApproveAlways = callbacks.canAlwaysAllow?.(activity.name)
+    ? callbacks.onApproveAlways
+    : undefined;
 
   return (
     <ApprovalCard icon={Lock} label="APPROVAL REQUIRED" tag={activity.name}>
@@ -140,6 +148,16 @@ const ApprovalGate = ({
               <Check className="h-3.5 w-3.5" />
               APPROVE
             </button>
+            {onApproveAlways && (
+              <button
+                onClick={() => onApproveAlways(activity.callId)}
+                title={`Approve, and let ${activity.name} run without asking in this task's runs, this one included. Undo on the task's page.`}
+                className="border-brand/50 text-brand-dim hover:bg-brand/10 flex cursor-pointer items-center gap-1.5 rounded-md border px-4 py-2 font-mono text-xs font-semibold tracking-wide transition-colors"
+              >
+                <CheckCheck className="h-3.5 w-3.5" />
+                ALWAYS ALLOW FOR THIS TASK
+              </button>
+            )}
             <button
               onClick={() => callbacks.onDeny(activity.callId)}
               className="border-border text-muted-foreground hover:bg-accent hover:text-foreground flex cursor-pointer items-center gap-1.5 rounded-md border px-4 py-2 font-mono text-xs font-medium tracking-wide transition-colors"

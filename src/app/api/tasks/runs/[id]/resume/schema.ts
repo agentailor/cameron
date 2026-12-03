@@ -22,7 +22,10 @@ const QuestionAnswersParam = z
  */
 export const ResumeRunRequest = z
   .union([
-    z.strictObject({ decisions: ApprovalDecisions }),
+    z.strictObject({
+      decisions: ApprovalDecisions,
+      alwaysAllow: z.array(z.string().min(1)).max(50).optional(),
+    }),
     z
       .strictObject({
         answers: ElicitationAnswersParam.optional(),
@@ -34,7 +37,8 @@ export const ResumeRunRequest = z
   ])
   .openapi("ResumeRunRequest", {
     description:
-      "`decisions`: every pending call id to allow or deny. `answers`: every waiting server " +
+      "`decisions`: every pending call id to allow or deny. `alwaysAllow`: tools of approved " +
+      "calls to grant the task from now on, this run included (a task's runs only). `answers`: every waiting server " +
       "request, by interrupt id then request key. `questions`: every waiting question from " +
       "Cameron, by interrupt id: an option (`choice`), the owner's own `text`, or `decline`. " +
       "A missing, unknown or extra entry is refused and nothing resumes.",

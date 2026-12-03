@@ -8,6 +8,8 @@ export interface RunWritesOptions {
   runId: string;
   /** The run's grants, the same list the approval gate gets. */
   preApproved: readonly string[];
+  /** Calls the owner approved in this turn: approved, even if their tool is now granted. */
+  approvedCallIds?: readonly string[];
   record(write: NewRunWrite): Promise<unknown>;
   /** The rows' current versions; missing ids are absent. */
   versionsOf(ids: string[]): Promise<UndoTarget[]>;
@@ -34,6 +36,7 @@ export function payloadOf(result: unknown): unknown {
  */
 export function runWritesMiddleware(options: RunWritesOptions) {
   const preApproved: ReadonlySet<string> = new Set(options.preApproved);
+  const approvedNow: ReadonlySet<string> = new Set(options.approvedCallIds ?? []);
   const log = options.log ?? ((line: string) => console.error(line));
   return createMiddleware({
     name: "RunWrites",
@@ -49,7 +52,8 @@ export function runWritesMiddleware(options: RunWritesOptions) {
           runId: options.runId,
           toolCallId: id ?? "",
           tool: name,
-          source: pausesFor(name, preApproved) ? "approved" : "granted",
+          source:
+            approvedNow.has(id ?? "") || pausesFor(name, preApproved) ? "approved" : "granted",
           args: args ?? {},
           result: payload,
           targets: targets && targets.length > 0 ? targets : null,

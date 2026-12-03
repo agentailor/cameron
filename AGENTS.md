@@ -285,7 +285,11 @@ LangChain.
   ("all tools listed now" grants each), so a new server tool asks first. A run fixes its grants
   when it starts (`task_run.granted_tools`) and a resumed turn on its thread reuses them; never in
   ordinary chat, never from a request. `readPendingBatch` matches the gate's own requests, since
-  a step can mix granted and gated calls.
+  a step can mix granted and gated calls. **Always allow for this task** (a third button on a
+  task run's approval card) is the one way a request adds grants mid-run: `alwaysAllow` on the
+  resume, refused before the claim unless each tool is an approved, grantable call of this pause
+  in a task's run (`alwaysAllowRefusal`), then added to the task's grants and the run's own, so
+  the rest of this run doesn't ask again.
 - **Off until the owner enables it** (`task_setting`); slots before `enabled_at` never run. Run now
   works either way. `/tasks` lists tasks, runs, and runs **waiting for you**.
 - **A run is the same agent and approval gate on a new thread** (`executeTask` in

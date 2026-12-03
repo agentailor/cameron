@@ -139,6 +139,27 @@ describe("runWritesMiddleware", () => {
     expect(recorded).toMatchObject([{ tool: "mail_send_message", source: "approved" }]);
   });
 
+  it("a call the owner approved stays approved when its tool was just granted", async () => {
+    const recorded: NewRunWrite[] = [];
+    const mw = runWritesMiddleware({
+      runId: "run-1",
+      preApproved: ["mail_send_message"],
+      approvedCallIds: ["m3"],
+      record: async (w) => recorded.push(w),
+      versionsOf: async () => [],
+    });
+    for (const id of ["m3", "m4"]) {
+      await mw.wrapToolCall!(
+        { toolCall: { id, name: "mail_send_message", args: {} } } as never,
+        async () => new ToolMessage({ content: "sent", tool_call_id: id }),
+      );
+    }
+    expect(recorded.map((w) => [w.toolCallId, w.source])).toEqual([
+      ["m3", "approved"],
+      ["m4", "granted"],
+    ]);
+  });
+
   it("never records a read", async () => {
     const { agent, recorded } = build([step("r1", "list_categories")]);
     await agent.invoke({ messages: [new HumanMessage("list")] }, config("e"));

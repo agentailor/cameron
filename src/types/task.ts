@@ -87,6 +87,8 @@ export interface TaskRunDetail {
   task: { name: string; description: string } | null;
   /** The tools this run may use without asking, fixed when it started; null before then. */
   grantedTools: string[] | null;
+  /** Tools a paused task run's approval cards may offer to always allow; empty otherwise. */
+  alwaysAllowable: string[];
   /** The run's last agent message with text: its report, or what it stopped on. */
   summary: string | null;
   /** Why the run's last turn failed, as saved on its thread. */

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { grantRefusal, toGrantsView, withServers } from "./grantsView";
+import {
+  alwaysAllowable,
+  alwaysAllowRefusal,
+  grantRefusal,
+  toGrantsView,
+  withServers,
+} from "./grantsView";
 
 const servers = [
   {
@@ -57,6 +63,8 @@ describe("grantRefusal", () => {
 
   it("refuses the hard delete, a tool that already runs, and an unknown tool", () => {
     expect(grantRefusal("delete_transaction", v, new Set())).toMatch(/hard delete/);
+    expect(grantRefusal("create_task", v, new Set())).toMatch(/always needs your approval/);
+    expect(grantRefusal("create_task", v, new Set())).not.toMatch(/hard delete/);
     expect(grantRefusal("run_sql", v, new Set())).toMatch(/already runs/);
     expect(grantRefusal("slack_post", v, new Set())).toMatch(/isn't a tool/);
   });
@@ -82,5 +90,44 @@ describe("withServers", () => {
   it("a server listing the tool now wins over an older record", () => {
     const existing = [{ tool: "gmail_search", serverId: "srv-old" }];
     expect(withServers(["gmail_search"], servers, existing)[0].serverId).toBe("srv-gmail");
+  });
+});
+
+describe("alwaysAllowable", () => {
+  it("offers the grantable built-in writes and every listed server tool", () => {
+    const tools = alwaysAllowable(view([]));
+    expect(tools).toEqual(expect.arrayContaining(["log_expense", "gmail_send", "gmail_search"]));
+    expect(tools).not.toContain("delete_transaction");
+    expect(tools).not.toContain("create_task");
+  });
+});
+
+describe("alwaysAllowRefusal", () => {
+  const base = {
+    sourceKind: "task" as const,
+    approved: ["log_expense", "gmail_send", "delete_transaction"],
+    view: view([]),
+    alreadyGranted: new Set<string>(),
+  };
+
+  it("allows approved, grantable tools of a task's run, and nothing at all", () => {
+    expect(alwaysAllowRefusal({ ...base, tools: ["log_expense", "gmail_send"] })).toBeNull();
+    expect(alwaysAllowRefusal({ ...base, sourceKind: "channel", tools: [] })).toBeNull();
+  });
+
+  it("refuses an email run, a tool not approved in this pause, and one never grantable", () => {
+    expect(alwaysAllowRefusal({ ...base, sourceKind: "channel", tools: ["log_expense"] })).toMatch(
+      /only for a task's runs/,
+    );
+    expect(alwaysAllowRefusal({ ...base, tools: ["create_category"] })).toMatch(
+      /isn't an approved call/,
+    );
+    expect(alwaysAllowRefusal({ ...base, tools: ["delete_transaction"] })).toMatch(/hard delete/);
+  });
+
+  it("refuses a server tool its server no longer lists", () => {
+    expect(
+      alwaysAllowRefusal({ ...base, approved: ["slack_post"], tools: ["slack_post"] }),
+    ).toMatch(/isn't a tool/);
   });
 });

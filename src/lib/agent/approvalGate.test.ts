@@ -106,7 +106,7 @@ describe("the approval gate is not reachable from a request", () => {
     expect(GATED_TOOL_NAMES.length).toBeGreaterThan(0);
   });
 
-  it("pre-approved tools come from a task's grants, never from the request", async () => {
+  it("pre-approved tools come from a task's grants, and a checked always-allow", async () => {
     // The grants are derived from the thread's open task run; nothing on the wire can carry them.
     for (const path of [
       "../../app/api/agent/stream/route.ts",
@@ -118,11 +118,16 @@ describe("the approval gate is not reachable from a request", () => {
       expect(source, path).not.toContain("preApproved");
       expect(source, path).not.toContain("grantedTools");
     }
-    // Chat has none; a task run's resume takes the run's own.
+    // Chat has none; a task run's resume takes the run's own, plus what the owner chose to
+    // always allow, which is refused unless each is an approved call of this pause and grantable.
     const service = await read("../../services/agentService.ts");
     expect(service).not.toContain("preApprovedTools:");
     const resume = await read("../tasks/resumeRun.ts");
-    expect(resume).toContain("preApprovedTools: await grantsForThread(threadId)");
+    expect(resume).toContain("const runGrants = await grantsForThread(threadId)");
+    expect(resume).toContain("preApprovedTools: [...new Set([...runGrants, ...alwaysAllow])]");
+    const check = resume.indexOf("alwaysAllowRefusal(");
+    expect(check, "always-allow is checked").toBeGreaterThan(-1);
+    expect(check, "checked before anything runs").toBeLessThan(resume.indexOf("execute:"));
     const types = await read("../../types/message.ts");
     expect(types).not.toContain("preApproved");
   });

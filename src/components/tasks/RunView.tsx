@@ -177,6 +177,8 @@ export function RunView({ runId }: { runId: string }) {
     undecided,
     batchSize: callIds.length,
     onApprove: (id) => record(id, "allow"),
+    onApproveAlways: (id) => record(id, "allow", true),
+    canAlwaysAllow: (name) => data.alwaysAllowable.includes(name),
     onDeny: (id) => record(id, "deny"),
     onUndo: (id) =>
       setDecisions((d) => {
@@ -185,9 +187,9 @@ export function RunView({ runId }: { runId: string }) {
         return rest;
       }),
   };
-  function record(id: string, decision: ApprovalDecision) {
+  function record(id: string, decision: ApprovalDecision, always = false) {
     if (sending) return;
-    setDecisions((d) => ({ ...d, [id]: { decision, sent: false } }));
+    setDecisions((d) => ({ ...d, [id]: { decision, sent: false, ...(always && { always }) } }));
   }
 
   const elicitationCallbacks: ElicitationCallbacks = {
@@ -212,6 +214,11 @@ export function RunView({ runId }: { runId: string }) {
     busy: sending,
   };
 
+  // The tools of calls approved with "always allow", once each.
+  const alwaysAllow = [
+    ...new Set(pending.calls.filter((c) => decisions[c.callId]?.always).map((c) => c.name)),
+  ];
+
   async function resume() {
     if (!ready || sending) return;
     setSending(true);
@@ -225,7 +232,10 @@ export function RunView({ runId }: { runId: string }) {
             questions: Object.fromEntries(ownerIds.map((id) => [id, ownerAnswers[id]])),
           }),
         }
-      : { decisions: Object.fromEntries(callIds.map((id) => [id, decisions[id].decision])) };
+      : {
+          decisions: Object.fromEntries(callIds.map((id) => [id, decisions[id].decision])),
+          ...(alwaysAllow.length > 0 && { alwaysAllow }),
+        };
     const result = await resumeRun(runId, body);
     if (!result.ok) {
       // Refused: nothing resumed. Reload what the run is really waiting on, undecided again.
