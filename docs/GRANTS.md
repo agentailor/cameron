@@ -66,14 +66,26 @@ to show it). Many servers don't set it, so the page warns rather than refuses.
   replaces the set; it refuses the hard delete, a tool that already runs, and a tool no server
   lists, unless it was already granted (a server turned off for a while keeps its grants).
 - **Fixed per run.** A run stores the grants it started with (`task_run.granted_tools`); its
-  retries, its recovery and the owner's resumes reuse them. A grant changed while a run is paused
-  can't change the step it paused on, and applies from the next run.
+  retries, its recovery and the owner's resumes reuse them. A grant changed on `/tasks` while a
+  run is paused can't change the step it paused on, and applies from the next run. The one
+  exception is "always allow", below.
+- **Always allow, from a paused run.** On a task run's page, an approval card for a tool the
+  editor could grant has a third button, **Always allow for this task** (`alwaysAllowable` on
+  `GET /api/tasks/runs/{id}`: the grantable built-in writes and the tools servers list now). It
+  approves the call and grants the tool to the task, **this run included**, so a run logging ten
+  invoices asks once. The resume carries `alwaysAllow` (tool names) beside the decisions;
+  `alwaysAllowRefusal` refuses the whole resume, before the claim, unless the run is a task's and
+  each tool is an approved call of this pause and grantable now (`grantRefusal`). After the claim
+  the grant is added beside the task's own (`addGrants`, never a replace) and to the run's
+  `granted_tools`; the call itself is recorded as `approved` (`approvedCallIds`), later ones as
+  `granted`. Email runs don't offer it: their grants are set on `/email`.
 - **The run is told.** The task's first message lists the same grants (`taskMessage`), so the
   agent's report can say which changes ran without asking instead of claiming they await approval.
 - **A resumed turn keeps them.** When the owner approves a paused step on the run's page, the
   continued turn is still the task's work: the server-owned resume (`lib/tasks/resumeRun.ts`) takes
-  the run's grants from its thread (`grantsForThread`). Never from the request:
-  `approvalGate.test.ts` pins that neither the resume route nor the stream route can carry them.
+  the run's grants from its thread (`grantsForThread`). Never from the request, except a checked
+  "always allow": `approvalGate.test.ts` pins that neither route can carry grants otherwise, and
+  that the resume checks `alwaysAllow` before anything runs.
   Ordinary chat has none, and the stream refuses a task's thread.
 - **What ran under a grant is recorded**, per run, as `granted` (approved calls as `approved`),
   MCP tools included, and shown on the run page. See [TASKS.md](TASKS.md#what-a-run-wrote).

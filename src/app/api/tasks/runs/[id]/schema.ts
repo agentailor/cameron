@@ -11,8 +11,17 @@ export const TaskRunDetailResponse = z
   .object({
     run: TaskRunResponse,
     task: z.object({ name: z.string(), description: z.string() }).nullable(),
-    grantedTools: z.array(z.string()).nullable().openapi({
-      description: "Tools this run may use without asking, fixed when it started",
+    grantedTools: z
+      .array(z.string())
+      .nullable()
+      .openapi({
+        description:
+          "Tools this run may use without asking: fixed when it started, plus any the owner " +
+          "chose to always allow while it was paused",
+      }),
+    alwaysAllowable: z.array(z.string()).openapi({
+      description:
+        "Tools a paused task run's approval cards may offer to always allow; empty otherwise",
     }),
     summary: z.string().nullable().openapi({
       description: "The run's last agent message with text: its report, or what it stopped on",

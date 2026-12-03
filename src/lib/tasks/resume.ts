@@ -11,10 +11,11 @@ import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
 
 /**
  * The owner's answer to what the run is paused on: approvals, or answers (a server's questions,
- * Cameron's `ask_owner` questions, or both). Never approvals and answers together.
+ * Cameron's `ask_owner` questions, or both). Never approvals and answers together. `alwaysAllow`
+ * names approved tools to grant the task, from this run on.
  */
 export type ResumeInput =
-  | { decisions: Record<string, ApprovalDecision> }
+  | { decisions: Record<string, ApprovalDecision>; alwaysAllow?: string[] }
   | { answers?: ElicitationAnswers; questions?: QuestionAnswers };
 
 export type ResumeRefusalCode = "not_found" | "not_paused" | "already_resuming" | "refused";

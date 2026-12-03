@@ -262,12 +262,15 @@ question answered) and the owner presses **Resume run**. Then `POST /api/tasks/r
 2. validates the body against the checkpoint with the chat's own rules (`readPendingBatch` /
    `resolveDecisions`, or `resolveElicitationAnswers` and `resolveQuestionAnswers`, through
    `services/resumeInputs.ts`): any missing, unknown or misaligned entry is refused with 400 and
-   nothing changes;
+   nothing changes, and so is an `alwaysAllow` tool that isn't an approved, grantable call of
+   this pause (`alwaysAllowRefusal`);
 3. **claims** the run, `paused` -> `running`, compare-and-set (`taskRepository.claimResume`). Of
    two resumes of the same pause (two tabs, a double click, two processes) only one passes; the
    other gets 409 `already_resuming`;
-4. returns 202 and runs the resume detached from the request: `invoke` with the run's grants
-   (`grantsForThread`, fixed when it started), the task's timeout, and the answers' outcomes for
+4. returns 202 and runs the resume detached from the request: first writes any "always allow"
+   grants (to the task and to the run, checked in step 2; see
+   [GRANTS.md](GRANTS.md#tasks)), then `invoke` with the run's grants (`grantsForThread`, fixed
+   when it started, plus those), the task's timeout, and the answers' outcomes for
    `elicitationNoteMiddleware`. When it settles, `syncTaskRun` records `done` or `paused` again. If
    it throws, the error is saved on the thread (`recordRunError`) and the run is `failed`.
 

@@ -4,6 +4,7 @@ import { ensureAgent } from "@/lib/agent";
 import * as taskRepo from "@/lib/repositories/taskRepository";
 import type { AppRun } from "@/lib/repositories/taskRepository";
 import * as threadRepo from "@/lib/repositories/threadRepository";
+import * as grantRepo from "@/lib/repositories/toolGrantRepository";
 import { ELICITATION_OUTCOMES_KEY } from "@/lib/agent/elicitationNotes";
 import type { ElicitationAction } from "@/lib/mcp/elicitation";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
@@ -13,6 +14,8 @@ import { recordRunError } from "@/services/agentService";
 import { grantsForThread, policyForRun, syncTaskRun } from "./scheduler";
 import { permanentFailureOf } from "./outcome";
 import { createResumer, type ResumeDeps } from "./resume";
+import { alwaysAllowRefusal, toGrantsView, withServers } from "./grantsView";
+import { listServerTools } from "./toolInfo";
 
 /**
  * A paused task run resumed by the server, not by a browser tab: the run page posts the owner's
@@ -28,20 +31,51 @@ const deps: ResumeDeps = {
     const threadId = run.ref;
     // getRun is taskRepo.getRun, so the run carries its source.
     const sourced = run as typeof run & Pick<AppRun, "sourceKind">;
-    // The run's own grants, fixed when it started; never from the request. The same tools as
-    // the run had, or a paused `ask_owner` call couldn't resume.
+    // The run's own grants, fixed when it started, plus what the owner chose to always allow
+    // (checked below, before anything runs). The same tools as the run had, or a paused
+    // `ask_owner` call couldn't resume.
+    const runGrants = await grantsForThread(threadId);
+    const alwaysAllow = "decisions" in input ? [...new Set(input.alwaysAllow ?? [])] : [];
     const agent = await ensureAgent({
-      preApprovedTools: await grantsForThread(threadId),
+      preApprovedTools: [...new Set([...runGrants, ...alwaysAllow])],
       recordWritesFor: run.id,
+      // Only read for a tool just granted; a forged id matches no call and changes nothing.
+      ...("decisions" in input && {
+        approvedCallIds: Object.keys(input.decisions).filter(
+          (id) => input.decisions[id] === "allow",
+        ),
+      }),
       askOwner: sourced.sourceKind === "task",
     });
 
     let command: Command;
     let outcomes: Record<string, ElicitationAction> = {};
+    let grantAlways = async () => {};
     if ("decisions" in input) {
       const built = await buildResumeCommand(agent, threadId, input.decisions);
       if (!built.ok) return built;
       command = built.command;
+      if (alwaysAllow.length > 0) {
+        const scope = { kind: "task" as const, id: run.taskName };
+        const [grants, servers] = await Promise.all([
+          grantRepo.listGrants(scope),
+          listServerTools(),
+        ]);
+        const view = toGrantsView({ task: run.taskName, granted: [], suggested: [], servers });
+        const refusal = alwaysAllowRefusal({
+          tools: alwaysAllow,
+          sourceKind: sourced.sourceKind,
+          approved: built.approved,
+          view,
+          alreadyGranted: new Set(grants.map((g) => g.tool)),
+        });
+        if (refusal) return { ok: false, error: `${refusal} Nothing was resumed.` };
+        // Written once the resume is claimed: the task's grants, and this run's.
+        grantAlways = async () => {
+          await grantRepo.addGrants(scope, withServers(alwaysAllow, servers, grants));
+          await taskRepo.setRunGrants(run.id, [...new Set([...runGrants, ...alwaysAllow])]);
+        };
+      }
     } else {
       const built = await buildAnswersResume(agent, threadId, input);
       if (!built.ok) return built;
@@ -53,6 +87,7 @@ const deps: ResumeDeps = {
     return {
       ok: true,
       execute: async () => {
+        await grantAlways();
         await threadRepo.clearRunError(threadId);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await agent.invoke(command as any, {

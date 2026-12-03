@@ -41,11 +41,14 @@ export async function buildResumeCommand(
   agent: Agent,
   threadId: string,
   decisions: Record<string, ApprovalDecision>,
-): Promise<{ ok: true; command: Command } | { ok: false; error: string }> {
+): Promise<{ ok: true; command: Command; approved: string[] } | { ok: false; error: string }> {
   const snapshot = await stateOf(agent, threadId);
-  const resolved = resolveDecisions({ ...readPendingBatch(snapshot), decisions });
+  const batch = readPendingBatch(snapshot);
+  const resolved = resolveDecisions({ ...batch, decisions });
   if (!resolved.ok) return resolved;
-  return { ok: true, command: toResumeCommand(resolved.decisions) };
+  // The tools the owner approved, held back or not: what "always allow" may name.
+  const approved = batch.pausedCalls.filter((c) => decisions[c.id] === "allow").map((c) => c.name);
+  return { ok: true, command: toResumeCommand(resolved.decisions), approved };
 }
 
 /**

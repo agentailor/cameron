@@ -24,6 +24,11 @@ export interface AgentConfigOptions {
   preApprovedTools?: readonly string[];
   /** The task run whose gated calls are recorded (docs/TASKS.md). Never from a request's input. */
   recordWritesFor?: string;
+  /**
+   * Calls the owner approved in this resume: recorded as approved even when their tool was
+   * just granted ("always allow"). Checked against the pause first; never from a request as is.
+   */
+  approvedCallIds?: readonly string[];
   /** Offer `ask_owner`: task runs only, for now (docs/TASKS.md). Never from a request's input. */
   askOwner?: boolean;
   /**

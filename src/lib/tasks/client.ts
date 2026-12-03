@@ -101,7 +101,7 @@ export async function fetchRun(id: string): Promise<TaskRunDetail | null> {
 export function resumeRun(
   id: string,
   body:
-    | { decisions: Record<string, ApprovalDecision> }
+    | { decisions: Record<string, ApprovalDecision>; alwaysAllow?: string[] }
     | { answers?: ElicitationAnswers; questions?: QuestionAnswers },
 ) {
   return send<{ status: "running" }>(

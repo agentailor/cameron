@@ -46,3 +46,23 @@ export async function replaceGrants(scope: GrantScope, grants: ToolGrant[]): Pro
     }
   });
 }
+
+/** Add these grants beside the scope's own; a tool already granted is left as it is. */
+export async function addGrants(scope: GrantScope, grants: ToolGrant[]): Promise<void> {
+  const unique = [...new Map(grants.map((g) => [g.tool, g])).values()];
+  if (unique.length === 0) return;
+  await db
+    .insert(toolGrants)
+    .values(
+      unique.map((g) => ({
+        id: randomUUID(),
+        scopeKind: scope.kind,
+        scopeId: scope.id,
+        tool: g.tool,
+        serverId: g.serverId,
+      })),
+    )
+    .onConflictDoNothing({
+      target: [toolGrants.scopeKind, toolGrants.scopeId, toolGrants.tool],
+    });
+}

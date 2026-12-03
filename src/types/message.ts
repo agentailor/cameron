@@ -121,6 +121,8 @@ export interface RecordedDecision {
   sent: boolean;
   /** Approved, but sent alongside a denial, so it did not run (see approvalDecisions.ts). */
   heldBack?: boolean;
+  /** Approved, and its tool granted to the task from now on (a task run's page only). */
+  always?: boolean;
 }
 
 export interface ToolApprovalCallbacks {
@@ -134,6 +136,10 @@ export interface ToolApprovalCallbacks {
   undecided: number;
   /** Gated calls in the current batch, decided or not. */
   batchSize: number;
+  /** Approve, and grant the tool to the task from now on. Set on a task run's page only. */
+  onApproveAlways?: (toolCallId: string) => void;
+  /** Whether a call of this tool may be always allowed (grantable now, a task's run). */
+  canAlwaysAllow?: (toolName: string) => boolean;
 }
 
 /** The chat's side of a server's question (MCP elicitation); see ElicitationCard. */
