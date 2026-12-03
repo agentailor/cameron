@@ -117,7 +117,7 @@ You pick the provider and model **in the app**, not in the environment — with 
 Cameron says it's unconfigured rather than guessing. `.env` only ever holds the keys.
 
 ```bash
-git clone --branch v9 https://github.com/agentailor/cameron
+git clone --branch v10 https://github.com/agentailor/cameron
 cd cameron
 
 cp .env.example .env              # add your model API key, if your provider needs one
@@ -132,7 +132,7 @@ plaintext. Keep it out of your backups; lose it and you re-enter those credentia
 That builds the app, waits for Postgres, applies migrations, and starts everything. Nothing else
 is needed on your machine.
 
-> **Why `--branch v9`?** Tags are the stable points — each one matches a published article and has
+> **Why `--branch v10`?** Tags are the stable points — each one matches a published article and has
 > passed CI before release. `main` is the working trunk and runs ahead of the latest tag between
 > articles, so it may carry half-finished work. Clone the [latest
 > release](https://github.com/agentailor/cameron/releases/latest) to start from something known
@@ -199,6 +199,9 @@ The technical detail lives in [`docs/`](docs/) rather than here:
 | [API.md](docs/API.md)                         | The generated OpenAPI spec, served at `/api/openapi` and browsable at `/api-docs`                                                                       |
 | [OAUTH.md](docs/OAUTH.md)                     | OAuth for MCP servers that need it                                                                                                                      |
 | [MCP_DISCLOSURE.md](docs/MCP_DISCLOSURE.md)   | Progressive disclosure: a server catalog instead of every MCP tool on every turn (POC)                                                                  |
+| [TASKS.md](docs/TASKS.md)                     | Scheduled tasks: the built-in files and your own, drafting one in chat, runs, questions, resuming, what a run wrote and its undo                        |
+| [GRANTS.md](docs/GRANTS.md)                   | Which tools a task or email may run without asking, what can never be granted, and "always allow" from a paused run                                     |
+| [PRIVACY.md](docs/PRIVACY.md)                 | What Cameron redacts before the model reads it: links and email addresses, per surface                                                                  |
 | [CHANNELS.md](docs/CHANNELS.md)               | Email: what Cameron reads and sends, setup, who counts as you, what email never does, where your mail goes                                              |
 | [EMAIL_PROVIDERS.md](docs/EMAIL_PROVIDERS.md) | Adding an email provider other than Resend: the adapter contract and the tests it must pass                                                             |
 | [OBSERVABILITY.md](docs/OBSERVABILITY.md)     | OpenTelemetry tracing to a self-hosted backend (Phoenix by default), what a trace contains, and swapping backends                                       |
