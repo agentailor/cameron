@@ -2,16 +2,17 @@ import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 import { listTasks, getTask, defaultTimezone } from "@/lib/tasks/registry";
 import * as taskRepo from "@/lib/repositories/taskRepository";
-import { createOwnTask } from "@/lib/tasks/ownTasks";
+import { createOwnTask, updateOwnTask } from "@/lib/tasks/ownTasks";
 import { nextRuns, type DraftServer } from "@/lib/tasks/draftTools";
 import { validateDraft } from "@/lib/tasks/validateDraft";
 
 /**
  * Tasks of the owner's own, drafted in chat: read the tasks there are, validate a draft, create
- * it. Offered in chat only (`ownerTasks` in AgentConfigOptions): a task or email run never
- * creates tasks. `create_task` is gated and never grantable, and `validate_task` must have run
- * with the same arguments first, as with the CSV import and transaction edits. The task is
- * created off and grants nothing. See docs/TASKS.md.
+ * or change it. Offered in chat only (`ownerTasks` in AgentConfigOptions): a task or email run
+ * never creates or changes tasks. `create_task` and `update_task` are gated and never grantable,
+ * and `validate_task` must have run with the same arguments first, as with the CSV import and
+ * transaction edits. A task is created off and grants nothing; a change removes its grants. See
+ * docs/TASKS.md.
  */
 
 const draftSchema = z.object({
@@ -50,8 +51,11 @@ export function draftFingerprint(draft: Draft): string {
   });
 }
 
-/** Validated plans. In memory, like the CSV import's: forgetting costs a re-validation. */
-const validated = new Set<string>();
+/**
+ * Validated plans → what they were validated as: a new task, or a change to the task at
+ * `version`. In memory, like the CSV import's: forgetting costs a re-validation.
+ */
+const validated = new Map<string, { edit: false } | { edit: true; version: string }>();
 
 export const listTasksTool = tool(
   async () => {
@@ -115,16 +119,27 @@ const validateTaskToolWith = (servers?: () => DraftServer[]) =>
   tool(
     async (input) => {
       const result = await validateDraft(input, { servers: servers?.() });
-      if (result.ok) validated.add(draftFingerprint(input));
-      const { task: _stored, ...report } = result;
-      return JSON.stringify({ ...report, validated: result.ok });
+      if (result.ok) {
+        validated.set(
+          draftFingerprint(input),
+          result.edit ? { edit: true, version: result.edit.version } : { edit: false },
+        );
+      }
+      const { task: _stored, edit, ...report } = result;
+      return JSON.stringify({
+        ...report,
+        ...(edit ? { edit: true, changes: edit.changes, removesGrants: edit.removesGrants } : {}),
+        validated: result.ok,
+      });
     },
     {
       name: "validate_task",
       description:
-        "Check a task you drafted with the owner before creating it, and see what it would do: " +
-        "its next runs, and whether each tool it lists exists and can run. Nothing is saved. " +
-        "`create_task` refuses a task not validated with exactly the same arguments.",
+        "Check a task you drafted with the owner before creating or changing it, and see what it " +
+        "would do: its next runs, and whether each tool it lists exists and can run. If the name " +
+        "is one of the owner's own tasks, the draft is checked as a change to it, and the result " +
+        "lists what changes and the grants the change removes. Nothing is saved. `create_task` " +
+        "and `update_task` refuse a draft not validated with exactly the same arguments.",
       schema: draftSchema,
     },
   );
@@ -133,7 +148,15 @@ export const validateTaskTool = validateTaskToolWith();
 
 export const createTaskTool = tool(
   async (input) => {
-    if (!validated.has(draftFingerprint(input))) {
+    const validation = validated.get(draftFingerprint(input));
+    if (validation?.edit) {
+      return JSON.stringify({
+        ok: false,
+        error: "is_a_change",
+        message: `"${input.name}" is one of the owner's tasks. To change it, use update_task with these arguments; nothing was created.`,
+      });
+    }
+    if (!validation) {
       return JSON.stringify({
         ok: false,
         error: "validation_required",
@@ -164,12 +187,73 @@ export const createTaskTool = tool(
   },
 );
 
+export const updateTaskTool = tool(
+  async (input) => {
+    const validation = validated.get(draftFingerprint(input));
+    if (!validation?.edit) {
+      return JSON.stringify({
+        ok: false,
+        error: "validation_required",
+        message:
+          "This change wasn't validated with these exact arguments. Call validate_task with them " +
+          "first; nothing was changed.",
+      });
+    }
+    const updated = await updateOwnTask(input, validation.version);
+    if (updated.ok) {
+      return JSON.stringify({
+        ok: true,
+        name: updated.task.name,
+        removedGrants: updated.removedGrants,
+      });
+    }
+    if (updated.error === "invalid") {
+      return JSON.stringify({
+        ok: false,
+        error: "invalid_task",
+        message: "The change can't be made as it is. Nothing was changed.",
+        problems: updated.problems,
+      });
+    }
+    if (updated.error === "stale") {
+      return JSON.stringify({
+        ok: false,
+        error: "stale",
+        message:
+          "The task changed after you validated this change, so the preview no longer matches. " +
+          "Read it again with load_task, redo the change and validate again; nothing was changed.",
+      });
+    }
+    return JSON.stringify({
+      ok: false,
+      error: "unknown_task",
+      message: `No task of the owner's is named "${input.name}" any more; nothing was changed.`,
+    });
+  },
+  {
+    name: "update_task",
+    description:
+      "Change one of the owner's own tasks, with exactly the arguments you validated: the " +
+      "complete definition, under the same name. The owner approves it on a card showing what " +
+      "changes. A change removes every grant the task had; the owner grants tools again on its " +
+      "page. If the task changed since you validated, this returns `stale`: read it again with " +
+      "`load_task`, redo the change and validate again.",
+    schema: draftSchema,
+  },
+);
+
 /**
  * Registered in chat only (agent/index.ts). `servers` replaces the stored servers `validate_task`
  * checks against: the eval harness's mock servers, which aren't in the database.
  */
 export function createOwnTaskTools(opts: { servers?: () => DraftServer[] } = {}) {
-  return [listTasksTool, loadTaskTool, validateTaskToolWith(opts.servers), createTaskTool];
+  return [
+    listTasksTool,
+    loadTaskTool,
+    validateTaskToolWith(opts.servers),
+    createTaskTool,
+    updateTaskTool,
+  ];
 }
 
 export const ownTaskTools = createOwnTaskTools();

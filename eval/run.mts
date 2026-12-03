@@ -7,7 +7,14 @@ import {
   SIMULATED_DEFAULT,
   SIMULATOR_MODEL,
 } from "./config.mts";
-import { prepareDatabase, resetToFixture, seedConfig, seedLedger, seedMemories } from "./db.mts";
+import {
+  prepareDatabase,
+  resetToFixture,
+  seedConfig,
+  seedLedger,
+  seedMemories,
+  seedOwnTasks,
+} from "./db.mts";
 import { mockResolveTool, mockServers } from "./mcpMocks.mts";
 import { refreshOwnTasks } from "../src/lib/tasks/registry.ts";
 import { seed } from "./seed.mts";
@@ -160,6 +167,10 @@ async function main() {
         if (testCase.config) await seedConfig(testCase.config);
         if (testCase.ledger) await seedLedger(testCase.ledger);
         if (testCase.memories) await seedMemories(testCase.memories);
+        if (testCase.ownTasks) {
+          await seedOwnTasks(testCase.ownTasks);
+          await refreshOwnTasks();
+        }
 
         // A fresh agent per MESSAGE, as in the app: tools such as `recall` read the database when
         // the agent is built. Threads are unique per run, so no checkpointer state leaks between runs.

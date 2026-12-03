@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { Client } from "pg";
 import { DATABASE } from "./config.mts";
 import { seed } from "./seed.mts";
-import type { LedgerRow, MemorySeed } from "./types.mts";
+import type { LedgerRow, MemorySeed, OwnTaskSeed } from "./types.mts";
 
 /** Puts the sandbox database in a known state. Isolation itself is `compose.eval.yaml`'s job. */
 
@@ -314,6 +314,7 @@ export async function memoryRows(): Promise<{ title: string; content: string }[]
 /** A task of the owner's own, as `create_task` stored it. */
 export interface OwnTaskRow {
   name: string;
+  description: string;
   schedule: string;
   timezone: string | null;
   tools: string[];
@@ -325,8 +326,22 @@ export async function ownTaskRows(): Promise<OwnTaskRow[]> {
   assertEvalDatabase();
   return withClient(async (c) => {
     const { rows } = await c.query<OwnTaskRow>(
-      "SELECT name, schedule, timezone, tools, brief FROM task ORDER BY created_at, name",
+      "SELECT name, description, schedule, timezone, tools, brief FROM task ORDER BY created_at, name",
     );
     return rows;
+  });
+}
+
+/** Tasks of the owner's own, written after the reset. The caller reloads the task cache. */
+export async function seedOwnTasks(tasks: readonly OwnTaskSeed[]): Promise<void> {
+  assertEvalDatabase();
+  await withClient(async (c) => {
+    for (const t of tasks) {
+      await c.query(
+        `INSERT INTO task (name, description, schedule, timezone, tools, brief, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())`,
+        [t.name, t.description, t.schedule, t.timezone ?? null, t.tools, t.brief],
+      );
+    }
   });
 }

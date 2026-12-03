@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   listSettings: vi.fn(),
   validateDraft: vi.fn(),
   createOwnTask: vi.fn(),
+  updateOwnTask: vi.fn(),
 }));
 
 vi.mock("@/lib/tasks/registry", () => ({
@@ -16,9 +17,12 @@ vi.mock("@/lib/tasks/registry", () => ({
 }));
 vi.mock("@/lib/repositories/taskRepository", () => ({ listSettings: h.listSettings }));
 vi.mock("@/lib/tasks/validateDraft", () => ({ validateDraft: h.validateDraft }));
-vi.mock("@/lib/tasks/ownTasks", () => ({ createOwnTask: h.createOwnTask }));
+vi.mock("@/lib/tasks/ownTasks", () => ({
+  createOwnTask: h.createOwnTask,
+  updateOwnTask: h.updateOwnTask,
+}));
 
-const { listTasksTool, loadTaskTool, validateTaskTool, createTaskTool } =
+const { listTasksTool, loadTaskTool, validateTaskTool, createTaskTool, updateTaskTool } =
   await import("./ownTaskTools");
 
 const draft = {
@@ -126,5 +130,95 @@ describe("validate_task → create_task", () => {
       error: "invalid_task",
       problems: [{ field: "name" }],
     });
+  });
+});
+
+describe("validate_task → update_task", () => {
+  const version = "2026-12-01 10:00:00.000";
+  const editPassing = {
+    ok: true,
+    problems: [],
+    nextRuns: ["Monday 7 December 2026, 09:00"],
+    timezone: { name: "Europe/Paris", isOwners: true },
+    tools: [],
+    suggestedGrants: [],
+    edit: {
+      version,
+      changes: { schedule: { from: "0 9 1 * *", to: "0 9 * * 1" } },
+      removesGrants: ["run_sql"],
+    },
+  };
+  const change = { ...draft, name: "weekly-dining", schedule: "0 9 * * 1" };
+
+  it("reports a change with what changes and the grants it removes, never the version", async () => {
+    h.validateDraft.mockResolvedValue(editPassing);
+    const res = await callTool(validateTaskTool, change);
+    expect(res).toMatchObject({
+      validated: true,
+      edit: true,
+      changes: { schedule: { to: "0 9 * * 1" } },
+      removesGrants: ["run_sql"],
+    });
+    expect(JSON.stringify(res)).not.toContain(version);
+  });
+
+  it("changes a validated task at the version it was validated against", async () => {
+    h.validateDraft.mockResolvedValue(editPassing);
+    await callTool(validateTaskTool, change);
+    h.updateOwnTask.mockResolvedValue({
+      ok: true,
+      task: { name: "weekly-dining" },
+      removedGrants: ["run_sql"],
+    });
+    expect(await callTool(updateTaskTool, change)).toEqual({
+      ok: true,
+      name: "weekly-dining",
+      removedGrants: ["run_sql"],
+    });
+    expect(h.updateOwnTask).toHaveBeenCalledWith(expect.objectContaining(change), version);
+  });
+
+  it("won't create what was validated as a change", async () => {
+    const other = { ...change, name: "weekly-dining-2" };
+    h.validateDraft.mockResolvedValue(editPassing);
+    await callTool(validateTaskTool, other);
+    expect(await callTool(createTaskTool, other)).toMatchObject({
+      ok: false,
+      error: "is_a_change",
+    });
+    expect(h.createOwnTask).not.toHaveBeenCalled();
+  });
+
+  it("won't change what was validated as a new task, or not validated", async () => {
+    const fresh = { ...change, name: "brand-new" };
+    h.validateDraft.mockResolvedValue({ ...editPassing, edit: undefined });
+    await callTool(validateTaskTool, fresh);
+    expect(await callTool(updateTaskTool, fresh)).toMatchObject({ error: "validation_required" });
+    expect(await callTool(updateTaskTool, { ...change, name: "never-seen" })).toMatchObject({
+      error: "validation_required",
+    });
+    expect(h.updateOwnTask).not.toHaveBeenCalled();
+  });
+
+  it("returns stale, invalid_task and unknown_task as the update reports them", async () => {
+    const edited = { ...change, name: "edited-since" };
+    h.validateDraft.mockResolvedValue(editPassing);
+    await callTool(validateTaskTool, edited);
+    h.updateOwnTask.mockResolvedValueOnce({ ok: false, error: "stale" });
+    expect(await callTool(updateTaskTool, edited)).toMatchObject({
+      error: "stale",
+      message: expect.stringMatching(/load_task/),
+    });
+    h.updateOwnTask.mockResolvedValueOnce({
+      ok: false,
+      error: "invalid",
+      problems: [{ field: "task", message: "Nothing changes." }],
+    });
+    expect(await callTool(updateTaskTool, edited)).toMatchObject({
+      error: "invalid_task",
+      problems: [{ field: "task" }],
+    });
+    h.updateOwnTask.mockResolvedValueOnce({ ok: false, error: "not_found" });
+    expect(await callTool(updateTaskTool, edited)).toMatchObject({ error: "unknown_task" });
   });
 });

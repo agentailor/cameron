@@ -205,9 +205,10 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
       until every pending question of either kind has an answer.
     - Not grantable, and an answer is never an approval.
   - `src/lib/agent/tools/ownTaskTools.ts` — the owner's own tasks, drafted in chat: `list_tasks`,
-    `load_task` and `validate_task` (read-only) + `create_task` (gated, **never grantable**).
+    `load_task` and `validate_task` (read-only) + `create_task` and `update_task` (gated,
+    **never grantable**).
     Offered in **chat only** (`ownerTasks` on `AgentConfigOptions`, set by `streamResponse`): a
-    task or email run never creates tasks. The validate → write pattern of the CSV import:
+    task or email run never creates or changes tasks. The validate → write pattern of the CSV import:
     `create_task` returns `validation_required` unless `validate_task` passed with the same
     arguments (`draftFingerprint`, in memory), and the approval card shows that validation
     (`VALIDATOR_FOR` in `editPreview.ts`). `validate_task` (`src/lib/tasks/validateDraft.ts`)
@@ -215,6 +216,13 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
     (`draftTools.ts`, pure, connects to nothing: signed in is checked at creation only) and its
     next three runs in plain words. Created **off**, with **no grants**; the result card links
     to the task on `/tasks` (`#task-<name>`), where Run now, grants and the switch are.
+    **A change reuses `validate_task`**: a draft under one of the owner's task names is checked
+    as a change (`checkTaskChange` / `diffTask` in `ownTasks.ts`), its result lists what changes
+    and the grants it removes, and the validation is remembered as a change at that task's
+    version. `update_task` accepts only such a validation (`create_task` refuses one with
+    `is_a_change`), writes through `ownTaskRepo.updateIfUnchanged` (`stale` if the task moved on,
+    under `FOR UPDATE`) and **deletes the task's grants in the same transaction**. The name can't
+    change; built-in tasks can't be changed.
     The conversation is the `skills/create-task` skill; its evals are
     `eval/cases/taskCreation.cases.mts`, where `validate_task` checks the mock servers.
 - **Tool Approval**: Human-in-the-loop via `approvalGateMiddleware` (`src/lib/agent/approvalGate.ts`),
@@ -271,7 +279,8 @@ LangChain.
   (`refreshOwnTasks`). On a name clash the first created wins: the built-in is skipped.
 - **Grants** ([docs/GRANTS.md](docs/GRANTS.md)): a `tool_grant` row lets a tool run without
   pausing within a scope: `task`, or `channel` (email; Cameron's own writes only, set on `/email`). Every built-in write is grantable except
-  `delete_transaction` (a hard delete) and `create_task` (a run never creates tasks), barred in
+  `delete_transaction` (a hard delete), `create_task` and `update_task` (a run never creates or
+  changes tasks), barred in
   `pausesFor`; MCP tools are granted one by one
   ("all tools listed now" grants each), so a new server tool asks first. A run fixes its grants
   when it starts (`task_run.granted_tools`) and a resumed turn on its thread reuses them; never in

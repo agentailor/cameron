@@ -1,6 +1,6 @@
 ---
 name: create-task
-description: Turn a recurring job the owner describes into a scheduled task. Use when the owner asks you to do something regularly or on a schedule ("every month…", "each Monday…"), or to create or set up a task.
+description: Turn a recurring job the owner describes into a scheduled task, or change one of the owner's tasks. Use when the owner asks you to do something regularly or on a schedule ("every month…", "each Monday…"), or to create, set up or change a task.
 ---
 
 # Create a task
@@ -45,3 +45,16 @@ approval. You draft it with them here, and they approve creating it.
    - they turn it on and add grants there.
 
    Never say it is on or scheduled to run.
+
+## Changing a task
+
+1. Read it with `load_task` first. Built-in tasks can't be changed: say so, and offer a task of
+   their own under another name.
+2. Change only what the owner asked; keep the rest as it is, under the same name: a task's name
+   can't change. If the change turns it into a different job that its name no longer fits, create
+   a new task instead (the steps above), and tell the owner they can delete the old one on its
+   page.
+3. Validate with `validate_task` until it passes. Tell the owner the change removes the task's
+   grants (the result lists them), so they grant them again on its page.
+4. Change it with `update_task`, exactly the arguments you validated. `stale` → read the task
+   again, redo the change, validate again.

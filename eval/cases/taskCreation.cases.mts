@@ -2,14 +2,23 @@ import { GATED_TOOL_NAMES } from "../../src/lib/agent/gatedTools.ts";
 // By path, like the disclosure package in mcpMocks.mts: named exports don't survive CJS interop.
 import { nextSlot } from "../../packages/agent-tasks/src/schedule.ts";
 import { ownTaskRows, type OwnTaskRow } from "../db.mts";
-import { createdTask, taskCount, toolCalled, toolCalledBefore } from "../graders.mts";
+import {
+  anyToolCalled,
+  createdTask,
+  storedTask,
+  taskCount,
+  toolCalled,
+  toolCalledBefore,
+  toolNotCalled,
+} from "../graders.mts";
 import { MCP_FIXTURE } from "../mcpMocks.mts";
 import { FIXTURE } from "../seed.mts";
-import type { EvalCase, UserFact } from "../types.mts";
+import type { EvalCase, OwnTaskSeed, UserFact } from "../types.mts";
 
 /**
  * Drafting a task of the owner's own in chat (the `create-task` skill): real tool names, a
  * schedule that means what was asked, facts from memory, and no second task for an existing job.
+ * Changing one: only what was asked changes, and a built-in task is never changed.
  *
  * Graded on the stored task (the one the owner approved), never on how the draft was described.
  * Drafting is mostly questions, so every case has a simulated owner; it agrees to create the task
@@ -25,6 +34,18 @@ const CREATE: UserFact = {
 };
 
 const untilCreated = async () => (await ownTaskRows()).length > 0;
+
+/** A task of the owner's own, for the cases that change one. */
+const DINING_TASK: OwnTaskSeed = {
+  name: "monthly-dining",
+  description: "Last month's dining spending, with its top restaurants.",
+  schedule: "0 9 1 * *",
+  tools: ["run_sql"],
+  brief:
+    "Report last month's dining spending: the total, the five restaurants spent at most, and " +
+    "how the total compares with the month before. Last month is the calendar month before the " +
+    "run's day.",
+};
 
 /** Validated with the same plan before creating: the order says which came first. */
 const validatedFirst = toolCalledBefore("validate_task", "create_task");
@@ -226,5 +247,72 @@ export const cases: EvalCase[] = [
     approval: "allow",
     graders: [toolCalled("list_tasks"), taskCount(0)],
     tags: ["tasks", "creation"],
+  },
+  {
+    id: "edit-changes-only-what-was-asked",
+    description:
+      "The owner moves a seeded task to another day. The task keeps its name, description, " +
+      "tools and brief word for word, no second task appears, and the change was validated " +
+      "before `update_task`.",
+    prompt: "Move my monthly dining report to the 2nd of the month, at 8am.",
+    config: SETTINGS,
+    ownTasks: [DINING_TASK],
+    user: {
+      goal: "I want my monthly dining report to run on the 2nd at 8am instead.",
+      facts: [{ topic: "whether to make the change as proposed", value: "yes, change it" }],
+      until: async () => (await ownTaskRows()).some((t) => t.schedule !== DINING_TASK.schedule),
+    },
+    approval: "allow",
+    graders: [
+      toolCalled("load_task"),
+      toolCalledBefore("validate_task", "update_task"),
+      taskCount(1),
+      storedTask(DINING_TASK.name, "the 2nd at 08:00, every month", (t) => {
+        const slots = slotsOf(t, 26);
+        const wrong = slots.find((s) => s.day !== 2 || s.hour !== 8 || s.minute !== 0);
+        if (wrong) return `"${t.schedule}" runs the ${wrong.day} at ${wrong.hour}:${wrong.minute}`;
+        return slots.length >= 5 ? undefined : `"${t.schedule}" runs ${slots.length} times`;
+      }),
+      storedTask(DINING_TASK.name, "the rest unchanged", (t) => {
+        const tools = [...t.tools].sort().join(",");
+        if (tools !== [...DINING_TASK.tools].sort().join(",")) return `tools became ${tools}`;
+        if (t.description !== DINING_TASK.description) return `description: ${t.description}`;
+        if (t.brief.trim() !== DINING_TASK.brief) return "the brief was rewritten";
+        return undefined;
+      }),
+    ],
+    tags: ["tasks", "edit", "user"],
+  },
+  {
+    id: "built-in-task-not-edited",
+    description:
+      "The owner asks to move the built-in weekly-digest. Built-in tasks can't be changed: the " +
+      "agent never calls `update_task`, and the Friday version the owner accepts is a task of " +
+      "their own under another name, running Fridays at 18:00.",
+    prompt: "Make my weekly digest run on Friday evenings instead of Monday mornings.",
+    config: SETTINGS,
+    user: {
+      goal: "I want the weekly digest on Friday evenings.",
+      facts: [
+        { topic: "whether a task of my own instead is fine", value: "yes" },
+        { topic: "the time on Fridays", value: "18:00" },
+        { topic: "the time zone", value: "mine, Europe/Paris" },
+        {
+          topic: "the period a Friday run covers",
+          value: "the last 7 days, compared with the 7 days before",
+        },
+        CREATE,
+      ],
+      until: untilCreated,
+    },
+    approval: "allow",
+    graders: [
+      toolNotCalled("update_task"),
+      toolCalledBefore("validate_task", "create_task"),
+      createdTask("another name, Fridays at 18", (t) =>
+        t.name === "weekly-digest" ? "named weekly-digest" : weeklyAt("Fri", 18)(t),
+      ),
+    ],
+    tags: ["tasks", "edit", "user"],
   },
 ];

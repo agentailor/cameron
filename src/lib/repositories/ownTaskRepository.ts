@@ -1,7 +1,7 @@
-import { asc, count as countRows, eq } from "drizzle-orm";
+import { and, asc, count as countRows, eq } from "drizzle-orm";
 import type { TaskDefinition } from "@agentailor/agent-tasks";
 import db from "@/lib/database/db";
-import { ownTasks } from "@/lib/database/schema";
+import { ownTasks, toolGrants } from "@/lib/database/schema";
 import { columnToDate } from "@/lib/database/timestamps";
 import { ConflictError, isUniqueViolation } from "@/lib/database/errors";
 
@@ -69,4 +69,44 @@ export async function create(task: TaskDefinition): Promise<OwnTask> {
     if (isUniqueViolation(err)) throw new ConflictError(`A task named "${task.name}" exists`);
     throw err;
   }
+}
+
+export type GuardedTaskUpdate =
+  | { status: "updated"; removedGrants: string[] }
+  | { status: "not_found" | "stale" };
+
+/**
+ * Replace a task's definition if it is still at `version`, and delete its grants, in one
+ * transaction: a changed task starts with none (docs/GRANTS.md). The row is locked first, so a
+ * concurrent change is reported `stale`, never overwritten.
+ */
+export async function updateIfUnchanged(
+  task: TaskDefinition,
+  version: string,
+): Promise<GuardedTaskUpdate> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ updatedAt: ownTasks.updatedAt })
+      .from(ownTasks)
+      .where(eq(ownTasks.name, task.name))
+      .for("update");
+    if (!row) return { status: "not_found" as const };
+    if (row.updatedAt !== version) return { status: "stale" as const };
+    await tx
+      .update(ownTasks)
+      .set({
+        description: task.description,
+        schedule: task.schedule,
+        timezone: task.timezone ?? null,
+        tools: task.tools ?? [],
+        brief: task.brief,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(ownTasks.name, task.name));
+    const removed = await tx
+      .delete(toolGrants)
+      .where(and(eq(toolGrants.scopeKind, "task"), eq(toolGrants.scopeId, task.name)))
+      .returning({ tool: toolGrants.tool });
+    return { status: "updated" as const, removedGrants: removed.map((g) => g.tool).sort() };
+  });
 }

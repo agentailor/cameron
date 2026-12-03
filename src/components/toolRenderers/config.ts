@@ -88,6 +88,7 @@ export const TOOL_RENDERERS: Record<string, ToolRenderers> = {
   load_task: { args: "fields", result: "json" },
   validate_task: { args: "fields", result: "taskValidation" },
   create_task: { args: "taskDraft", result: "taskCreated", open: "ok" },
+  update_task: { args: "taskDraft", result: "taskCreated", open: "ok" },
 };
 
 const FALLBACK: ToolRenderers = { args: "json", result: "json" };
