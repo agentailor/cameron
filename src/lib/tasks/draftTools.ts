@@ -81,6 +81,22 @@ export function catalogToolNames(serverName: string, tools: readonly { name: str
   return tools.map((t) => prefixedToolName(serverName, t.name));
 }
 
+/** The eval harness's mock servers as the checks need them: all enabled, none stored. */
+export function draftServersOf(
+  servers: readonly {
+    name: string;
+    authRequired: boolean;
+    catalog: { tools: { name: string }[] } | null;
+  }[],
+): DraftServer[] {
+  return servers.map((s) => ({
+    name: s.name,
+    enabled: true,
+    signedIn: !s.authRequired,
+    tools: catalogToolNames(s.name, s.catalog?.tools ?? []),
+  }));
+}
+
 /** The next `count` runs of a schedule, in plain words in its zone. */
 export function nextRuns(schedule: string, timezone: string, now: Date, count = 3): string[] {
   const runs: string[] = [];

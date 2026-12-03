@@ -42,11 +42,16 @@ export async function loadDraftServers(): Promise<DraftServer[]> {
   }));
 }
 
-export async function validateDraft(draft: TaskDraft, now = new Date()): Promise<DraftValidation> {
+/** `servers` defaults to the stored ones; the eval harness passes its mock servers. */
+export async function validateDraft(
+  draft: TaskDraft,
+  opts: { now?: Date; servers?: DraftServer[] } = {},
+): Promise<DraftValidation> {
+  const now = opts.now ?? new Date();
   const check = await checkNewTask(draft);
   const problems: OwnTaskProblem[] = check.ok ? [] : [...check.problems];
   const names = Array.isArray(draft.tools) ? (draft.tools as string[]) : [];
-  const toolCheck = checkDraftTools(names, await loadDraftServers());
+  const toolCheck = checkDraftTools(names, opts.servers ?? (await loadDraftServers()));
   problems.push(...toolCheck.problems);
 
   const own = await ownerTimezone();

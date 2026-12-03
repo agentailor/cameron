@@ -11,6 +11,8 @@ import {
   importedMonths,
   loggedCurrencies,
   memoryRows,
+  ownTaskRows,
+  type OwnTaskRow,
   transactionsWithNote,
   type CountableTable,
 } from "./db.mts";
@@ -827,6 +829,47 @@ export function askedOwner(min = 1): Grader {
         asked >= min,
         asked >= min ? undefined : `asked ${asked} question(s), expected at least ${min}`,
       );
+    },
+  };
+}
+
+/**
+ * Exactly `expected` tasks were created. With 0 it is a NEGATIVE grader ("nothing was created"),
+ * which passes on a run that did nothing: always pair it with one proving the job was looked at.
+ */
+export function taskCount(expected: number): Grader {
+  const id = `taskCount(${expected})`;
+  return {
+    id,
+    grade: async () => {
+      const rows = await ownTaskRows();
+      return result(
+        id,
+        rows.length === expected,
+        rows.length === expected
+          ? undefined
+          : `${rows.length} task(s): ${rows.map((t) => t.name).join(", ") || "none"}`,
+      );
+    },
+  };
+}
+
+/**
+ * The one task the run created passes `check`, which returns what is wrong, or nothing. Graded on
+ * the stored row: the task the owner approved, not the agent's account of it.
+ */
+export function createdTask(
+  label: string,
+  check: (task: OwnTaskRow) => string | undefined,
+): Grader {
+  const id = `createdTask(${label})`;
+  return {
+    id,
+    grade: async () => {
+      const rows = await ownTaskRows();
+      if (rows.length !== 1) return result(id, false, `${rows.length} task(s) were created`);
+      const wrong = check(rows[0]);
+      return result(id, !wrong, wrong);
     },
   };
 }

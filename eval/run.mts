@@ -9,6 +9,7 @@ import {
 } from "./config.mts";
 import { prepareDatabase, resetToFixture, seedConfig, seedLedger, seedMemories } from "./db.mts";
 import { mockResolveTool, mockServers } from "./mcpMocks.mts";
+import { refreshOwnTasks } from "../src/lib/tasks/registry.ts";
 import { seed } from "./seed.mts";
 import { runCase } from "./runner.mts";
 import { cases } from "./cases/index.mts";
@@ -153,6 +154,8 @@ async function main() {
         // leaves rows behind, and the next case asserting a TOTAL silently reads fixture +
         // leftovers. Resetting only mutating cases made case ORDER decide the result.
         await resetToFixture();
+        // The owner's tasks are cached in memory; the reset emptied their table.
+        await refreshOwnTasks();
         // After the reset, or the seeded settings would be wiped by it.
         if (testCase.config) await seedConfig(testCase.config);
         if (testCase.ledger) await seedLedger(testCase.ledger);

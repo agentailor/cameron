@@ -11,6 +11,7 @@ import { cases as email } from "./email.cases.mts";
 import { cases as mcp } from "./mcp.cases.mts";
 import { cases as memory } from "./memory.cases.mts";
 import { cases as questions } from "./questions.cases.mts";
+import { cases as taskCreation } from "./taskCreation.cases.mts";
 import { cases as taskRuns } from "./taskRuns.cases.mts";
 import { cases as truncation } from "./truncation.cases.mts";
 
@@ -35,4 +36,5 @@ export const cases: EvalCase[] = [
   ...email,
   ...questions,
   ...taskRuns,
+  ...taskCreation,
 ];

@@ -68,6 +68,13 @@ Four tools, offered in chat only (`ownerTasks`; a task or email run never create
   **off**, with **no grants**; its result links to the task on `/tasks`, where the owner tries it
   with Run now, grants tools and turns it on.
 
+The conversation itself is the `create-task` skill (`skills/create-task/SKILL.md`): check what
+exists, `recall` the owner's facts and ask for the rest, find tools with `load_tools`, write the
+brief (facts written in, dates relative to the run's day, every write in one step, nothing about
+approval), a cron the owner's words mean, then validate until clean and create. The evals in
+`eval/cases/taskCreation.cases.mts` grade the stored task; in them `validate_task` checks
+against the mock servers (`draftServersOf`), which aren't stored.
+
 ## Grants
 
 A task would stop on every write and every MCP call, like chat does, with nobody there to answer.
