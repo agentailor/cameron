@@ -215,6 +215,8 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
     (`draftTools.ts`, pure, connects to nothing: signed in is checked at creation only) and its
     next three runs in plain words. Created **off**, with **no grants**; the result card links
     to the task on `/tasks` (`#task-<name>`), where Run now, grants and the switch are.
+    The conversation is the `skills/create-task` skill; its evals are
+    `eval/cases/taskCreation.cases.mts`, where `validate_task` checks the mock servers.
 - **Tool Approval**: Human-in-the-loop via `approvalGateMiddleware` (`src/lib/agent/approvalGate.ts`),
   which wraps langchain's `humanInTheLoopMiddleware`. **Built-in writes and every MCP tool pause**;
   the rest runs. The rule is one function, `requiresApproval(name)` in

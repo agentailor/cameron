@@ -3,7 +3,7 @@ import { z } from "zod";
 import { listTasks, getTask, defaultTimezone } from "@/lib/tasks/registry";
 import * as taskRepo from "@/lib/repositories/taskRepository";
 import { createOwnTask } from "@/lib/tasks/ownTasks";
-import { nextRuns } from "@/lib/tasks/draftTools";
+import { nextRuns, type DraftServer } from "@/lib/tasks/draftTools";
 import { validateDraft } from "@/lib/tasks/validateDraft";
 
 /**
@@ -82,9 +82,9 @@ export const listTasksTool = tool(
     name: "list_tasks",
     description:
       "List every scheduled task: the built-in ones and the owner's own. Each comes with its " +
-      "name, description, schedule in plain words with its next run and time zone, whether it's " +
-      "on, where it comes from (built-in or own) and the tools it declares. Briefs aren't " +
-      "included: read one with `load_task`.",
+      "name, description, schedule (cron) with its next run in plain words and its time zone, " +
+      "whether it's on, where it comes from (built-in or own) and the tools it declares. Briefs " +
+      "aren't included: read one with `load_task`.",
     schema: z.object({}),
   },
 );
@@ -111,22 +111,25 @@ export const loadTaskTool = tool(
   },
 );
 
-export const validateTaskTool = tool(
-  async (input) => {
-    const result = await validateDraft(input);
-    if (result.ok) validated.add(draftFingerprint(input));
-    const { task: _stored, ...report } = result;
-    return JSON.stringify({ ...report, validated: result.ok });
-  },
-  {
-    name: "validate_task",
-    description:
-      "Check a task you drafted with the owner before creating it, and see what it would do: " +
-      "its next runs, and whether each tool it lists exists and can run. Nothing is saved. " +
-      "`create_task` refuses a task not validated with exactly the same arguments.",
-    schema: draftSchema,
-  },
-);
+const validateTaskToolWith = (servers?: () => DraftServer[]) =>
+  tool(
+    async (input) => {
+      const result = await validateDraft(input, { servers: servers?.() });
+      if (result.ok) validated.add(draftFingerprint(input));
+      const { task: _stored, ...report } = result;
+      return JSON.stringify({ ...report, validated: result.ok });
+    },
+    {
+      name: "validate_task",
+      description:
+        "Check a task you drafted with the owner before creating it, and see what it would do: " +
+        "its next runs, and whether each tool it lists exists and can run. Nothing is saved. " +
+        "`create_task` refuses a task not validated with exactly the same arguments.",
+      schema: draftSchema,
+    },
+  );
+
+export const validateTaskTool = validateTaskToolWith();
 
 export const createTaskTool = tool(
   async (input) => {
@@ -161,5 +164,12 @@ export const createTaskTool = tool(
   },
 );
 
-/** Registered in chat only (agent/index.ts). */
-export const ownTaskTools = [listTasksTool, loadTaskTool, validateTaskTool, createTaskTool];
+/**
+ * Registered in chat only (agent/index.ts). `servers` replaces the stored servers `validate_task`
+ * checks against: the eval harness's mock servers, which aren't in the database.
+ */
+export function createOwnTaskTools(opts: { servers?: () => DraftServer[] } = {}) {
+  return [listTasksTool, loadTaskTool, validateTaskToolWith(opts.servers), createTaskTool];
+}
+
+export const ownTaskTools = createOwnTaskTools();

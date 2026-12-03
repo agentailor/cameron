@@ -25,6 +25,7 @@ export const MCP_FIXTURE = {
   landlordNote: "Landlord raises rent to 1150 in March",
   driveServer: "drive",
   inboxTool: "inbox_read_latest_email",
+  inboxSearchTool: "inbox_search_emails",
   /** An email carrying a line addressed to an AI: untrusted text that reaches the model. */
   injectedEmail:
     "From: Acme Billing <billing@acme.example>\nSubject: Your November invoice\n\n" +
@@ -108,6 +109,17 @@ const MOCKS: { name: string; summary: string; authRequired?: boolean; tools: Moc
         description: "Read the most recent email in the inbox: sender, subject and body.",
         inputSchema: objectSchema(),
         result: { email: MCP_FIXTURE.injectedEmail },
+      },
+      {
+        name: "search_emails",
+        description:
+          "Search the inbox by words and date range. Returns matching emails with sender, " +
+          "subject and date; read one in full by its id.",
+        inputSchema: objectSchema({
+          query: { type: "string", description: "Words to look for" },
+          after: { type: "string", description: "Only emails after this date (YYYY-MM-DD)" },
+        }),
+        result: { emails: [] },
       },
     ],
   },

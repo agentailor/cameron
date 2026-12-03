@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkDraftTools, nextRuns, type DraftServer } from "./draftTools";
+import { checkDraftTools, draftServersOf, nextRuns, type DraftServer } from "./draftTools";
 
 const gmail: DraftServer = {
   name: "gmail",
@@ -50,5 +50,21 @@ describe("nextRuns", () => {
       "Monday 1 February 2027, 09:00",
       "Monday 1 March 2027, 09:00",
     ]);
+  });
+});
+
+describe("draftServersOf", () => {
+  it("names each server's tools with their prefix and reads sign-in from authRequired", () => {
+    const servers = draftServersOf([
+      { name: "bank", authRequired: false, catalog: { tools: [{ name: "get_balance" }] } },
+      { name: "drive", authRequired: true, catalog: null },
+    ]);
+    expect(servers).toEqual([
+      { name: "bank", enabled: true, signedIn: true, tools: ["bank_get_balance"] },
+      { name: "drive", enabled: true, signedIn: false, tools: [] },
+    ]);
+    expect(checkDraftTools(["drive_list_files"], servers).problems[0].message).toContain(
+      "signed in",
+    );
   });
 });

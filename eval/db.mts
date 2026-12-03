@@ -15,7 +15,7 @@ const SEEDED_TABLES = ["transaction", "category"] as const;
  * unestablished setting — would start already answered. `document` holds which files were logged;
  * `memory`, what the owner asked Cameron to remember.
  */
-const RESET_TABLES = [...SEEDED_TABLES, "config", "document", "memory"] as const;
+const RESET_TABLES = [...SEEDED_TABLES, "config", "document", "memory", "task"] as const;
 
 /** Tables a grader is allowed to count. Keeps an arbitrary string out of an interpolated query. */
 export type CountableTable = (typeof SEEDED_TABLES)[number];
@@ -306,6 +306,26 @@ export async function memoryRows(): Promise<{ title: string; content: string }[]
   return withClient(async (c) => {
     const { rows } = await c.query<{ title: string; content: string }>(
       "SELECT title, content FROM memory ORDER BY created_at, id",
+    );
+    return rows;
+  });
+}
+
+/** A task of the owner's own, as `create_task` stored it. */
+export interface OwnTaskRow {
+  name: string;
+  schedule: string;
+  timezone: string | null;
+  tools: string[];
+  brief: string;
+}
+
+/** Every task the run created, oldest first: what a task grader checks. */
+export async function ownTaskRows(): Promise<OwnTaskRow[]> {
+  assertEvalDatabase();
+  return withClient(async (c) => {
+    const { rows } = await c.query<OwnTaskRow>(
+      "SELECT name, schedule, timezone, tools, brief FROM task ORDER BY created_at, name",
     );
     return rows;
   });

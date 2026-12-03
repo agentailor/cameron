@@ -121,8 +121,8 @@ describe("listCapabilities", () => {
     for (const g of groups) {
       expect(builtin, `${g} is not spread into builtin`).toContain(`...${g}`);
     }
-    expect(builtin, "the task tools are not offered in chat").toContain(
-      "...(cfg?.ownerTasks ? ownTaskTools : [])",
+    expect(builtin, "the task tools are not offered in chat").toMatch(
+      /\.\.\.\(cfg\?\.ownerTasks\s*\?\s*createOwnTaskTools\(/,
     );
     // Task runs only, so it is conditional.
     expect(builtin, "ask_owner is not offered to task runs").toContain(
