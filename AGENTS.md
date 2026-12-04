@@ -954,6 +954,10 @@ Unit tests only, via Vitest — see [docs/TESTING.md](docs/TESTING.md) for the f
   `tsc --noEmit` before publishing the release. If a release for the tag already exists (written by
   hand), it skips creation and leaves that release untouched. Both workflows' tokens are read-only;
   only the release job may write.
+- **Pinned, updated by Dependabot** (`.github/dependabot.yml`: npm, Actions, the Dockerfile; weekly,
+  grouped): every action is pinned by full commit SHA with its version as a comment
+  (`@<sha> # v7.0.1`), and the `node` base image by index digest (`node:24-alpine@sha256:…`). Pin a
+  new action or stage the same way; never by tag alone.
 
 ## Evals (`eval/`)
 

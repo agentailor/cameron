@@ -6,7 +6,7 @@
 
 # ── deps ─────────────────────────────────────────────────────────────────────────────────────────
 # Separate from the build stage so a source-only change reuses the cached install layer.
-FROM node:24-alpine AS deps
+FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS deps
 WORKDIR /app
 
 RUN corepack enable
@@ -19,7 +19,7 @@ COPY packages/agent-channels/package.json ./packages/agent-channels/
 RUN pnpm install --frozen-lockfile
 
 # ── build ────────────────────────────────────────────────────────────────────────────────────────
-FROM node:24-alpine AS build
+FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS build
 WORKDIR /app
 
 RUN corepack enable
@@ -42,7 +42,7 @@ RUN pnpm build
 # ── migrate ──────────────────────────────────────────────────────────────────────────────────────
 # drizzle-kit is a devDependency and is deliberately absent from the runtime image, so migrations
 # run from their own stage. compose gates `web` on this completing successfully.
-FROM node:24-alpine AS migrate
+FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS migrate
 WORKDIR /app
 
 RUN corepack enable
@@ -55,7 +55,7 @@ COPY src/lib/database ./src/lib/database
 CMD ["pnpm", "exec", "drizzle-kit", "migrate"]
 
 # ── runtime ──────────────────────────────────────────────────────────────────────────────────────
-FROM node:24-alpine AS runner
+FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS runner
 WORKDIR /app
 
 # NEXT_MANUAL_SIG_HANDLE: Cameron handles SIGTERM itself, so scheduled runs stop gracefully.
