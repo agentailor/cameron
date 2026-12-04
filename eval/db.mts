@@ -14,6 +14,9 @@ const SEEDED_TABLES = ["transaction", "category"] as const;
  * owner's currency would otherwise leave it set, and the next case — whose whole point is an
  * unestablished setting — would start already answered. `document` holds which files were logged;
  * `memory`, what the owner asked Cameron to remember.
+ *
+ * `security_event` is deliberately absent: its trigger refuses TRUNCATE, nothing a case grades reads
+ * it, and it has no foreign key for CASCADE to follow. See docs/SECURITY_LOG.md.
  */
 const RESET_TABLES = [...SEEDED_TABLES, "config", "document", "memory", "task"] as const;
 

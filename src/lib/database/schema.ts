@@ -428,3 +428,23 @@ export const channelNotifications = pgTable(
   },
   (table) => [uniqueIndex("channel_notification_key").on(table.channel, table.key)],
 );
+
+/**
+ * The security log: sign-ins, revoked sessions, approval decisions. Insert-only, enforced by
+ * triggers in its migration; what a row may hold is `src/lib/security/events.ts`.
+ * docs/SECURITY_LOG.md.
+ */
+export const securityEvents = pgTable(
+  "security_event",
+  {
+    id: text("id").primaryKey(),
+    occurredAt: timestamp("occurred_at", { precision: 3, mode: "string" }).notNull(),
+    kind: text("kind").notNull(),
+    // No FK: sessions arrive later, and a log row outlives the session it names.
+    sessionId: text("session_id"),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    detail: jsonb("detail").notNull(),
+  },
+  (table) => [index("security_event_occurred_at_idx").on(table.occurredAt, table.id)],
+);

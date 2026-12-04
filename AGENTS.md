@@ -572,7 +572,7 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   `drizzle.config.ts`.
 - **Repository seam**: application code NEVER imports Drizzle directly. All DB access goes through
   the `src/lib/repositories/` files (`threadRepository`, `mcpServerRepository`, `transactionRepository`,
-  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `runWriteRepository`, `channelSettingRepository`, `channelMessageRepository`, `channelNotificationRepository`), which return **plain domain objects**
+  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `runWriteRepository`, `channelSettingRepository`, `channelMessageRepository`, `channelNotificationRepository`, `securityEventRepository`), which return **plain domain objects**
   (`ThreadRecord`, `MCPServer` in `src/types/mcp.ts`; `Transaction`, `Category` in
   `src/types/finance.ts`; `ConfigEntry` in `src/types/config.ts`; `Memory` in `src/types/memory.ts`), not Drizzle row types. This keeps the persistence layer swappable — replacing the ORM touches only these files.
   Add new DB access as repository functions, not inline queries.
@@ -626,6 +626,12 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
 - **Error translation** lives in the repositories: a duplicate name surfaces as `ConflictError`
   (→ HTTP 409); a missing row returns `null`/`false` (→ HTTP 404). Routes check return values, not
   driver error codes.
+- **`security_event` is insert-only** (v11, [docs/SECURITY_LOG.md](docs/SECURITY_LOG.md)): sign-ins,
+  revoked sessions and approval decisions. `securityEventRepository` has `record` and `list` only,
+  and migration `0025` adds triggers refusing UPDATE, DELETE and TRUNCATE for every role. Kinds and
+  each kind's `detail` are a closed catalog (`src/lib/security/events.ts`, imports only zod,
+  strict schemas, size-capped): no secrets, tokens, email contents or figures. Not granted to
+  `cameron_analytics` (the migration checks), and left out of the eval reset (TRUNCATE is refused).
 - **Encrypted columns**: `mcp_server.env`, `headers`, `auth_tokens`, `client_info`, `oauth_client` hold
   `secretBox` envelopes; the row id + column are bound as AAD (`secretContext()`), so a value
   copied between rows won't decrypt. Never read or write them outside the repository.
