@@ -1,14 +1,31 @@
-import { dirname } from "path";
-import { fileURLToPath } from "url";
-import { FlatCompat } from "@eslint/eslintrc";
+import { defineConfig, globalIgnores } from "eslint/config";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTs from "eslint-config-next/typescript";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-});
-
-const eslintConfig = [...compat.extends("next/core-web-vitals", "next/typescript")];
-
-export default eslintConfig;
+export default defineConfig([
+  ...nextVitals,
+  ...nextTs,
+  {
+    // React Compiler rules (react-hooks v7). The app doesn't use the compiler; warn until the
+    // components they flag are reworked.
+    rules: {
+      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/refs": "warn",
+    },
+  },
+  {
+    // Test helpers return `any` on purpose (see callTool in tools/testing.ts).
+    files: ["**/*.test.ts", "**/*.test.mts", "src/lib/agent/tools/testing.ts"],
+    rules: { "@typescript-eslint/no-explicit-any": "off" },
+  },
+  globalIgnores([
+    ".next/**",
+    "out/**",
+    "build/**",
+    "coverage/**",
+    "next-env.d.ts",
+    ".claude/**",
+    "eval/results/**",
+    "src/lib/documents/eval/results/**",
+  ]),
+]);

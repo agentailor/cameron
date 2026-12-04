@@ -9,6 +9,8 @@ overrides:
   jws@<3.2.3: ">=3.2.3"
   mdast-util-to-hast@>=13.0.0 <13.2.1: ">=13.2.1"
   next@>=15.5.0-canary.0 <15.5.7: ">=15.5.7"
+  # ws is only an optional peer (langsmith, openai), so no parent release moves it off 8.18.3.
+  ws@<8.23.0: ">=8.23.0"
 
 packages:
   - "packages/*"
