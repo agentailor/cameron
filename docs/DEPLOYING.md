@@ -10,16 +10,20 @@ defaults.
 
 In `.env` (or the shell that runs compose):
 
-| Variable                    | What it is                                                                                       |
-| --------------------------- | ------------------------------------------------------------------------------------------------ |
-| `POSTGRES_PROD_PASSWORD`    | The production database password. Not `password`.                                                |
-| `S3_PROD_ACCESS_KEY_ID`     | The production MinIO root user. Not `minioadmin`.                                                |
-| `S3_PROD_SECRET_ACCESS_KEY` | The production MinIO root password (8+ characters). Not `minioadmin`.                            |
-| `CAMERON_SECRET_KEY`        | Encrypts stored MCP credentials: `openssl rand -base64 32`.                                      |
-| `PROD_CAMERON_APP_URL`      | The address you open Cameron at. Defaults to `http://localhost:3200` ([APP_URL.md](APP_URL.md)). |
+| Variable                    | What it is                                                                                          |
+| --------------------------- | --------------------------------------------------------------------------------------------------- |
+| `POSTGRES_PROD_PASSWORD`    | The production database password: letters and digits only (`openssl rand -hex 24`). Not `password`. |
+| `S3_PROD_ACCESS_KEY_ID`     | The production MinIO root user. Not `minioadmin`.                                                   |
+| `S3_PROD_SECRET_ACCESS_KEY` | The production MinIO root password (8+ characters). Not `minioadmin`.                               |
+| `CAMERON_SECRET_KEY`        | Encrypts stored MCP credentials: `openssl rand -base64 32`.                                         |
+| `PROD_CAMERON_APP_URL`      | The address you open Cameron at. Defaults to `http://localhost:3200` ([APP_URL.md](APP_URL.md)).    |
 
 They are `PROD_`-named so the dev values in `.env` (`POSTGRES_PASSWORD=password`,
 `S3_ACCESS_KEY_ID=minioadmin`) never reach production.
+
+`POSTGRES_PROD_PASSWORD` goes into the app's database URL as is, so `/ + @ # % : ? &` or a space
+would break it (base64 output has `/` and `+`): `prod-env-check` refuses anything outside
+`A-Z a-z 0-9 . _ ~ -`.
 
 Optional: `PROD_PORT` (the app's port, default **3200**), `RESEND_API_KEY` (email,
 [CHANNELS.md](CHANNELS.md)), the model API keys.
@@ -68,7 +72,9 @@ the migrations the database has applied, the way drizzle's migrator does. When o
 and the database has tables, it runs `pg_dump --clean --if-exists` into `./backups` (bind-mounted,
 gitignored) as `cameron-premigrate-<UTC timestamp>.sql`, then runs `drizzle-kit migrate`. No
 pending migration, no dump; an empty database, no dump. If the dump fails, nothing is migrated
-and `web` does not start.
+and `web` does not start. Compose retries `migrate` at most 3 times (`restart: on-failure:3`), so
+a dump that keeps failing stops rather than looping: read `docker compose --profile full logs
+migrate`.
 
 It lives in the migrate image (with `postgresql17-client`, the server's major version) rather than
 in a separate service on the postgres image, because only the migrate step knows whether a
@@ -94,7 +100,9 @@ Do these in order, from your clone, before `docker compose --profile full up --b
 3. **Database password.** Postgres sets `POSTGRES_PASSWORD` only when it creates the volume, so
    your existing `prod_db_data` keeps the password it was created with (`password` unless you set
    `POSTGRES_PASSWORD` before the first start). Changing the variable alone locks the app out.
-   - If it is still `password`, change it inside the database first (a local connection in the
+   - If it is still `password` (or has characters outside letters, digits and `._~-`), pick a
+     new one with letters and digits only (`openssl rand -hex 24`) and change it inside the
+     database first (a local connection in the
      container needs no password). `user` must be quoted, it is a reserved word:
 
      ```bash
@@ -104,8 +112,8 @@ Do these in order, from your clone, before `docker compose --profile full up --b
      (or `-c "ALTER USER \"user\" WITH PASSWORD 'your-new-password';"`, which leaves it in your
      shell history). Then set `POSTGRES_PROD_PASSWORD` to the new password.
 
-   - If you had already set a real `POSTGRES_PASSWORD`, set `POSTGRES_PROD_PASSWORD` to the same
-     value.
+   - If you had already set a real `POSTGRES_PASSWORD` of letters and digits, set
+     `POSTGRES_PROD_PASSWORD` to the same value.
 
 4. **MinIO credentials.** Set `S3_PROD_ACCESS_KEY_ID` and `S3_PROD_SECRET_ACCESS_KEY`. MinIO
    takes its root credentials from the environment on every start: the new ones replace the old

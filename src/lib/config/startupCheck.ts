@@ -57,7 +57,11 @@ function databaseUrl(env: Env): StartupProblem | null {
   try {
     password = decodeURIComponent(new URL(raw).password);
   } catch {
-    return { ...problem, message: "DATABASE_URL is not a valid postgresql:// URL." };
+    return {
+      ...problem,
+      message:
+        "DATABASE_URL is not a valid postgresql:// URL. A password with characters such as / + @ # % : ? breaks it: use letters and digits only (openssl rand -hex 24).",
+    };
   }
   if (password === OLD_DB_PASSWORD) {
     return {

@@ -63,6 +63,14 @@ describe("findStartupProblems", () => {
     expect(variables({ ...GOOD, DATABASE_URL: "not a url" })).toEqual(["DATABASE_URL"]);
   });
 
+  it("points an unparsable DATABASE_URL at a password with special characters", () => {
+    const broken = "postgresql://user:ab/c+d@db-prod:5432/mydb";
+    const [problem] = findStartupProblems({ ...GOOD, DATABASE_URL: broken });
+    expect(problem.variable).toBe("DATABASE_URL");
+    expect(problem.message).toMatch(/password with characters/);
+    expect(problem.message).toMatch(/letters and digits only/);
+  });
+
   it("refuses minioadmin for either S3 credential", () => {
     expect(variables({ ...GOOD, S3_ACCESS_KEY_ID: "minioadmin" })).toEqual(["S3_ACCESS_KEY_ID"]);
     expect(variables({ ...GOOD, S3_SECRET_ACCESS_KEY: " minioadmin " })).toEqual([

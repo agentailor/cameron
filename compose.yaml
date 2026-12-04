@@ -117,6 +117,10 @@ services:
         check "$$POSTGRES_PROD_PASSWORD" POSTGRES_PROD_PASSWORD "the production database password" password
         check "$$S3_PROD_ACCESS_KEY_ID" S3_PROD_ACCESS_KEY_ID "the production MinIO user" minioadmin
         check "$$S3_PROD_SECRET_ACCESS_KEY" S3_PROD_SECRET_ACCESS_KEY "the production MinIO password" minioadmin
+        case "$$POSTGRES_PROD_PASSWORD" in
+          *[!A-Za-z0-9._~-]*)
+            echo "  - POSTGRES_PROD_PASSWORD has characters a database URL can't carry as is: use letters and digits only (openssl rand -hex 24)."; fail=1 ;;
+        esac
         if [ "$$fail" = 1 ]; then echo "Production will not start until these are set. See docs/DEPLOYING.md."; exit 1; fi
         echo "Production credentials are set."
     restart: "no"
@@ -222,7 +226,8 @@ services:
       BACKUP_DIR: /backups
     volumes:
       - ./backups:/backups
-    restart: on-failure
+    # Bounded: a dump that keeps failing must not retry forever.
+    restart: on-failure:3
 
   web:
     profiles: [full]
