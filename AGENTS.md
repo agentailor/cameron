@@ -450,7 +450,7 @@ database client, no LangChain, no dependencies.
   again alerts again, nothing alerts twice. **Retries resend the stored content**, never a
   rebuild: Resend rejects a reused key with a different body. Up to 5 attempts.
 - **Headline + link unless `include_figures`** (`notifications.ts`): a run's error and summary can
-  carry amounts, so they stay in the app by default. No `NEXT_PUBLIC_APP_URL` in production → no
+  carry amounts, so they stay in the app by default. No `CAMERON_APP_URL` in production → no
   alerts (skipped, not sent later), rather than links that go nowhere; replies still go, without
   the link. **Send test email** on `/email` works
   whether email is on or off.
@@ -1082,6 +1082,12 @@ Machine-readable OpenAPI 3.1 spec generated from per-route Zod schemas — see [
 
 ## Important Notes
 
+- **Cameron's public URL is `CAMERON_APP_URL`, read on the server at use time** (`getAppUrl()` /
+  `readAppUrl()` in `src/lib/config/app-url.ts`, [docs/APP_URL.md](docs/APP_URL.md)): OAuth
+  callback, email links. Never a `NEXT_PUBLIC_` variable (inlined at build) and never read in a
+  client component: pass it down as a prop. Validated (http(s) origin, no path/query); unset is
+  `localhost:$PORT` in dev, an error in production. The old `NEXT_PUBLIC_APP_URL` is a
+  deprecated fallback with a one-time warning.
 - After editing `src/lib/database/schema.ts`, run `pnpm db:generate` then `pnpm db:migrate` (or `pnpm db:push` in dev)
 - Access the DB only through the repository layer (`src/lib/repositories/`) — never import Drizzle in routes/services
 - MCP server changes apply from the next message (the agent is rebuilt per message)

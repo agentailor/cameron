@@ -1,22 +1,15 @@
 import { CallbackUrl } from "@/components/connections/CallbackUrl";
 import { ConnectionsView } from "@/components/connections/ConnectionsView";
-import { oauthCallbackUrl } from "@/lib/config/app-url";
+import { oauthCallbackUrl, readAppUrl } from "@/lib/config/app-url";
 
 export const metadata = { title: "Connections · Cameron AI" };
 
-// The callback URL is read from the environment at request time, not baked in at build.
+// The callback URL is read from the server's environment per request, not baked in at build.
 export const dynamic = "force-dynamic";
 
-function readCallbackUrl(): string | null {
-  try {
-    return oauthCallbackUrl();
-  } catch {
-    return null;
-  }
-}
-
 export default function ConnectionsPage() {
-  const callbackUrl = readCallbackUrl();
+  const appUrl = readAppUrl();
+  const callbackUrl = "url" in appUrl ? oauthCallbackUrl() : null;
   return (
     <div className="bg-muted/40 h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl px-6 py-12">
@@ -30,7 +23,10 @@ export default function ConnectionsPage() {
           <p className="text-muted-foreground text-xs">
             OAuth callback URL, for servers that need an OAuth client you create yourself:
           </p>
-          <CallbackUrl url={callbackUrl} />
+          <CallbackUrl
+            url={callbackUrl}
+            problem={"problem" in appUrl ? appUrl.problem : undefined}
+          />
         </div>
 
         <ConnectionsView callbackUrl={callbackUrl} />

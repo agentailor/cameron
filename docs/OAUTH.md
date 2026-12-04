@@ -173,13 +173,14 @@ All OAuth helpers and types come from `@modelcontextprotocol/client` (MCP SDK v2
 
 ## The callback URL
 
-Every server uses the same redirect URI: `{NEXT_PUBLIC_APP_URL}/api/oauth/callback`. It is shown,
+Every server uses the same redirect URI: `{CAMERON_APP_URL}/api/oauth/callback`
+([APP_URL.md](APP_URL.md)). It is shown,
 with a copy button, at the top of `/connections` and in the form's "OAuth client" section, as the
 server will send it — so it can be pasted into an OAuth client before the server exists in
 Cameron.
 
 ```env
-NEXT_PUBLIC_APP_URL=http://localhost:3100
+CAMERON_APP_URL=http://localhost:3100
 ```
 
 Without it, development falls back to `http://localhost:${PORT || 3100}`; production refuses to
