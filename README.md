@@ -120,9 +120,11 @@ Cameron says it's unconfigured rather than guessing. `.env` only ever holds the 
 git clone --branch v10 https://github.com/agentailor/cameron
 cd cameron
 
-cp .env.example .env              # add your model API key, if your provider needs one
-                                  # and set CAMERON_SECRET_KEY (openssl rand -base64 32)
-docker compose --profile full up  # http://localhost:3100
+cp .env.example .env              # add your model API key, if your provider needs one, set
+                                  # CAMERON_SECRET_KEY (openssl rand -base64 32), and the
+                                  # production credentials (POSTGRES_PROD_PASSWORD,
+                                  # S3_PROD_ACCESS_KEY_ID, S3_PROD_SECRET_ACCESS_KEY)
+docker compose --profile full up  # http://localhost:3200
 ```
 
 `CAMERON_SECRET_KEY` encrypts the credentials you give MCP servers (env vars, headers, OAuth
@@ -140,7 +142,9 @@ is needed on your machine.
 
 This is the stack that holds your real financial records — its Postgres (`:5546`) and MinIO
 (`:9102`) are separate containers on separate volumes from the dev stack below, so working on
-Cameron can't disturb your data. Stop it with `docker compose --profile full down`; adding `-v`
+Cameron can't disturb your data. They listen on `127.0.0.1` only, the stack has no default
+credentials, and it refuses to start misconfigured: see [docs/DEPLOYING.md](docs/DEPLOYING.md),
+which also has the steps for upgrading an existing stack. Stop it with `docker compose --profile full down`; adding `-v`
 to that command **deletes your financial data**.
 
 ### Work on it (app on the host)

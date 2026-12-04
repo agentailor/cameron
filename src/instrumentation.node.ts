@@ -1,4 +1,18 @@
+import {
+  findStartupProblems,
+  formatStartupProblems,
+  mustCheckStartup,
+} from "./lib/config/startupCheck";
 import { tracingEnabled } from "./lib/tracing/config";
+
+/** Exits before anything starts if production is misconfigured. See docs/DEPLOYING.md. */
+export function refuseMisconfiguredProduction() {
+  if (!mustCheckStartup(process.env)) return;
+  const problems = findStartupProblems(process.env);
+  if (problems.length === 0) return;
+  console.error(formatStartupProblems(problems));
+  process.exit(1);
+}
 
 export async function startTracing() {
   if (!tracingEnabled()) return;

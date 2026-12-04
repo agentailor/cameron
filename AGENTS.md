@@ -5,7 +5,7 @@ This file provides guidance to AI coding agents when working with code in this r
 ## Essential Development Commands
 
 ```bash
-# PRODUCTION — the whole app on its own Postgres (5546) + MinIO (9102/9103).
+# PRODUCTION — the whole app on 3200, its own Postgres (5546) + MinIO (9102/9103), loopback only.
 # This stack holds REAL FINANCIAL DATA. See "Two stacks" below before tearing it down.
 docker compose --profile full up
 
@@ -42,13 +42,25 @@ pnpm db:studio                # Database UI
 `compose.yaml` defines **two stacks that share no data**. The separation is physical — separate
 services, separate named volumes — not a naming convention.
 
-|          | Default (`up -d`)                               | `--profile full`                                       |
-| -------- | ----------------------------------------------- | ------------------------------------------------------ |
-| Postgres | `db` → `mydb_dev`, port 5544                    | `db-prod` → `mydb`, port **5546**                      |
-| MinIO    | `minio`, 9100/9101                              | `minio-prod`, **9102/9103**                            |
-| Phoenix  | `phoenix`, 6006 (only with `--profile tracing`) | `phoenix-prod`, **6016**                               |
-| Volumes  | `db_data`, `minio_data`, `phoenix_data`         | `prod_db_data`, `prod_minio_data`, `prod_phoenix_data` |
-| Contents | seed/scratch data                               | **real financial records and their traces**            |
+|             | Default (`up -d`)                               | `--profile full`                                                                     |
+| ----------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| App         | on the host, `pnpm dev`, 3100                   | `web`, **3200** (`PROD_PORT`), healthcheck on `/api/health`                          |
+| Postgres    | `db` → `mydb_dev`, port 5544                    | `db-prod` → `mydb`, **127.0.0.1:5546**                                               |
+| MinIO       | `minio`, 9100/9101                              | `minio-prod`, **127.0.0.1:9102/9103**                                                |
+| Phoenix     | `phoenix`, 6006 (only with `--profile tracing`) | `phoenix-prod`, **127.0.0.1:6016**                                                   |
+| Credentials | defaults (`password`, `minioadmin`)             | **required**: `POSTGRES_PROD_PASSWORD`, `S3_PROD_ACCESS_KEY_ID`/`_SECRET_ACCESS_KEY` |
+| Migrations  | `pnpm db:migrate`                               | `migrate` service, `pg_dump` into `./backups` first when one is pending              |
+| Volumes     | `db_data`, `minio_data`, `phoenix_data`         | `prod_db_data`, `prod_minio_data`, `prod_phoenix_data`                               |
+| Contents    | seed/scratch data                               | **real financial records and their traces**                                          |
+
+**Production refuses to start when misconfigured**, twice: the compose service `prod-env-check`
+(every production service waits on it) fails on a missing or default credential, and the app
+(`NODE_ENV=production`) exits before starting anything when `CAMERON_SECRET_KEY`,
+`CAMERON_APP_URL`, `DATABASE_URL` or the S3 credentials are missing, invalid or the old defaults
+(`src/lib/config/startupCheck.ts`, first thing in `src/instrumentation.ts`; owner sign-in will join
+that list). Each lists every problem at once. Not `${VAR:?}` in compose: compose interpolates
+every service whatever its profile, so it would break the dev stack. Every image is pinned to a
+release tag, never `latest`. Full detail and the upgrade steps: [docs/DEPLOYING.md](docs/DEPLOYING.md).
 
 **`docker compose down -v` deletes named volumes.** Because the volume sets are disjoint, a `-v`
 teardown of the dev stack cannot reach production. Removing production data requires naming that

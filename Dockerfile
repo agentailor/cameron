@@ -41,18 +41,19 @@ RUN pnpm build
 
 # ── migrate ──────────────────────────────────────────────────────────────────────────────────────
 # drizzle-kit is a devDependency and is deliberately absent from the runtime image, so migrations
-# run from their own stage. compose gates `web` on this completing successfully.
+# run from their own stage. compose gates `web` on this completing successfully. pg_dump (same
+# major as the server) backs the database up first when migrations are pending: docs/DEPLOYING.md.
 FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS migrate
 WORKDIR /app
 
-RUN corepack enable
+RUN corepack enable && apk add --no-cache postgresql17-client
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml drizzle.config.ts ./
 COPY drizzle ./drizzle
 COPY src/lib/database ./src/lib/database
 
-CMD ["pnpm", "exec", "drizzle-kit", "migrate"]
+CMD ["node", "src/lib/database/migrateWithBackup.mjs"]
 
 # ── runtime ──────────────────────────────────────────────────────────────────────────────────────
 FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS runner

@@ -945,7 +945,7 @@ Two boundaries worth knowing:
 
 ```bash
 # Docker — the whole app, nothing needed on the host but Docker
-docker compose --profile full up    # builds, migrates, serves on http://localhost:3100
+docker compose --profile full up    # builds, migrates, serves on http://localhost:3200
 docker compose up -d                # dependencies only (Postgres + MinIO), app on the host
 
 # Development
