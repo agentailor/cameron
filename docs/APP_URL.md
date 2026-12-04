@@ -12,7 +12,7 @@ CAMERON_APP_URL=https://cameron.example.com
 ```
 
 With the production compose stack, set `PROD_CAMERON_APP_URL` instead (it defaults to
-`http://localhost:$PORT`), so a development value in `.env` never reaches production.
+`http://localhost:$PROD_PORT`, port 3200), so a development value in `.env` never reaches production.
 
 ## Read when the server runs, not when it is built
 

@@ -55,3 +55,17 @@ updates:
     open-pull-requests-limit: 3
     commit-message:
       prefix: chore(deps)
+
+  # Every image tag in compose.yaml and compose.eval.yaml. Postgres majors are left out: a major
+  # upgrade is a dump and restore (docs/DEPLOYING.md), never a tag bump.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(deps)
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]

@@ -4,9 +4,11 @@
 #                                        (9100/9101), app on the host. Disposable by design.
 #   docker compose --profile tracing up -d
 #                                        ...plus the DEV trace backend, Phoenix (6006).
-#   docker compose --profile full up     PRODUCTION: the whole app on its OWN Postgres (5546), its
-#                                        OWN MinIO (9102/9103) and its OWN Phoenix (6016). This is
-#                                        the stack holding real financial records — and their traces.
+#   docker compose --profile full up     PRODUCTION: the whole app on 3200, its OWN Postgres (5546),
+#                                        its OWN MinIO (9102/9103) and its OWN Phoenix (6016). This
+#                                        is the stack holding real financial records — and their
+#                                        traces. Its services publish on 127.0.0.1 only (but the app)
+#                                        and it has no default credentials: docs/DEPLOYING.md.
 #
 # The split is physical, not by convention: `db-prod`, `minio-prod` and `phoenix-prod` use their
 # own named volumes, so `docker compose down -v` (which deletes volumes) on the default profile
@@ -26,7 +28,7 @@ services:
   # ── Default profile: DEV dependencies. Disposable. ─────────────────────────────────────────────
 
   db:
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine
     container_name: cameron-ai-db
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-user}
@@ -45,7 +47,7 @@ services:
       retries: 5
 
   minio:
-    image: quay.io/minio/minio:latest
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
     container_name: cameron-ai-minio
     command: server /data --console-address ":9001"
     environment:
@@ -63,7 +65,7 @@ services:
       retries: 5
 
   createbuckets:
-    image: quay.io/minio/mc:latest
+    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
     depends_on:
       minio:
         condition: service_healthy
@@ -93,19 +95,50 @@ services:
 
   # ── `--profile full` only: PRODUCTION. Real financial data. ────────────────────────────────────
 
+  # Production has no default credentials. Not `${VAR:?}`: compose interpolates every service,
+  # profile or not, so that would break the dev stack too. Every production service waits on this.
+  prod-env-check:
+    profiles: [full]
+    image: postgres:17.12-alpine
+    container_name: cameron-ai-prod-env-check
+    environment:
+      POSTGRES_PROD_PASSWORD: ${POSTGRES_PROD_PASSWORD:-}
+      S3_PROD_ACCESS_KEY_ID: ${S3_PROD_ACCESS_KEY_ID:-}
+      S3_PROD_SECRET_ACCESS_KEY: ${S3_PROD_SECRET_ACCESS_KEY:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        fail=0
+        check() {
+          if [ -z "$$1" ]; then echo "  - $$2 is not set: $$3."; fail=1
+          elif [ "$$1" = "$$4" ]; then echo "  - $$2 is the old default \"$$4\": $$3."; fail=1; fi
+        }
+        check "$$POSTGRES_PROD_PASSWORD" POSTGRES_PROD_PASSWORD "the production database password" password
+        check "$$S3_PROD_ACCESS_KEY_ID" S3_PROD_ACCESS_KEY_ID "the production MinIO user" minioadmin
+        check "$$S3_PROD_SECRET_ACCESS_KEY" S3_PROD_SECRET_ACCESS_KEY "the production MinIO password" minioadmin
+        if [ "$$fail" = 1 ]; then echo "Production will not start until these are set. See docs/DEPLOYING.md."; exit 1; fi
+        echo "Production credentials are set."
+    restart: "no"
+
   # Separate service and separate volume from `db` above — that separation is the whole point, so
   # a teardown of the dev stack cannot reach these rows. Its port differs too, so a host-side tool
   # pointed at 5544 reaches dev, never production.
   db-prod:
     profiles: [full]
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine
     container_name: cameron-ai-db-prod
+    depends_on:
+      prod-env-check:
+        condition: service_completed_successfully
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      # Applied only when the volume is first created: docs/DEPLOYING.md, "Upgrading".
+      POSTGRES_PASSWORD: ${POSTGRES_PROD_PASSWORD:-}
       POSTGRES_DB: ${POSTGRES_PROD_DB:-mydb}
     ports:
-      - "${POSTGRES_PROD_PORT:-5546}:5432"
+      # Loopback only: pg_dump and psql work from this machine, nothing else reaches it.
+      - "127.0.0.1:${POSTGRES_PROD_PORT:-5546}:5432"
     volumes:
       - prod_db_data:/var/lib/postgresql/data
     healthcheck:
@@ -119,15 +152,19 @@ services:
   # produce, so the object store is split for the same reason the database is.
   minio-prod:
     profiles: [full]
-    image: quay.io/minio/minio:latest
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
     container_name: cameron-ai-minio-prod
+    depends_on:
+      prod-env-check:
+        condition: service_completed_successfully
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_USER: ${S3_PROD_ACCESS_KEY_ID:-}
+      MINIO_ROOT_PASSWORD: ${S3_PROD_SECRET_ACCESS_KEY:-}
     ports:
-      - "${S3_PROD_API_PORT:-9102}:9000"
-      - "${S3_PROD_CONSOLE_PORT:-9103}:9001"
+      # Loopback only, like the database: the console still opens on this machine.
+      - "127.0.0.1:${S3_PROD_API_PORT:-9102}:9000"
+      - "127.0.0.1:${S3_PROD_CONSOLE_PORT:-9103}:9001"
     volumes:
       - prod_minio_data:/data
     healthcheck:
@@ -139,14 +176,17 @@ services:
 
   createbuckets-prod:
     profiles: [full]
-    image: quay.io/minio/mc:latest
+    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
     depends_on:
       minio-prod:
         condition: service_healthy
     restart: on-failure
+    environment:
+      MINIO_USER: ${S3_PROD_ACCESS_KEY_ID:-}
+      MINIO_PASSWORD: ${S3_PROD_SECRET_ACCESS_KEY:-}
     entrypoint: >
       /bin/sh -c "
-      /usr/bin/mc alias set localminio http://minio-prod:9000 ${S3_ACCESS_KEY_ID:-minioadmin} ${S3_SECRET_ACCESS_KEY:-minioadmin};
+      /usr/bin/mc alias set localminio http://minio-prod:9000 \"$$MINIO_USER\" \"$$MINIO_PASSWORD\";
       /usr/bin/mc mb localminio/${S3_BUCKET_NAME:-uploads} --ignore-existing;
       /usr/bin/mc anonymous set none localminio/${S3_BUCKET_NAME:-uploads};
       exit 0;
@@ -166,7 +206,8 @@ services:
     restart: unless-stopped
 
   # Applies pending migrations, then exits. Its own service (and its own build stage) because
-  # drizzle-kit is a devDependency that the runtime image deliberately does not carry.
+  # drizzle-kit is a devDependency that the runtime image deliberately does not carry. With
+  # migrations pending it pg_dumps the database into ./backups first; a failed dump stops it.
   migrate:
     profiles: [full]
     build:
@@ -177,7 +218,10 @@ services:
       db-prod:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@db-prod:5432/${POSTGRES_PROD_DB:-mydb}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-user}:${POSTGRES_PROD_PASSWORD:-}@db-prod:5432/${POSTGRES_PROD_DB:-mydb}
+      BACKUP_DIR: /backups
+    volumes:
+      - ./backups:/backups
     restart: on-failure
 
   web:
@@ -193,15 +237,23 @@ services:
       minio-prod:
         condition: service_healthy
     ports:
-      - "${PORT:-3100}:3100"
+      # 3200, not dev's 3100: a dev link must never reach the production app. PROD_PORT, not
+      # PORT, which .env sets for `pnpm dev`.
+      - "${PROD_PORT:-3200}:3100"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     environment:
       # Service names, not localhost — inside the network, localhost is the container itself.
-      DATABASE_URL: postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@db-prod:5432/${POSTGRES_PROD_DB:-mydb}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-user}:${POSTGRES_PROD_PASSWORD:-}@db-prod:5432/${POSTGRES_PROD_DB:-mydb}
 
       # Only the server reaches MinIO; the browser fetches files through /api/files.
       S3_ENDPOINT: http://minio-prod:9000
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-minioadmin}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+      S3_ACCESS_KEY_ID: ${S3_PROD_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_PROD_SECRET_ACCESS_KEY:-}
       S3_BUCKET_NAME: ${S3_BUCKET_NAME:-uploads}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_FORCE_PATH_STYLE: "true"
@@ -209,15 +261,17 @@ services:
       # Cameron's public address: OAuth redirects and email links are built from it, read at
       # request time. PROD_-prefixed so a dev value in .env never leaks into production. The old
       # PROD_NEXT_PUBLIC_APP_URL is still read, for now (docs/APP_URL.md).
-      CAMERON_APP_URL: ${PROD_CAMERON_APP_URL:-${PROD_NEXT_PUBLIC_APP_URL:-http://localhost:${PORT:-3100}}}
+      CAMERON_APP_URL: ${PROD_CAMERON_APP_URL:-${PROD_NEXT_PUBLIC_APP_URL:-http://localhost:${PROD_PORT:-3200}}}
 
       # Your keys, read from the environment or .env — never baked into the image.
-      # Encrypts stored MCP credentials; without it, saving one fails. See .env.example.
+      # Encrypts stored MCP credentials. Required: production refuses to start without it.
       CAMERON_SECRET_KEY: ${CAMERON_SECRET_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       OPENAI_COMPATIBLE_API_KEY: ${OPENAI_COMPATIBLE_API_KEY:-}
+      # Email (docs/CHANNELS.md). Unset, email stays off.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
 
       # Traces go to this stack's own Phoenix, metadata only. PROD_-prefixed so a host-dev value in
       # .env (e.g. localhost:6006) never redirects production traces. See docs/OBSERVABILITY.md.
