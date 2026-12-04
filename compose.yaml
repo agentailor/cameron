@@ -206,9 +206,10 @@ services:
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_FORCE_PATH_STYLE: "true"
 
-      # Cameron's public address: OAuth redirects (the callback URL) are built from it. Read at
-      # request time. PROD_-prefixed so a dev value in .env never leaks into production.
-      NEXT_PUBLIC_APP_URL: ${PROD_NEXT_PUBLIC_APP_URL:-http://localhost:${PORT:-3100}}
+      # Cameron's public address: OAuth redirects and email links are built from it, read at
+      # request time. PROD_-prefixed so a dev value in .env never leaks into production. The old
+      # PROD_NEXT_PUBLIC_APP_URL is still read, for now (docs/APP_URL.md).
+      CAMERON_APP_URL: ${PROD_CAMERON_APP_URL:-${PROD_NEXT_PUBLIC_APP_URL:-http://localhost:${PORT:-3100}}}
 
       # Your keys, read from the environment or .env — never baked into the image.
       # Encrypts stored MCP credentials; without it, saving one fails. See .env.example.

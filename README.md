@@ -198,6 +198,7 @@ The technical detail lives in [`docs/`](docs/) rather than here:
 | [TESTING.md](docs/TESTING.md)                 | Why the unit suite stays free and offline, and what belongs in evals instead                                                                            |
 | [API.md](docs/API.md)                         | The generated OpenAPI spec, served at `/api/openapi` and browsable at `/api-docs`                                                                       |
 | [OAUTH.md](docs/OAUTH.md)                     | OAuth for MCP servers that need it                                                                                                                      |
+| [APP_URL.md](docs/APP_URL.md)                 | `CAMERON_APP_URL`, the address Cameron builds OAuth redirects and email links from; upgrading from `NEXT_PUBLIC_APP_URL`                                |
 | [MCP_DISCLOSURE.md](docs/MCP_DISCLOSURE.md)   | Progressive disclosure: a server catalog instead of every MCP tool on every turn (POC)                                                                  |
 | [TASKS.md](docs/TASKS.md)                     | Scheduled tasks: the built-in files and your own, drafting one in chat, runs, questions, resuming, what a run wrote and its undo                        |
 | [GRANTS.md](docs/GRANTS.md)                   | Which tools a task or email may run without asking, what can never be granted, and "always allow" from a paused run                                     |

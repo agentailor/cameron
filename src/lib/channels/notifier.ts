@@ -110,7 +110,7 @@ export type NotifyResult =
   | {
       sent: string[];
       failed: string[];
-      /** No app URL (production without NEXT_PUBLIC_APP_URL): alerts are skipped, not sent later; replies still go. */
+      /** No usable app URL (CAMERON_APP_URL unset in production, or invalid): alerts are skipped, not sent later; replies still go. */
       alertsSkipped?: true;
     };
 
@@ -184,12 +184,22 @@ export async function sendPlanned(
   return { claimed: true, ok: (await sendStored(channel, stored(planned), deps)).ok };
 }
 
-/** The app URL, or null when it isn't set (production without NEXT_PUBLIC_APP_URL). */
+/** The app URL, or null when it isn't usable (unset in production, or invalid). */
 export function appUrlOrNull(deps: Pick<NotifierDeps, "appUrl"> = defaultDeps): string | null {
   try {
     return deps.appUrl();
   } catch {
     return null;
+  }
+}
+
+/** Why there is no app URL, for the log. */
+function appUrlProblem(deps: Pick<NotifierDeps, "appUrl"> = defaultDeps): string {
+  try {
+    deps.appUrl();
+    return "the app URL is unavailable.";
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
   }
 }
 
@@ -264,7 +274,7 @@ export function startNotifier(): void {
               ? "alerts_skipped"
               : undefined;
         if (skip === "alerts_skipped" && lastSkip !== skip) {
-          console.warn("[email] NEXT_PUBLIC_APP_URL is not set, so no alerts are sent.");
+          console.warn(`[email] No alerts are sent: ${appUrlProblem()}`);
         }
         lastSkip = skip;
         if ("failed" in result && result.failed.length > 0) {
@@ -308,7 +318,7 @@ export async function sendTestEmail(deps: NotifierDeps = defaultDeps): Promise<T
       message: "Set RESEND_API_KEY in Cameron's environment and restart it.",
     };
   }
-  const appUrl = appUrlOrNull(deps) ?? "(set NEXT_PUBLIC_APP_URL)";
+  const appUrl = appUrlOrNull(deps) ?? "(set CAMERON_APP_URL)";
   const planned = planTestNotification(deps.now(), appUrl);
   await claimPlanned(planned, deps);
   const outcome = await sendStored(channel, stored(planned), deps);

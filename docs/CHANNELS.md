@@ -41,7 +41,7 @@ instructions:
 3. **`RESEND_API_KEY`** in Cameron's environment, a key with full access: a sending-only key
    can't read the inbox. The key never leaves the environment; the API and the page only say
    whether it is set.
-4. **`NEXT_PUBLIC_APP_URL`**, the address you open Cameron at. Replies and alerts link to run
+4. **`CAMERON_APP_URL`** ([APP_URL.md](APP_URL.md)), the address you open Cameron at. Replies and alerts link to run
    pages through it. In production without it, alerts aren't sent at all (a link that goes nowhere
    is worse than none); replies still go, without the link.
 5. **On `/email`** (Setup → Email): your addresses and Cameron's, then **Check**, which confirms

@@ -290,7 +290,7 @@ describe("notifyOnce", () => {
       ],
       {
         appUrl: () => {
-          throw new Error("NEXT_PUBLIC_APP_URL is required");
+          throw new Error("CAMERON_APP_URL is required");
         },
       },
     );

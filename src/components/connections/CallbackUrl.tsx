@@ -6,15 +6,16 @@ import { iconButton } from "./styles";
 
 /**
  * The OAuth redirect URI, as the server will send it, with a copy button. Null when the app URL
- * isn't configured (production without NEXT_PUBLIC_APP_URL).
+ * isn't usable (CAMERON_APP_URL unset in production, or invalid); `problem` says which.
  */
-export function CallbackUrl({ url }: { url: string | null }) {
+export function CallbackUrl({ url, problem }: { url: string | null; problem?: string }) {
   const [copied, setCopied] = useState(false);
 
   if (!url) {
     return (
       <p className="text-destructive text-xs">
-        Set NEXT_PUBLIC_APP_URL to Cameron&apos;s public address: the callback URL depends on it.
+        {problem ??
+          "Set CAMERON_APP_URL to Cameron's public address: the callback URL depends on it."}
       </p>
     );
   }
