@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
 
+# Checkout only: nothing here writes to the repository.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -34,6 +38,9 @@ jobs:
 
       # The root tsconfig's `include` is "**/*.ts", which does not match the eval tree's .mts.
       - run: pnpm typecheck:eval
+
+      # Errors only: the React Compiler rules are warnings until the components they flag change.
+      - run: pnpm lint
 
       # Nothing checked formatting before, so drift was only ever visible locally.
       - run: pnpm format:check

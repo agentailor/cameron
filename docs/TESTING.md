@@ -14,7 +14,8 @@ pnpm eval          # evals — needs the sandbox stack and an API key
 
 ## CI
 
-`.github/workflows/ci.yml` runs `pnpm test` + `tsc --noEmit` on every PR and push to `main`.
+`.github/workflows/ci.yml` runs `pnpm test`, `tsc --noEmit`, `typecheck:eval`, `pnpm lint` and
+`format:check` on every PR and push to `main`.
 `release.yml` runs the same on a `v*` tag and only publishes the GitHub Release if they pass —
 so a tag can never ship a red suite.
 

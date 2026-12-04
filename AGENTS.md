@@ -17,7 +17,7 @@ pnpm db:migrate               # Apply pending Drizzle migrations
 # Development
 pnpm dev                      # Next.js with Turbopack (http://localhost:3100)
 pnpm build                    # Production build (needs Postgres up — collects API route data)
-pnpm lint                     # ESLint (currently broken: `next lint` was removed in Next 16)
+pnpm lint                     # ESLint, flat config (eslint.config.mjs); errors fail CI, warnings don't
 pnpm format                   # Prettier formatting
 pnpm format:check             # Check formatting
 
@@ -84,7 +84,7 @@ does not include them. Copy them out with the MinIO console (9103) or `mc mirror
 
 ## Architecture Overview
 
-This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with Model Context Protocol (MCP) server integration.
+This is a Next.js 16 fullstack AI agent chat application using LangGraph.js with Model Context Protocol (MCP) server integration.
 
 ### Core Agent System
 
@@ -949,9 +949,11 @@ Unit tests only, via Vitest — see [docs/TESTING.md](docs/TESTING.md) for the f
   nothing else verifies the implementation honors it. When adding a tool, add its test in the same
   commit and cover every truncation / error / empty-result path — that's where agents get misled.
 - `pnpm test` stays unit-only and free regardless of what the eval layer grows into.
-- **CI** (`.github/workflows/`): `ci.yml` gates PRs on `pnpm test` + `tsc --noEmit`; `release.yml`
-  gates `v*` tags on the same before publishing the release. If a release for the tag already
-  exists (written by hand), it skips creation and leaves that release untouched.
+- **CI** (`.github/workflows/`): `ci.yml` gates PRs on `pnpm test`, `tsc --noEmit`,
+  `typecheck:eval`, `pnpm lint` and `format:check`; `release.yml` gates `v*` tags on `pnpm test` +
+  `tsc --noEmit` before publishing the release. If a release for the tag already exists (written by
+  hand), it skips creation and leaves that release untouched. Both workflows' tokens are read-only;
+  only the release job may write.
 
 ## Evals (`eval/`)
 

@@ -35,7 +35,8 @@ export function loadSkills(dir: string = SKILLS_DIR): LoadedSkills {
 
   let entries;
   try {
-    entries = readdirSync(dir, { withFileTypes: true });
+    // Not traced: `outputFileTracingIncludes` ships skills/ (next.config.ts).
+    entries = readdirSync(/*turbopackIgnore: true*/ dir, { withFileTypes: true });
   } catch {
     // No skills directory at all — the legitimate empty case, not an error.
     return { skills, failures };
@@ -49,7 +50,7 @@ export function loadSkills(dir: string = SKILLS_DIR): LoadedSkills {
 
     let source: string;
     try {
-      source = readFileSync(join(dir, entry.name, SKILL_FILE), "utf8");
+      source = readFileSync(/*turbopackIgnore: true*/ join(dir, entry.name, SKILL_FILE), "utf8");
     } catch {
       failures.push({
         dir: entry.name,
