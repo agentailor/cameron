@@ -119,20 +119,11 @@ Do these in order, from your clone, before `docker compose --profile full up --b
    to those MCP servers fails. To keep 3100, set `PROD_PORT=3100`, but then don't run `pnpm dev`
    on 3100 at the same time.
 
-6. **Images** are pinned now, never `latest`. MinIO's can no longer be pulled anonymously (below),
-   so give the copies you already have their pinned names first. Check they are the expected
-   releases (`docker inspect --format '{{index .Config.Labels "version"}}' quay.io/minio/minio:latest`
-   prints `RELEASE.2025-09-07T16-13-09Z`; `docker run --rm quay.io/minio/mc:latest --version`
-   prints `RELEASE.2025-08-13T08-35-41Z`), then:
-
-   ```bash
-   docker tag quay.io/minio/minio:latest quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
-   docker tag quay.io/minio/mc:latest quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
-   ```
-
-   Compose pulls only a missing image, so it uses these. Postgres moves from `17-alpine` to
-   `17.12-alpine`, a minor upgrade on the same data directory (checked: a volume created by
-   17.5 starts on 17.12).
+6. **Images** are pinned now, never `latest`. MinIO is pinned by tag and digest to the image
+   Docker already has, so it is used as is: nothing is pulled (see "MinIO" below). Don't run
+   `docker compose pull` or `up --pull always`: the MinIO pull fails. Postgres moves from
+   `17-alpine` to `17.12-alpine`, a minor upgrade on the same data directory (checked: a volume
+   created by 17.5 starts on 17.12).
 
 7. **Start**: `docker compose --profile full up -d --build`, then check that
    `docker compose --profile full ps` shows `web` as `healthy`.
@@ -141,25 +132,26 @@ Do these in order, from your clone, before `docker compose --profile full up --b
 
 Every image in `compose.yaml` and `compose.eval.yaml` carries an explicit release tag, and
 Dependabot's `docker-compose` ecosystem proposes updates (`.github/dependabot.yml`), except
-Postgres majors: a major upgrade needs a dump and restore, never a tag bump. Dependabot can't read
-the MinIO tags either (below), so those stay where they are.
+Postgres majors (a major upgrade needs a dump and restore, never a tag bump) and MinIO (below).
 
 ### MinIO
 
-Upstream no longer publishes MinIO images. Docker Hub's `minio/minio` and `minio/mc` were
-deleted in September 2026, the project was archived in April 2026, and `quay.io/minio/*` now
-refuses anonymous pulls (checked: its registry answers 401). The last published releases are
-pinned: `quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z` and
-`quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z`.
+MinIO's upstream stopped publishing images and archived the project: the Docker Hub images are
+gone and `quay.io/minio/*` refuses anonymous pulls (checked: its registry answers 401). Cameron is
+pinned to the last official releases, by tag and by the digest of the copy that was in the local
+cache, since nobody can pull them again to check:
+
+- `quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e`
+- `quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727`
+  (the `mc` image built alongside that server release, on the same day; `mc --version` in it
+  prints this release)
 
 What that means:
 
-- **An existing install keeps working** from the images Docker already has (tag them, step 6
-  above). A new machine can't pull them anonymously: it needs a copy of the images
-  (`docker save` / `docker load`), or reportedly a `docker login quay.io` (not verified here).
-- **They get no more security fixes.** MinIO listens on `127.0.0.1` only in production, which
-  limits who can reach it, but not what a local process can do.
-- **Replacing it is its own change**: a community fork such as `pgsty/minio` (a drop-in on the
-  same data, but a third-party binary over your files) or another S3-compatible store (Garage,
-  SeaweedFS), which means copying the bucket. The app needs only the S3 API, so either works
-  without code changes.
+- **The image is frozen and gets no security patches.** In production MinIO listens on
+  `127.0.0.1` only, which limits who can reach it.
+- **A fresh install needs `docker login quay.io` or an already-cached copy** of these images
+  (`docker save` / `docker load` from a machine that has them). An existing install uses the copy
+  it has.
+- Dependabot does not track them: there is nothing left to track.
+- Replacing MinIO is a separate, later decision. The app needs only the S3 API.
