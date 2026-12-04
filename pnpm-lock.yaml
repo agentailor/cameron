@@ -10,7 +10,7 @@ overrides:
   jws@<3.2.3: '>=3.2.3'
   mdast-util-to-hast@>=13.0.0 <13.2.1: '>=13.2.1'
   next@>=15.5.0-canary.0 <15.5.7: '>=15.5.7'
-  ws@<8.23.0: '>=8.23.0'
+  ws@<8.23.0: ^8.23.0
 
 importers:
 
@@ -3563,7 +3563,7 @@ packages:
       '@opentelemetry/exporter-trace-otlp-proto': '*'
       '@opentelemetry/sdk-trace-base': '*'
       openai: '*'
-      ws: '>=8.23.0'
+      ws: ^8.23.0
     peerDependenciesMeta:
       '@opentelemetry/api':
         optional: true
@@ -3583,7 +3583,7 @@ packages:
       '@opentelemetry/exporter-trace-otlp-proto': '*'
       '@opentelemetry/sdk-trace-base': '*'
       openai: '*'
-      ws: '>=8.23.0'
+      ws: ^8.23.0
     peerDependenciesMeta:
       '@opentelemetry/api':
         optional: true
@@ -4100,7 +4100,7 @@ packages:
   openai@6.44.0:
     resolution: {integrity: sha512-09/gH+8jH0RgUwsgWHAaxsKGRT5zVZ95IaJUnqAWj6XejIBmnFRwq2WUIF37VtDEsmGrtPmvCs5+yBSeZGWvkA==}
     peerDependencies:
-      ws: '>=8.23.0'
+      ws: ^8.23.0
       zod: ^3.25 || ^4.0
     peerDependenciesMeta:
       ws:
