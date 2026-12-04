@@ -6,7 +6,7 @@
 
 # ── deps ─────────────────────────────────────────────────────────────────────────────────────────
 # Separate from the build stage so a source-only change reuses the cached install layer.
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS deps
+FROM node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS deps
 WORKDIR /app
 
 RUN corepack enable
@@ -19,7 +19,7 @@ COPY packages/agent-channels/package.json ./packages/agent-channels/
 RUN pnpm install --frozen-lockfile
 
 # ── build ────────────────────────────────────────────────────────────────────────────────────────
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS build
+FROM node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS build
 WORKDIR /app
 
 RUN corepack enable
@@ -43,7 +43,7 @@ RUN pnpm build
 # drizzle-kit is a devDependency and is deliberately absent from the runtime image, so migrations
 # run from their own stage. compose gates `web` on this completing successfully. pg_dump (same
 # major as the server) backs the database up first when migrations are pending: docs/DEPLOYING.md.
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS migrate
+FROM node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS migrate
 WORKDIR /app
 
 RUN corepack enable && apk add --no-cache postgresql17-client
@@ -56,7 +56,7 @@ COPY src/lib/database ./src/lib/database
 CMD ["node", "src/lib/database/migrateWithBackup.mjs"]
 
 # ── runtime ──────────────────────────────────────────────────────────────────────────────────────
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS runner
+FROM node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS runner
 WORKDIR /app
 
 # NEXT_MANUAL_SIG_HANDLE: Cameron handles SIGTERM itself, so scheduled runs stop gracefully.
