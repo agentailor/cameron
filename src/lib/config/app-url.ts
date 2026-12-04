@@ -8,7 +8,7 @@ const DEV_PORT = 3100;
 
 export const APP_URL_ENV = "CAMERON_APP_URL";
 /** The old name. A computed key, so Next.js can't inline its build-time value. */
-const LEGACY_APP_URL_ENV = ["NEXT_PUBLIC", "APP_URL"].join("_");
+export const LEGACY_APP_URL_ENV = ["NEXT_PUBLIC", "APP_URL"].join("_");
 
 // On globalThis: each route bundle has its own copy of this module.
 const WARNED = Symbol.for("cameron.appUrl.warned");
