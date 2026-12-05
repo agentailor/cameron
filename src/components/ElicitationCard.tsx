@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLink, MessageSquareWarning } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import type { ElicitationCallbacks } from "@/types/message";
 import {
   answerProblem,
@@ -16,9 +16,15 @@ import {
   type FormRequest,
   type PendingElicitation,
 } from "@/lib/mcp/elicitation";
-import { field as inputClass, primaryButton } from "@/components/ui/formStyles";
-import { secondaryButton } from "@/components/connections/styles";
-import { ApprovalCard } from "@/components/ui/approvalCard";
+import { field as inputClass } from "@/components/ui/formStyles";
+import {
+  ApprovalCard,
+  DecisionRecord,
+  decisionButton,
+  decisionField,
+  decisionLink,
+  quietDecisionButton,
+} from "@/components/ui/approvalCard";
 import { BoldOnlyText } from "@/components/ui/boldOnlyText";
 
 /**
@@ -162,106 +168,118 @@ export function ElicitationCard({
   const only = requests.length === 1 ? requests[0] : null;
   const quick = only && !isUrlRequest(only[1]) ? singleChoice(only[1]) : null;
 
-  return (
-    <ApprovalCard icon={MessageSquareWarning} label="SERVER REQUEST" tag={elicitation.server}>
-      <div className="space-y-4 px-4 py-4">
-        <p className="text-muted-foreground text-sm">
-          <span className="text-foreground font-medium">{elicitation.server}</span> is asking before
-          it finishes <span className="font-mono text-xs">{elicitation.tool}</span>. This question
-          comes from the server, not from Cameron; your answer goes only to it.
-        </p>
-
-        {requests.map(([key, request]) => (
-          <div key={key} className="border-border space-y-3 rounded-md border px-3.5 py-3">
-            <BoldOnlyText text={request.message} />
-            {isUrlRequest(request) ? (
-              <a
-                href={request.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-foreground flex items-center gap-1.5 font-mono text-xs break-all underline underline-offset-2"
-              >
-                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                {request.url}
-              </a>
-            ) : (
-              !quick &&
-              Object.entries(request.requestedSchema.properties ?? {}).map(([name, property]) => (
-                <Field
-                  key={name}
-                  name={name}
-                  property={property}
-                  value={draft[key]?.[name]}
-                  onChange={(v) => setDraft((d) => ({ ...d, [key]: { ...d[key], [name]: v } }))}
-                />
-              ))
-            )}
-          </div>
-        ))}
-
-        {recorded ? (
-          <p className="text-muted-foreground font-mono text-[11px]">
+  if (recorded) {
+    return (
+      <DecisionRecord
+        ok
+        label="Answered"
+        detail={
+          <>
+            {elicitation.server} ·{" "}
             {recorded.sent
               ? "answer sent"
               : callbacks.unanswered === 0
-                ? "answer recorded · ready to send"
-                : `answer recorded · waiting for ${callbacks.unanswered} more`}
-          </p>
+                ? "ready to send"
+                : `waiting for ${callbacks.unanswered} more`}
+          </>
+        }
+      />
+    );
+  }
+
+  return (
+    <ApprovalCard
+      kind="answer"
+      title={`${elicitation.server} asks before it finishes`}
+      detail={
+        <>
+          from the server, not Cameron · your answer goes only to it ·{" "}
+          <span className="font-mono">{elicitation.tool}</span>
+        </>
+      }
+    >
+      {requests.map(([key, request]) => (
+        <div key={key} className={`${decisionField} space-y-3 text-[13px] leading-relaxed`}>
+          <BoldOnlyText text={request.message} />
+          {isUrlRequest(request) ? (
+            <a
+              href={request.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-foreground flex items-center gap-1.5 font-mono text-xs break-all underline underline-offset-2"
+            >
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              {request.url}
+            </a>
+          ) : (
+            !quick &&
+            Object.entries(request.requestedSchema.properties ?? {}).map(([name, property]) => (
+              <Field
+                key={name}
+                name={name}
+                property={property}
+                value={draft[key]?.[name]}
+                onChange={(v) => setDraft((d) => ({ ...d, [key]: { ...d[key], [name]: v } }))}
+              />
+            ))
+          )}
+        </div>
+      ))}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {quick ? (
+          quick.choices.map((c, i) => (
+            <button
+              key={c.value}
+              type="button"
+              disabled={disabled}
+              className={i === 0 ? decisionButton : quietDecisionButton}
+              onClick={() => all(() => ({ action: "accept", content: { [quick.key]: c.value } }))}
+            >
+              {c.label}
+            </button>
+          ))
         ) : (
-          <div className="flex flex-wrap items-center gap-2.5">
-            {quick ? (
-              quick.choices.map((c) => (
-                <button
-                  key={c.value}
-                  disabled={disabled}
-                  className={`${secondaryButton} text-xs`}
-                  onClick={() =>
-                    all(() => ({ action: "accept", content: { [quick.key]: c.value } }))
-                  }
-                >
-                  {c.label}
-                </button>
-              ))
-            ) : (
-              <button
-                disabled={disabled}
-                className={`${primaryButton} text-xs`}
-                onClick={() =>
-                  all((key, r) =>
-                    isUrlRequest(r)
-                      ? { action: "accept" }
-                      : { action: "accept", content: formContent(draft[key]) },
-                  )
-                }
-              >
-                {requests.some(([, r]) => isUrlRequest(r)) ? "Done" : "Send"}
-              </button>
-            )}
-            <button
-              disabled={disabled}
-              className="text-muted-foreground hover:text-foreground cursor-pointer font-mono text-[11px] underline underline-offset-2"
-              onClick={() => all(() => ({ action: "decline" }))}
-            >
-              decline
-            </button>
-            <button
-              disabled={disabled}
-              className="text-muted-foreground hover:text-foreground cursor-pointer font-mono text-[11px] underline underline-offset-2"
-              onClick={() => all(() => ({ action: "cancel" }))}
-            >
-              dismiss
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={disabled}
+            className={decisionButton}
+            onClick={() =>
+              all((key, r) =>
+                isUrlRequest(r)
+                  ? { action: "accept" }
+                  : { action: "accept", content: formContent(draft[key]) },
+              )
+            }
+          >
+            {requests.some(([, r]) => isUrlRequest(r)) ? "Done" : "Send"}
+          </button>
         )}
-        {problem && <p className="text-destructive text-xs">{problem}</p>}
-        {quick && !recorded && (
-          <p className="text-muted-foreground text-[11px]">
-            A choice that always allows the tool is kept by {elicitation.server}, not Cameron: it
-            lets a scheduled task use it without stopping. Cameron&apos;s own approval still applies
-            to every call.
-          </p>
-        )}
+        <button
+          type="button"
+          disabled={disabled}
+          className={quietDecisionButton}
+          onClick={() => all(() => ({ action: "decline" }))}
+        >
+          Decline
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          className={`${decisionLink} ml-1`}
+          onClick={() => all(() => ({ action: "cancel" }))}
+        >
+          dismiss
+        </button>
       </div>
+      {problem && <p className="text-destructive m-0 text-xs">{problem}</p>}
+      {quick && (
+        <p className="text-decision-foreground m-0 text-xs">
+          A choice that always allows the tool is kept by {elicitation.server}, not Cameron: it lets
+          a scheduled task use it without stopping. Cameron&apos;s own approval still applies to
+          every call.
+        </p>
+      )}
     </ApprovalCard>
   );
 }

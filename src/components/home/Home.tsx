@@ -1,14 +1,17 @@
 "use client";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Hourglass } from "lucide-react";
 import { HOME_QUERY_KEY, fetchHome } from "@/lib/tasks/client";
 import { MessageInput } from "@/components/MessageInput";
 import { NotConfiguredNotice } from "@/components/NotConfiguredNotice";
 import type { EmptyThreadProps } from "@/components/Thread";
-import { ApprovalCard } from "@/components/ui/approvalCard";
-import { primaryButton } from "@/components/ui/formStyles";
-import { Panel, RUN_STATUS, StatusDot, tagClass } from "@/components/ui/panel";
+import {
+  DecisionTile,
+  WaitingHeading,
+  decisionButton,
+  quietDecisionButton,
+} from "@/components/ui/approvalCard";
+import { Panel, RUN_STATUS, StatusDot, panelRow } from "@/components/ui/panel";
 import { runHref } from "@/components/tasks/runNotice";
 import { runTitle } from "@/lib/tasks/runSource";
 import type { HomeResponse, HomeRun, HomeTask } from "@/types/home";
@@ -29,12 +32,14 @@ const when = (iso: string) =>
     minute: "2-digit",
   });
 
-const rowLink = "border-border/70 hover:bg-accent/40 block border-t px-3.5 py-3 first:border-t-0";
+const rowLink = panelRow;
+
+const KIND = { APPROVE: "approve", ANSWER: "answer", REVIEW: "review" } as const;
 
 const NeedsYou = ({ runs }: { runs: HomeRun[] }) => {
   if (runs.length === 0) {
     return (
-      <div className="border-border bg-card flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border px-3.5 py-3">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <StatusDot tone="ok" />
         <span className="text-foreground text-sm font-semibold">Nothing needs you.</span>
         <span className="text-muted-foreground text-[13px]">
@@ -44,42 +49,43 @@ const NeedsYou = ({ runs }: { runs: HomeRun[] }) => {
     );
   }
   return (
-    <section aria-labelledby="needs-you-label">
-      <ApprovalCard icon={Hourglass} label="NEEDS YOU" labelId="needs-you-label" tag={runs.length}>
-        <ul>
-          {runs.map((run) => {
-            const tag = needsYouTag(run.pauseReason);
-            const { written, failed } = run.writes;
-            return (
-              <li
-                key={run.id}
-                className="border-brand/20 flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-3.5 py-3 first:border-t-0"
-              >
-                <div className="min-w-0 flex-[999_1_300px]">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className={tagClass("waiting")}>{tag}</span>
-                    <span className="text-foreground font-mono text-[13px] font-semibold">
-                      {runTitle(run)}
-                    </span>
-                  </div>
-                  <div className="text-muted-foreground mt-1 text-xs">
-                    {pauseLine(run.pauseReason)} · started {when(run.startedAt)}
-                    {written + failed > 0 && ` · so far ${writesLine(run.writes)}`}
-                  </div>
-                  {run.summary && (
-                    <p className="text-foreground/80 mt-1 line-clamp-2 text-[13px] leading-relaxed">
-                      {plainSummary(run.summary)}
-                    </p>
-                  )}
-                </div>
-                <Link href={runHref(run.id)} className={`${primaryButton} shrink-0 font-medium`}>
-                  {tag === "ANSWER" ? "Answer" : "Review"}
+    <section aria-labelledby="needs-you-label" className="flex flex-col gap-2">
+      <WaitingHeading id="needs-you-label" label="Needs you" count={runs.length} />
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {runs.map((run, i) => {
+          const tag = needsYouTag(run.pauseReason);
+          const { written, failed } = run.writes;
+          const action = tag === "ANSWER" ? "Answer" : "Review";
+          return (
+            <DecisionTile
+              key={run.id}
+              kind={KIND[tag]}
+              title={runTitle(run)}
+              meta={
+                <>
+                  {pauseLine(run.pauseReason)} · started {when(run.startedAt)}
+                  {written + failed > 0 && ` · so far ${writesLine(run.writes)}`}
+                </>
+              }
+              action={
+                <Link
+                  href={runHref(run.id)}
+                  aria-label={`${action}: ${runTitle(run)}`}
+                  className={i === 0 ? decisionButton : quietDecisionButton}
+                >
+                  {action}
                 </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </ApprovalCard>
+              }
+            >
+              {run.summary && (
+                <p className="text-foreground/80 m-0 mt-1 line-clamp-2 text-[13px] leading-relaxed">
+                  {plainSummary(run.summary)}
+                </p>
+              )}
+            </DecisionTile>
+          );
+        })}
+      </ul>
     </section>
   );
 };
@@ -94,7 +100,7 @@ const RecentRun = ({ run }: { run: HomeRun }) => {
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-          <span className="text-foreground font-mono text-[13px] font-medium">{runTitle(run)}</span>
+          <span className="text-foreground text-sm font-medium">{runTitle(run)}</span>
           <span
             className={`text-xs ${run.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
           >
@@ -124,14 +130,16 @@ const RecentRuns = ({ runs }: { runs: HomeRun[] }) => (
     label="Recent runs"
     aside={
       <Link href="/tasks#runs" className="hover:text-foreground">
-        all runs →
+        All runs →
       </Link>
     }
   >
     {runs.length > 0 ? (
       runs.map((run) => <RecentRun key={run.id} run={run} />)
     ) : (
-      <p className="text-muted-foreground px-3.5 py-3 text-[13px]">No runs have finished yet.</p>
+      <p className="border-border text-muted-foreground m-0 border-t px-3.5 py-3 text-[13px]">
+        No runs have finished yet.
+      </p>
     )}
   </Panel>
 );
@@ -142,7 +150,7 @@ const DateTile = ({ iso, first }: { iso: string; first: boolean }) => {
     <span
       aria-hidden
       className={`flex h-[38px] w-[38px] shrink-0 flex-col items-center justify-center rounded-lg leading-none ${
-        first ? "bg-foreground text-background" : "border-border bg-background border"
+        first ? "bg-foreground text-background" : "bg-surface-warm"
       }`}
     >
       <span className="font-mono text-sm font-semibold">{d.getDate()}</span>
@@ -161,7 +169,7 @@ const ComingUp = ({ tasks, off }: { tasks: HomeTask[]; off: number }) => (
     label="Coming up"
     aside={
       <Link href="/tasks" className="hover:text-foreground">
-        tasks →
+        Tasks →
       </Link>
     }
     note={off > 0 ? `${off} ${off === 1 ? "task is" : "tasks are"} off.` : undefined}
@@ -171,7 +179,7 @@ const ComingUp = ({ tasks, off }: { tasks: HomeTask[]; off: number }) => (
         <Link key={task.name} href="/tasks" className={`${rowLink} flex items-center gap-3`}>
           <DateTile iso={task.nextRunAt} first={i === 0} />
           <span className="min-w-0">
-            <span className="text-foreground block font-mono text-[13px]">{task.name}</span>
+            <span className="text-foreground block text-sm">{task.name}</span>
             <span className="text-muted-foreground mt-0.5 block text-xs">
               {when(task.nextRunAt)}
             </span>
@@ -179,30 +187,38 @@ const ComingUp = ({ tasks, off }: { tasks: HomeTask[]; off: number }) => (
         </Link>
       ))
     ) : (
-      <p className="text-muted-foreground px-3.5 py-3 text-[13px]">No task is turned on.</p>
+      <p className="border-border text-muted-foreground m-0 border-t px-3.5 py-3 text-[13px]">
+        No task is turned on.
+      </p>
     )}
   </Panel>
 );
 
+const greeting = (hour: number) =>
+  hour < 5
+    ? "Good evening"
+    : hour < 12
+      ? "Good morning"
+      : hour < 18
+        ? "Good afternoon"
+        : "Good evening";
+
 const DateLine = ({ home }: { home: HomeResponse }) => {
   const next = home.comingUp[0];
   const waiting = home.needsYou.length;
+  const now = new Date();
+  const parts = [
+    now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }),
+    ...(waiting > 0 ? [`${waiting} ${waiting === 1 ? "run waits" : "runs wait"} for you`] : []),
+    ...(next ? [`next run ${when(next.nextRunAt)}`] : []),
+  ];
   return (
-    <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
-      <h1 className="text-foreground text-[15px] font-semibold">
-        {new Date().toLocaleDateString(undefined, {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-        })}
+    <header>
+      <h1 className="text-foreground m-0 text-[22px] leading-tight font-semibold tracking-[-0.01em]">
+        {greeting(now.getHours())}
       </h1>
-      {waiting > 0 && (
-        <span>
-          {waiting} {waiting === 1 ? "run waits" : "runs wait"} for you
-        </span>
-      )}
-      {next && <span>next run {when(next.nextRunAt)}</span>}
-    </div>
+      <p className="text-muted-foreground m-0 mt-1.5 text-[13px]">{parts.join(" · ")}</p>
+    </header>
   );
 };
 
@@ -224,11 +240,11 @@ export const Home = ({ onSend, isSending, isConfigured }: EmptyThreadProps) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="px-4 pt-5 pb-4 md:px-7">
-          <div className="mx-auto flex max-w-[1040px] flex-col gap-4">
+        <div className="px-4 pt-7 pb-4 md:px-8">
+          <div className="mx-auto flex max-w-[1040px] flex-col gap-9">
             <DateLine home={home} />
             <NeedsYou runs={home.needsYou} />
-            <div className="flex flex-wrap items-start gap-4">
+            <div className="flex flex-wrap items-start gap-x-12 gap-y-8">
               <div className="min-w-0 flex-[2_1_440px]">
                 <RecentRuns runs={home.recent} />
               </div>
@@ -239,7 +255,7 @@ export const Home = ({ onSend, isSending, isConfigured }: EmptyThreadProps) => {
           </div>
         </div>
       </div>
-      <div className="shrink-0 px-4 pt-3 pb-6 md:px-7">
+      <div className="shrink-0 px-4 pt-3 pb-6 md:px-8">
         <div className="mx-auto max-w-[1040px]">
           {isConfigured ? (
             <>

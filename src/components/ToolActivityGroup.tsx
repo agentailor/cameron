@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { ChevronDown, ChevronRight, Check, CheckCheck, X, Lock } from "lucide-react";
+import { ChevronDown, ChevronRight, Check, CheckCheck, X } from "lucide-react";
 import type {
   ElicitationCallbacks,
   RecordedDecision,
@@ -13,7 +13,13 @@ import { summarizeActivities, summarizeResult } from "@/services/toolSummary";
 import { ToolArgs, ToolResult, renderersFor } from "./toolRenderers";
 import { Chart } from "./charts/Chart";
 import { isGatedTool } from "@/lib/agent/gatedTools";
-import { ApprovalCard } from "./ui/approvalCard";
+import {
+  ApprovalCard,
+  DecisionRecord,
+  decisionButton,
+  recordLink,
+  quietDecisionButton,
+} from "./ui/approvalCard";
 import type { ChartPayload } from "./charts/types";
 
 /**
@@ -74,7 +80,7 @@ function decisionProgress(recorded: RecordedDecision, undecided: number, writes:
   return `waiting for ${undecided} more ${undecided === 1 ? "decision" : "decisions"}`;
 }
 
-/** The amber approval gate: in a thread, amber means "this touches money". */
+/** The approval gate: a soft amber tile until decided, then a plain record row. */
 const ApprovalGate = ({
   activity,
   callbacks,
@@ -91,89 +97,82 @@ const ApprovalGate = ({
     ? callbacks.onApproveAlways
     : undefined;
 
-  return (
-    <ApprovalCard icon={Lock} label="APPROVAL REQUIRED" tag={activity.name}>
-      <div className="px-4 py-4">
-        <div className="text-muted-foreground mb-3 text-sm">
-          {writes ? (
-            <>
-              Cameron wants to run a tool that{" "}
-              <span className="text-brand-dim font-medium">writes</span> to your data.
-            </>
-          ) : (
-            <>
-              Cameron wants to run a tool from a{" "}
-              <span className="text-brand-dim font-medium">connected server</span>.
-            </>
-          )}
-        </div>
-
-        {/* Never collapsed — the arguments ARE the thing being approved. */}
-        <ToolArgs toolName={activity.name} args={activity.args} gate preview={activity.preview} />
-
-        {recorded ? (
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <span
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono text-xs font-semibold tracking-wide ${
-                recorded.decision === "allow"
-                  ? "bg-brand/15 text-brand-dim"
-                  : "bg-muted text-muted-foreground"
-              }`}
-            >
-              {recorded.decision === "allow" ? (
-                <Check className="h-3.5 w-3.5" />
-              ) : (
-                <X className="h-3.5 w-3.5" />
-              )}
-              {recorded.decision === "allow" ? "APPROVED" : "DENIED"}
-            </span>
-            <span className="text-muted-foreground font-mono text-[11px]">
-              {decisionStatus(recorded, callbacks.undecided, writes)}
-            </span>
-            {!recorded.sent && (
-              <button
-                onClick={() => callbacks.onUndo(activity.callId)}
-                className="text-muted-foreground hover:text-foreground ml-auto cursor-pointer font-mono text-[11px] underline underline-offset-2"
-              >
-                change
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <button
-              onClick={() => callbacks.onApprove(activity.callId)}
-              className="bg-brand text-brand-foreground hover:bg-brand-bright flex cursor-pointer items-center gap-1.5 rounded-md px-5 py-2 font-mono text-xs font-semibold tracking-wide transition-colors"
-            >
-              <Check className="h-3.5 w-3.5" />
-              APPROVE
-            </button>
-            {onApproveAlways && (
-              <button
-                onClick={() => onApproveAlways(activity.callId)}
-                title={`Approve, and let ${activity.name} run without asking in this task's runs, this one included. Undo on the task's page.`}
-                className="border-brand/50 text-brand-dim hover:bg-brand/10 flex cursor-pointer items-center gap-1.5 rounded-md border px-4 py-2 font-mono text-xs font-semibold tracking-wide transition-colors"
-              >
-                <CheckCheck className="h-3.5 w-3.5" />
-                ALWAYS ALLOW FOR THIS TASK
-              </button>
-            )}
-            <button
-              onClick={() => callbacks.onDeny(activity.callId)}
-              className="border-border text-muted-foreground hover:bg-accent hover:text-foreground flex cursor-pointer items-center gap-1.5 rounded-md border px-4 py-2 font-mono text-xs font-medium tracking-wide transition-colors"
-            >
-              <X className="h-3.5 w-3.5" />
-              DENY
-            </button>
-            <span className="text-muted-foreground ml-auto font-mono text-[10px]">
-              {batched
-                ? "nothing runs until every call here is decided · a denial sends them all back"
-                : writes
-                  ? "nothing is written until you approve"
-                  : "nothing runs until you approve"}
-            </span>
-          </div>
+  if (recorded) {
+    const allowed = recorded.decision === "allow";
+    return (
+      <DecisionRecord
+        ok={allowed && !recorded.heldBack}
+        label={recorded.heldBack ? "Approved, not run" : allowed ? "Approved" : "Denied"}
+        detail={
+          <>
+            <span className="font-mono text-xs">{activity.name}</span> ·{" "}
+            {decisionStatus(recorded, callbacks.undecided, writes)}
+          </>
+        }
+      >
+        {!recorded.sent && (
+          <button
+            type="button"
+            onClick={() => callbacks.onUndo(activity.callId)}
+            aria-label={`Change the decision on ${activity.name}`}
+            className={recordLink}
+          >
+            change
+          </button>
         )}
+      </DecisionRecord>
+    );
+  }
+
+  return (
+    <ApprovalCard
+      kind="approve"
+      title="Approval needed"
+      detail={
+        <>
+          {writes ? "Cameron wants to write to your data" : "A tool from a connected server"} ·{" "}
+          <span className="font-mono">{activity.name}</span>
+        </>
+      }
+    >
+      {/* Never collapsed — the arguments ARE the thing being approved. */}
+      <ToolArgs toolName={activity.name} args={activity.args} gate preview={activity.preview} />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => callbacks.onApprove(activity.callId)}
+          className={decisionButton}
+        >
+          <Check className="h-3.5 w-3.5" aria-hidden />
+          Approve
+        </button>
+        {onApproveAlways && (
+          <button
+            type="button"
+            onClick={() => onApproveAlways(activity.callId)}
+            title={`Approve, and let ${activity.name} run without asking in this task's runs, this one included. Undo on the task's page.`}
+            className={quietDecisionButton}
+          >
+            <CheckCheck className="h-3.5 w-3.5" aria-hidden />
+            Always allow for this task
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => callbacks.onDeny(activity.callId)}
+          className={quietDecisionButton}
+        >
+          <X className="h-3.5 w-3.5" aria-hidden />
+          Deny
+        </button>
+        <span className="text-decision-foreground ml-auto text-xs">
+          {batched
+            ? "nothing runs until every call here is decided · a denial sends them all back"
+            : writes
+              ? "nothing is written until you approve"
+              : "nothing runs until you approve"}
+        </span>
       </div>
     </ApprovalCard>
   );

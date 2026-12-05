@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hourglass, Loader2, Mail, Pencil, Play, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Loader2, Mail, Pencil, Play, SlidersHorizontal, Trash2 } from "lucide-react";
 import {
   TASKS_QUERY_KEY,
   fetchTasks,
@@ -12,8 +12,22 @@ import {
 } from "@/lib/tasks/client";
 import { linkButton, secondaryButton } from "@/components/connections/styles";
 import { primaryButton } from "@/components/ui/formStyles";
-import { ApprovalCard } from "@/components/ui/approvalCard";
-import { Panel, RUN_STATUS, Status, monoLabel, panelRow, tagClass } from "@/components/ui/panel";
+import {
+  DecisionTile,
+  WaitingHeading,
+  decisionButton,
+  quietDecisionButton,
+} from "@/components/ui/approvalCard";
+import {
+  Panel,
+  RUN_STATUS,
+  Status,
+  StatusDot,
+  columnLabel,
+  panelBlock,
+  panelRow,
+  tagClass,
+} from "@/components/ui/panel";
 import { runTitle, triggerLabel } from "@/lib/tasks/runSource";
 import type { TaskLimitsView, TaskRunView, TaskView } from "@/types/task";
 import { LimitInputs, toRequest, useDrafts } from "./LimitInputs";
@@ -114,7 +128,7 @@ const GlobalLimits = ({ limits }: { limits: TaskLimitsView }) => {
       aside="all tasks, unless a task sets its own"
       note="A run past its timeout is stopped. Retries are for errors that may pass, like a provider being briefly down. Leave a field empty for the default."
     >
-      <div className="space-y-3 px-3.5 py-3.5">
+      <div className={`${panelBlock} space-y-3`}>
         <LimitInputs
           idPrefix="global"
           drafts={drafts}
@@ -171,38 +185,37 @@ const pauseNote = (run: TaskRunView) =>
         ? "an action needs your approval"
         : "waiting for you";
 
-/** Runs paused on the owner (an approval, or a server's question): the one thing needing them. */
+/** Runs paused on the owner (an approval, or a question): the one thing needing them. */
 const WaitingForYou = ({ runs }: { runs: TaskRunView[] }) => {
   if (runs.length === 0) return null;
   return (
-    <section aria-labelledby="waiting-label">
-      <ApprovalCard
-        icon={Hourglass}
-        label="WAITING FOR YOU"
-        labelId="waiting-label"
-        tag={`${runs.length} ${runs.length === 1 ? "run" : "runs"}`}
-      >
-        <ul>
-          {runs.map((run) => (
-            <li
-              key={run.id}
-              className="border-brand/20 flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-3.5 py-3 first:border-t-0"
-            >
-              <div className="min-w-0 flex-[999_1_240px]">
-                <div className="text-foreground font-mono text-[13px] font-semibold">
-                  {runTitle(run)}
-                </div>
-                <div className="text-muted-foreground mt-0.5 text-xs">
-                  {pauseNote(run)} · started {when(run.startedAt)}
-                </div>
-              </div>
-              <Link href={runHref(run.id)} className={smallButton}>
+    <section aria-labelledby="waiting-label" className="flex flex-col gap-2">
+      <WaitingHeading id="waiting-label" label="Waiting for you" count={runs.length} />
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {runs.map((run, i) => (
+          <DecisionTile
+            key={run.id}
+            kind={
+              run.pauseReason === "approval"
+                ? "approve"
+                : run.pauseReason === "question" || run.pauseReason === "server_request"
+                  ? "answer"
+                  : "review"
+            }
+            title={runTitle(run)}
+            meta={`${pauseNote(run)} · started ${when(run.startedAt)}`}
+            action={
+              <Link
+                href={runHref(run.id)}
+                aria-label={`Review: ${runTitle(run)}`}
+                className={i === 0 ? decisionButton : quietDecisionButton}
+              >
                 Review
               </Link>
-            </li>
-          ))}
-        </ul>
-      </ApprovalCard>
+            }
+          />
+        ))}
+      </ul>
     </section>
   );
 };
@@ -276,16 +289,17 @@ const TaskItem = ({
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2.5">
         <div className="min-w-0 flex-[999_1_380px]">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="text-foreground font-mono text-[13px] font-semibold">{task.name}</span>
+            <span className="text-foreground text-sm font-medium">{task.name}</span>
             {firstWaiting && (
               <Link href={runHref(firstWaiting.id)} className={tagClass("waiting")}>
-                {waiting.length} WAITING
+                <StatusDot tone="waiting" />
+                {waiting.length} waiting
               </Link>
             )}
           </div>
           <p className="text-foreground/80 mt-1 text-[13px] leading-relaxed">{task.description}</p>
           <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs">
-            <span className={tagClass()}>{task.schedule}</span>
+            <span className={`${tagClass()} font-mono`}>{task.schedule}</span>
             <span>{task.timezone}</span>
             <span>{task.nextRunAt ? `next ${when(task.nextRunAt)}` : "off: only Run now"}</span>
             {lastRun && (
@@ -395,7 +409,7 @@ const TaskItem = ({
   );
 };
 
-const th = `text-muted-foreground px-3.5 py-2 text-left font-medium ${monoLabel} text-[10px] tracking-[0.1em]`;
+const th = columnLabel;
 
 const AllRuns = ({ runs }: { runs: TaskRunView[] }) => {
   if (runs.length === 0) return null;
@@ -403,7 +417,7 @@ const AllRuns = ({ runs }: { runs: TaskRunView[] }) => {
     <Panel id="runs" label="All runs" aside={`latest ${runs.length}`}>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] border-collapse text-[13px]">
-          <thead className="bg-background/50">
+          <thead>
             <tr>
               <th className={th}>When</th>
               <th className={th}>Task</th>
@@ -416,11 +430,14 @@ const AllRuns = ({ runs }: { runs: TaskRunView[] }) => {
           </thead>
           <tbody>
             {runs.map((run) => (
-              <tr key={run.id} className="border-border/70 border-t align-top">
+              <tr
+                key={run.id}
+                className="border-border hover:bg-surface-warm border-t align-top transition-colors"
+              >
                 <td className="text-foreground/80 px-3.5 py-2.5 font-mono text-xs whitespace-nowrap">
                   {when(run.startedAt)}
                 </td>
-                <td className="px-3.5 py-2.5 font-mono text-xs">
+                <td className="px-3.5 py-2.5 text-[13px]">
                   {runTitle(run)}
                   {run.error && (
                     <p className="text-destructive mt-1 max-w-md font-sans text-[11px] break-words whitespace-normal">

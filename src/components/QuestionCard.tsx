@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { CircleHelp } from "lucide-react";
 import type { QuestionCallbacks } from "@/types/message";
 import {
   answerProblem,
@@ -9,8 +8,14 @@ import {
   type OwnerAnswer,
   type PendingQuestion,
 } from "@/lib/questions/ownerQuestion";
-import { field as inputClass, primaryButton } from "@/components/ui/formStyles";
-import { ApprovalCard } from "@/components/ui/approvalCard";
+import { field as inputClass } from "@/components/ui/formStyles";
+import {
+  ApprovalCard,
+  DecisionRecord,
+  decisionButton,
+  recordLink,
+  quietDecisionButton,
+} from "@/components/ui/approvalCard";
 import { BoldOnlyText } from "@/components/ui/boldOnlyText";
 
 /**
@@ -53,118 +58,128 @@ export function QuestionCard({
     record(selected === OWN ? { action: "answer", text } : { action: "answer", choice: selected });
   };
 
-  return (
-    <ApprovalCard icon={CircleHelp} label="QUESTION" tag="from Cameron">
-      <div className="space-y-3.5 px-4 py-4">
-        <BoldOnlyText
-          text={question.question}
-          className="text-foreground text-sm font-medium break-words whitespace-pre-wrap"
-        />
-        {question.why && (
-          <BoldOnlyText
-            text={question.why}
-            className="text-muted-foreground -mt-2 text-xs break-words whitespace-pre-wrap"
-          />
-        )}
-
-        {recorded ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-foreground text-sm">{describeAnswer(recorded.answer)}</span>
-            <span className="text-muted-foreground font-mono text-[11px]">
-              {recorded.sent
-                ? "answer sent"
-                : callbacks.unanswered === 0
-                  ? "answer recorded · ready to send"
-                  : `answer recorded · waiting for ${callbacks.unanswered} more`}
-            </span>
-            {!recorded.sent && !callbacks.busy && (
-              <button
-                type="button"
-                onClick={() => callbacks.onChange(pending.interruptId)}
-                className="text-muted-foreground hover:text-foreground cursor-pointer font-mono text-[11px] underline underline-offset-2"
-              >
-                change
-              </button>
-            )}
-          </div>
-        ) : (
+  if (recorded) {
+    return (
+      <DecisionRecord
+        ok={recorded.answer.action !== "decline"}
+        label={
+          recorded.answer.action === "decline"
+            ? "Declined"
+            : `Answered: ${describeAnswer(recorded.answer)}`
+        }
+        detail={
           <>
-            <fieldset className="m-0 space-y-1.5 border-0 p-0">
-              <legend className="sr-only">{question.question}</legend>
-              {question.options.map((o) => (
-                <label
-                  key={o.label}
-                  className="border-border hover:bg-accent/40 has-[:checked]:border-brand flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2"
-                >
-                  <input
-                    type="radio"
-                    name={name}
-                    className="mt-1"
-                    disabled={disabled}
-                    checked={selected === o.label}
-                    onChange={() => setSelected(o.label)}
-                  />
-                  <span className="min-w-0">
-                    <span className="text-foreground block text-sm">{o.label}</span>
-                    {o.detail && (
-                      <span className="text-muted-foreground block text-xs">{o.detail}</span>
-                    )}
-                  </span>
-                </label>
-              ))}
-              {question.allowOwnAnswer && (
-                <label className="border-border hover:bg-accent/40 has-[:checked]:border-brand flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2">
-                  <input
-                    type="radio"
-                    name={name}
-                    className="mt-1"
-                    disabled={disabled}
-                    checked={selected === OWN}
-                    onChange={() => setSelected(OWN)}
-                  />
-                  <span className="min-w-0 flex-1 space-y-1.5">
-                    <span className="text-foreground block text-sm">Your own answer</span>
-                    {selected === OWN && (
-                      <textarea
-                        className={`${inputClass} min-h-16 resize-y`}
-                        value={text}
-                        maxLength={MAX_ANSWER_CHARS}
-                        disabled={disabled}
-                        onChange={(e) => setText(e.target.value)}
-                        aria-label="Your own answer"
-                      />
-                    )}
-                  </span>
-                </label>
-              )}
-            </fieldset>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                disabled={disabled}
-                className={`${primaryButton} text-xs`}
-                onClick={answer}
-              >
-                Answer
-              </button>
-              <button
-                type="button"
-                disabled={disabled}
-                className="text-muted-foreground hover:text-foreground cursor-pointer font-mono text-[11px] underline underline-offset-2"
-                onClick={() => record({ action: "decline" })}
-              >
-                decline
-              </button>
-            </div>
+            <BoldOnlyText as="span" text={question.question} className="" /> ·{" "}
+            {recorded.sent
+              ? "answer sent"
+              : callbacks.unanswered === 0
+                ? "ready to send"
+                : `waiting for ${callbacks.unanswered} more`}
           </>
+        }
+      >
+        {!recorded.sent && !callbacks.busy && (
+          <button
+            type="button"
+            onClick={() => callbacks.onChange(pending.interruptId)}
+            aria-label="Change your answer"
+            className={recordLink}
+          >
+            change
+          </button>
         )}
-        {problem && <p className="text-destructive m-0 text-xs">{problem}</p>}
-        <p className="text-muted-foreground m-0 text-[11px]">
-          An answer is not an approval: a change Cameron makes after it still needs yours, unless
-          you granted that tool to this task.
-        </p>
+      </DecisionRecord>
+    );
+  }
+
+  const option =
+    "bg-decision-surface hover:bg-card has-[:checked]:bg-card has-[:focus-visible]:outline-foreground flex cursor-pointer items-start gap-2.5 rounded-xl px-3.5 py-2.5 outline-offset-2 has-[:checked]:font-medium has-[:focus-visible]:outline-2";
+
+  return (
+    <ApprovalCard
+      kind="answer"
+      title={
+        <BoldOnlyText
+          as="span"
+          text={question.question}
+          className="break-words whitespace-pre-wrap"
+        />
+      }
+      detail="Cameron asks · an answer is not an approval"
+    >
+      {question.why && (
+        <BoldOnlyText
+          text={question.why}
+          className="text-decision-foreground -mt-1.5 text-xs break-words whitespace-pre-wrap"
+        />
+      )}
+      <fieldset className="m-0 space-y-1.5 border-0 p-0">
+        <legend className="sr-only">{question.question}</legend>
+        {question.options.map((o) => (
+          <label key={o.label} className={option}>
+            <input
+              type="radio"
+              name={name}
+              className="accent-brand-dim mt-0.5 h-4 w-4 focus:outline-none"
+              disabled={disabled}
+              checked={selected === o.label}
+              onChange={() => setSelected(o.label)}
+            />
+            <span className="min-w-0">
+              <span className="text-foreground block text-[13px]">{o.label}</span>
+              {o.detail && (
+                <span className="text-decision-foreground block text-xs font-normal">
+                  {o.detail}
+                </span>
+              )}
+            </span>
+          </label>
+        ))}
+        {question.allowOwnAnswer && (
+          <label className={option}>
+            <input
+              type="radio"
+              name={name}
+              className="accent-brand-dim mt-0.5 h-4 w-4 focus:outline-none"
+              disabled={disabled}
+              checked={selected === OWN}
+              onChange={() => setSelected(OWN)}
+            />
+            <span className="min-w-0 flex-1 space-y-1.5">
+              <span className="text-foreground block text-[13px]">Your own answer</span>
+              {selected === OWN && (
+                <textarea
+                  className={`${inputClass} min-h-16 resize-y font-normal`}
+                  value={text}
+                  maxLength={MAX_ANSWER_CHARS}
+                  disabled={disabled}
+                  onChange={(e) => setText(e.target.value)}
+                  aria-label="Your own answer"
+                />
+              )}
+            </span>
+          </label>
+        )}
+      </fieldset>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={disabled} className={decisionButton} onClick={answer}>
+          Answer
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          className={quietDecisionButton}
+          onClick={() => record({ action: "decline" })}
+        >
+          Decline
+        </button>
       </div>
+      {problem && <p className="text-destructive m-0 text-xs">{problem}</p>}
+      <p className="text-decision-foreground m-0 text-xs">
+        A change Cameron makes after your answer still needs your approval, unless you granted that
+        tool to this task.
+      </p>
     </ApprovalCard>
   );
 }

@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { field, fieldLabel, primaryButton } from "@/components/ui/formStyles";
 import { EmailGrants } from "./EmailGrants";
-import { Panel, Status, panelRow } from "@/components/ui/panel";
+import { Panel, Status, panelBlock, panelRow } from "@/components/ui/panel";
 import {
   EMAIL_QUERY_KEY,
   EmailRequestError,
@@ -160,7 +160,7 @@ export const EmailSettingsView = () => {
         }
         note="Turning email on starts from now: mail already in the inbox is never read."
       >
-        <div className={`${panelRow} flex flex-wrap items-center gap-3`}>
+        <div className={`${panelBlock} flex flex-wrap items-center gap-3`}>
           <Switch
             on={settings.enabled}
             label={settings.enabled ? "Turn email off" : "Turn email on"}
@@ -177,7 +177,7 @@ export const EmailSettingsView = () => {
           {toggle.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
         </div>
         {error && !error.field && (
-          <p className={`${panelRow} text-destructive text-xs`}>{error.message}</p>
+          <p className={`${panelBlock} text-destructive text-xs`}>{error.message}</p>
         )}
       </Panel>
 
@@ -192,7 +192,7 @@ export const EmailSettingsView = () => {
         }
       >
         <form
-          className={`${panelRow} space-y-4`}
+          className={`${panelBlock} space-y-4`}
           onSubmit={(e) => {
             e.preventDefault();
             save.mutate(draft);
@@ -301,7 +301,7 @@ export const EmailSettingsView = () => {
             </div>
           </div>
         ))}
-        <p className={`${panelRow} text-muted-foreground text-xs`}>
+        <p className={`${panelBlock} text-muted-foreground text-xs`}>
           A task&apos;s summary is emailed only if you turn that on for the task.
         </p>
       </Panel>

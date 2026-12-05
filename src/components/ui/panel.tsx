@@ -2,31 +2,46 @@ import type { ReactNode } from "react";
 import type { TaskRunStatus } from "@/types/task";
 
 /**
- * The app's panel style: paper ground, white panels with a small mono label, ink accents.
- * See docs/UI.md.
+ * The app's page style: everything sits on the paper ground; a border or fill marks a separate
+ * thing you act on. Sections are a small mono label plus content. See docs/UI.md.
  */
 
-/** Small mono uppercase label: panel titles, table heads, field groups. */
-export const monoLabel = "font-mono text-[11px] font-semibold tracking-[0.14em] uppercase";
+/** Small mono uppercase label: section titles, field groups. */
+export const monoLabel = "font-mono text-[11px] font-medium tracking-[0.12em] uppercase";
 
-/** A row inside a panel; rows divide themselves. */
-export const panelRow = "border-border/70 border-t px-3.5 py-3 first:border-t-0";
+/** A list row in a section: a hairline above, a fill on hover. */
+export const panelRow =
+  "border-border border-t px-3.5 py-3 transition-colors hover:bg-surface-warm rounded-md";
 
-/** Under the header: a page's title and one line about it. */
+/** A block in a section that isn't a list row (a form, a note): the hairline, no hover. */
+export const panelBlock = "border-border border-t px-3.5 py-3";
+
+/** Column labels of a table: plain grey words, no header band. */
+export const columnLabel = "text-muted-foreground px-3.5 pb-2 text-left text-xs font-medium";
+
+/** The width every page's content shares. */
+const COLUMN = "mx-auto w-full max-w-[1040px]";
+
+/** A page's title and one line about it, on the paper. */
 export const PageBar = ({ title, meta }: { title: ReactNode; meta?: ReactNode }) => (
-  <div className="border-border/70 bg-card/60 flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-3 md:px-7">
-    <h1 className="text-foreground text-[15px] font-semibold">{title}</h1>
-    {meta && <span className="text-muted-foreground text-xs">{meta}</span>}
-  </div>
+  <header className="px-4 pt-7 md:px-8">
+    <div className={COLUMN}>
+      <h1 className="text-foreground m-0 text-[22px] leading-tight font-semibold tracking-[-0.01em]">
+        {title}
+      </h1>
+      {meta && <div className="text-muted-foreground mt-1.5 text-[13px]">{meta}</div>}
+    </div>
+  </header>
 );
 
-/** The scrolling body of a page, panels stacked in one column. */
+/** The scrolling body of a page, sections stacked in one column. */
 export const PageBody = ({ children }: { children: ReactNode }) => (
-  <div className="px-4 pt-5 pb-8 md:px-7">
-    <div className="mx-auto flex max-w-[1040px] flex-col gap-4">{children}</div>
+  <div className="px-4 pt-8 pb-10 md:px-8">
+    <div className={`${COLUMN} flex flex-col gap-10`}>{children}</div>
   </div>
 );
 
+/** A section: its label, then content. Content bleeds into the gutter so row fills line up. */
 export const Panel = ({
   id,
   label,
@@ -39,26 +54,19 @@ export const Panel = ({
   label: string;
   /** Right of the label: a count, a scope. */
   aside?: ReactNode;
-  /** A footnote strip under the content. */
+  /** A footnote under the content. */
   note?: ReactNode;
   children: ReactNode;
 }) => (
-  <section
-    aria-labelledby={`${id}-label`}
-    className="border-border bg-card overflow-hidden rounded-lg border"
-  >
-    <div className="border-border/70 flex items-center gap-2 border-b px-3.5 py-2.5">
-      <h2 id={`${id}-label`} className={`text-foreground/80 ${monoLabel}`}>
+  <section aria-labelledby={`${id}-label`} className="min-w-0">
+    <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+      <h2 id={`${id}-label`} className={`text-muted-foreground m-0 ${monoLabel}`}>
         {label}
       </h2>
       {aside && <span className="text-muted-foreground ml-auto text-xs">{aside}</span>}
     </div>
-    {children}
-    {note && (
-      <div className="border-border/70 bg-background/50 text-muted-foreground border-t px-3.5 py-2.5 text-xs">
-        {note}
-      </div>
-    )}
+    <div className="-mx-3.5">{children}</div>
+    {note && <div className="text-muted-foreground pt-3 text-xs leading-relaxed">{note}</div>}
   </section>
 );
 
@@ -74,7 +82,7 @@ const DOT: Record<StatusTone, string> = {
 
 const TEXT: Record<StatusTone, string> = {
   ok: "text-foreground/80",
-  waiting: "text-brand-dim",
+  waiting: "text-decision-foreground",
   failed: "text-destructive",
   running: "text-foreground/80",
   idle: "text-muted-foreground",
@@ -84,25 +92,29 @@ export const StatusDot = ({ tone }: { tone: StatusTone }) => (
   <span aria-hidden className={`block h-1.5 w-1.5 shrink-0 rounded-full ${DOT[tone]}`} />
 );
 
-/** A dot and its words, coloured together. */
+/** A dot and its words. Waiting is a soft amber pill: the only status that stops on the owner. */
 export const Status = ({ tone, children }: { tone: StatusTone; children: ReactNode }) => (
-  <span className={`inline-flex items-center gap-1.5 text-xs whitespace-nowrap ${TEXT[tone]}`}>
+  <span
+    className={`inline-flex items-center gap-1.5 text-xs whitespace-nowrap ${TEXT[tone]} ${
+      tone === "waiting" ? "bg-decision h-[22px] rounded-full px-2.5 font-medium" : ""
+    }`}
+  >
     <StatusDot tone={tone} />
     {children}
   </span>
 );
 
 export const RUN_STATUS: Record<TaskRunStatus, { tone: StatusTone; label: string }> = {
-  running: { tone: "running", label: "running" },
-  paused: { tone: "waiting", label: "waiting for you" },
-  done: { tone: "ok", label: "done" },
-  failed: { tone: "failed", label: "failed" },
+  running: { tone: "running", label: "Running" },
+  paused: { tone: "waiting", label: "Waiting for you" },
+  done: { tone: "ok", label: "Done" },
+  failed: { tone: "failed", label: "Failed" },
 };
 
-/** Small mono tag. `waiting` is amber, so only for something that stops on the owner. */
+/** A small pill. `waiting` is amber, so only for something that stops on the owner. */
 export const tagClass = (tone: "neutral" | "waiting" = "neutral") =>
-  `inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.06em] ${
+  `inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs whitespace-nowrap ${
     tone === "waiting"
-      ? "border-brand bg-brand/10 text-brand-dim border"
+      ? "bg-decision text-decision-foreground font-medium"
       : "bg-surface-warm text-foreground/80"
   }`;
