@@ -131,10 +131,14 @@ Do these in order, from your clone, before `docker compose --profile full up --b
    the bucket, its file and its private policy are unchanged.) Nothing to do inside MinIO.
 
 5. **Port.** The app moves from 3100 to **3200**. Update bookmarks, any reverse proxy, and
-   `PROD_CAMERON_APP_URL` if you set it to the old port. The OAuth callback URL changes with it
-   (`/connections` shows the new one): update it in every OAuth client you registered, or sign-in
-   to those MCP servers fails. To keep 3100, set `PROD_PORT=3100`, but then don't run `pnpm dev`
-   on 3100 at the same time.
+   `PROD_CAMERON_APP_URL` if you set it to the old port. The MCP OAuth callback URL changes with
+   it, and its path moved in v11 from `/api/oauth/callback` to `/api/mcp/oauth/callback`, so it
+   is one update: `<PROD_CAMERON_APP_URL>/api/mcp/oauth/callback` (`/connections` shows it).
+   Update it in every OAuth client you registered yourself; their tokens keep working (a refresh
+   sends no redirect URI), only the next Connect needs it. Dynamically registered clients need
+   nothing: one registered for another redirect URI is ignored and registered again on the next
+   Connect. To keep 3100, set `PROD_PORT=3100`, but then don't run `pnpm dev` on 3100 at the same
+   time.
 
 6. **Images** are pinned now, never `latest`. MinIO is pinned by tag and digest to the image
    Docker already has, so it is used as is: nothing is pulled (see "MinIO" below). Don't run

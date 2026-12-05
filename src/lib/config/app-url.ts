@@ -120,5 +120,5 @@ export function readAppUrl(): { url: string } | { problem: string } {
  * Owners paste it into their OAuth client, so it must not depend on anything but the app URL.
  */
 export function oauthCallbackUrl(): string {
-  return `${getAppUrl()}/api/oauth/callback`;
+  return `${getAppUrl()}/api/mcp/oauth/callback`;
 }

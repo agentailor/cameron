@@ -14,7 +14,7 @@ const APP = join(import.meta.dirname, "..", "..", "app");
 /** Route files (relative to src/app) reachable without a session, and why. */
 const OPEN_ROUTES: Record<string, string> = {
   "api/health/route.ts": "liveness for compose and monitors; says nothing about the data",
-  "api/oauth/callback/route.ts":
+  "api/mcp/oauth/callback/route.ts":
     "an MCP server's OAuth redirect; bound to the single-use state Cameron stored for that server",
   "api/auth/sign-in/route.ts": "starts the owner's sign-in",
   "api/auth/callback/route.ts":

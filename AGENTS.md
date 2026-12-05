@@ -755,7 +755,7 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
     (`provider.requestedScope`): the SDK ranks the server's `scopes_supported` above client
     metadata. Its `authorizationParams` (extra query parameters the owner adds) are added in `redirectToAuthorization`; reserved ones (`RESERVED_AUTHORIZATION_PARAMS` in the
     zero-import `src/lib/mcp/oauthClient.ts`) are refused on save and skipped there.
-  - **One callback, `/api/oauth/callback`** (`oauthCallbackUrl()`), shown with a copy button on
+  - **One callback, `/api/mcp/oauth/callback`** (`oauthCallbackUrl()`), shown with a copy button on
     `/connections` so it can be pasted into an OAuth client first. The server is found by the
     single-use `oauth_state` the provider's `state()` stored (unique index); an unknown state is
     refused — that is the CSRF check. A dynamic client registered for another redirect URI

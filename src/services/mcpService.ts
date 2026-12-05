@@ -95,7 +95,9 @@ export interface OAuthCheck {
 }
 
 export const checkOAuth = (id: string) =>
-  fetch(`/api/oauth/check/${encodeURIComponent(id)}`).then((r) => r.json() as Promise<OAuthCheck>);
+  fetch(`/api/mcp/oauth/check/${encodeURIComponent(id)}`).then(
+    (r) => r.json() as Promise<OAuthCheck>,
+  );
 
 /** The stored row as an editable definition. */
 export function inputFromServer(server: MCPServerView): ServerInput {

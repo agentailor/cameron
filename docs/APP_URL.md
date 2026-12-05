@@ -3,7 +3,7 @@
 `CAMERON_APP_URL` is the address you open Cameron at, such as `https://cameron.example.com`.
 Cameron builds from it:
 
-- the OAuth redirect URI for MCP servers, `{CAMERON_APP_URL}/api/oauth/callback`
+- the OAuth redirect URI for MCP servers, `{CAMERON_APP_URL}/api/mcp/oauth/callback`
   ([OAUTH.md](OAUTH.md#the-callback-url)), shown on `/connections`;
 - the links to run pages in Cameron's emails ([CHANNELS.md](CHANNELS.md)).
 

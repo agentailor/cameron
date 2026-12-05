@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * GET /api/oauth/callback
+ * GET /api/mcp/oauth/callback
  *
  * The one OAuth redirect URI for every MCP server. The `state` Cameron sent with the sign-in
  * identifies the server; an unknown or reused state is refused, which is also the CSRF check.

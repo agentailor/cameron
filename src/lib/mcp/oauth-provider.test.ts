@@ -22,12 +22,12 @@ vi.mock("@/lib/repositories/mcpServerRepository", () => ({
 }));
 vi.mock("@/lib/config/app-url", () => ({
   getAppUrl: () => "http://localhost:3100",
-  oauthCallbackUrl: () => "http://localhost:3100/api/oauth/callback",
+  oauthCallbackUrl: () => "http://localhost:3100/api/mcp/oauth/callback",
 }));
 
 import { ServerOAuthProvider } from "./oauth-provider";
 
-const CALLBACK = "http://localhost:3100/api/oauth/callback";
+const CALLBACK = "http://localhost:3100/api/mcp/oauth/callback";
 
 const makeServer = (overrides: Partial<MCPServer> = {}): MCPServer => ({
   id: "s1",

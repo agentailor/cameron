@@ -67,7 +67,7 @@ describe("proxy", () => {
     for (const path of [
       "/sign-in",
       "/api/health",
-      "/api/oauth/callback?state=x",
+      "/api/mcp/oauth/callback?state=x",
       "/api/auth/callback",
     ]) {
       expect(proxy(request(path)).headers.get("x-middleware-next")).toBe("1");

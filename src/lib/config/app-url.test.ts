@@ -23,7 +23,7 @@ describe("getAppUrl", () => {
   it("reads CAMERON_APP_URL, without a trailing slash", () => {
     vi.stubEnv("CAMERON_APP_URL", "https://cameron.example.com/");
     expect(getAppUrl()).toBe("https://cameron.example.com");
-    expect(oauthCallbackUrl()).toBe("https://cameron.example.com/api/oauth/callback");
+    expect(oauthCallbackUrl()).toBe("https://cameron.example.com/api/mcp/oauth/callback");
     expect(warn).not.toHaveBeenCalled();
   });
 

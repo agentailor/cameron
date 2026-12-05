@@ -27,7 +27,7 @@ interface CheckOAuthResponse {
 }
 
 /**
- * GET /api/oauth/check/[serverId]
+ * GET /api/mcp/oauth/check/[serverId]
  *
  * Checks OAuth status for an MCP server. If OAuth is required and not connected,
  * generates the authorization URL for the client to redirect to.

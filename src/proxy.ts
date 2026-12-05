@@ -14,7 +14,7 @@ export const PUBLIC_PATHS = [
   "/api/auth/sign-in",
   "/api/auth/callback",
   "/api/health",
-  "/api/oauth/callback",
+  "/api/mcp/oauth/callback",
 ] as const;
 
 export function isPublicPath(pathname: string): boolean {

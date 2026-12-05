@@ -20,7 +20,7 @@ export const CheckOAuthResponse = z
 
 registry.registerPath({
   method: "get",
-  path: "/api/oauth/check/{serverId}",
+  path: "/api/mcp/oauth/check/{serverId}",
   operationId: "checkOauthStatus",
   summary: "Check OAuth status for an MCP server",
   description:

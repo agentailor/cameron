@@ -96,13 +96,13 @@ route is closed until someone decides otherwise there.
 
 ### What stays open
 
-| Path                  | Why                                                                                    |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `/sign-in`            | The sign-in page.                                                                      |
-| `/api/auth/sign-in`   | Starts a sign-in (a form POST from `/sign-in`).                                        |
-| `/api/auth/callback`  | The provider's redirect back; checks `state`, the ID token and the owner list.         |
-| `/api/health`         | Liveness for compose and monitors; it says nothing about the data.                     |
-| `/api/oauth/callback` | An MCP server's OAuth redirect, bound to the single-use `state` Cameron stored for it. |
+| Path                      | Why                                                                                    |
+| ------------------------- | -------------------------------------------------------------------------------------- |
+| `/sign-in`                | The sign-in page.                                                                      |
+| `/api/auth/sign-in`       | Starts a sign-in (a form POST from `/sign-in`).                                        |
+| `/api/auth/callback`      | The provider's redirect back; checks `state`, the ID token and the owner list.         |
+| `/api/health`             | Liveness for compose and monitors; it says nothing about the data.                     |
+| `/api/mcp/oauth/callback` | An MCP server's OAuth redirect, bound to the single-use `state` Cameron stored for it. |
 
 Everything else needs a session, including `/api/openapi`, `/api-docs`, uploaded files, the chat
 stream and a task run's resume.
