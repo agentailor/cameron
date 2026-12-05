@@ -20,12 +20,15 @@ import { tracingEnabled } from "@/lib/tracing/config";
 import { describeRunError, runErrorMessage, type RunError } from "@/lib/agent/runErrors";
 import { readModelSettings } from "@/lib/agent/modelSettings";
 import { getProviderDef } from "@/lib/config/modelSettings";
+import { logApprovalDecisions, type ApprovalActor } from "@/lib/security/approvalLog";
 
 /** Stream a turn (or resume a paused one) as MessageResponse chunks for the SSE route. */
 export async function streamResponse(params: {
   threadId: string;
   userText: string;
   opts?: MessageOptions;
+  /** Who resumed the gate, for the security log. */
+  actor?: ApprovalActor;
 }) {
   const { threadId, userText, opts } = params;
   await ensureThread(threadId, userText);
@@ -55,6 +58,7 @@ export async function streamResponse(params: {
   } else if (opts?.decisions) {
     const resumed = await buildResumeCommand(agent, threadId, opts.decisions);
     if (!resumed.ok) throw new Error(resumed.error);
+    if (params.actor) await logApprovalDecisions(resumed.decided, { threadId }, params.actor);
     inputs = resumed.command;
   } else {
     inputs = {

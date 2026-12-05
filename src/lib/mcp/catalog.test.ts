@@ -128,4 +128,19 @@ describe("loadDisclosureServers with no catalog row", () => {
     expect(mocks.openSession).not.toHaveBeenCalled();
     expect(servers[0]).toMatchObject({ name: "notion", authRequired: true, catalog: null });
   });
+
+  it("leaves a stdio server out on a hosted install that doesn't allow them", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const { servers, records } = await loadDisclosureServers();
+      expect(servers).toEqual([]);
+      expect(records).toEqual([]);
+      expect(mocks.openSession).not.toHaveBeenCalled();
+      vi.stubEnv("CAMERON_ALLOW_STDIO", "true");
+      mocks.openSession.mockResolvedValue(session);
+      expect((await loadDisclosureServers()).servers).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

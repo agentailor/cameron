@@ -35,13 +35,16 @@ function fakeDeps(run: TaskRun | null, overrides: Partial<ResumeDeps> = {}) {
   return { deps, execute };
 }
 
+const ACTOR = { sessionId: "s1", ip: null, userAgent: "test" };
+
 describe("createResumer", () => {
   it("validates, claims, then runs the resume detached", async () => {
     const { deps, execute } = fakeDeps(paused);
     const resumer = createResumer(deps);
-    expect(await resumer.resume("run-1", decisions)).toEqual({ ok: true });
+    expect(await resumer.resume("run-1", decisions, ACTOR)).toEqual({ ok: true });
     await Promise.all(resumer.running());
-    expect(deps.prepare).toHaveBeenCalledWith(paused, decisions);
+    // The actor rides along, for the security log.
+    expect(deps.prepare).toHaveBeenCalledWith(paused, decisions, ACTOR);
     expect(deps.claim).toHaveBeenCalledWith("run-1");
     expect(execute).toHaveBeenCalledTimes(1);
   });

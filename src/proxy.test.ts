@@ -98,6 +98,127 @@ describe("proxy", () => {
   });
 });
 
+function send(
+  path: string,
+  init: { method?: string; headers?: Record<string, string> } = {},
+  base = "https://cameron.example.com",
+) {
+  return new NextRequest(new URL(path, base), init);
+}
+
+const SESSION = `__Host-cameron_session=${TOKEN}`;
+
+describe("proxy: same-origin /api", () => {
+  it("refuses a cross-site POST before the session is looked at", async () => {
+    withEnv({ ...SIGN_IN, NODE_ENV: "production" });
+    const res = proxy(
+      send("/api/tasks", {
+        method: "POST",
+        headers: { cookie: SESSION, "sec-fetch-site": "cross-site" },
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: "cross_origin" });
+    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  });
+
+  it("refuses an unsafe request with neither Sec-Fetch-Site nor Origin", () => {
+    withEnv({ ...SIGN_IN, NODE_ENV: "production" });
+    expect(
+      proxy(send("/api/memories?id=1", { method: "DELETE", headers: { cookie: SESSION } })).status,
+    ).toBe(403);
+  });
+
+  it("passes same-origin requests, and Origin alone when it is the app's", () => {
+    withEnv({ ...SIGN_IN, NODE_ENV: "production" });
+    const ok = (headers: Record<string, string>) =>
+      proxy(
+        send("/api/tasks", { method: "POST", headers: { cookie: SESSION, ...headers } }),
+      ).headers.get("x-middleware-next");
+    expect(ok({ "sec-fetch-site": "same-origin" })).toBe("1");
+    expect(ok({ origin: "https://cameron.example.com" })).toBe("1");
+    expect(ok({ origin: "https://evil.example" })).toBeNull();
+  });
+
+  it("refuses a cross-site stream GET that resumes the gate, not a plain one", () => {
+    withEnv({ ...SIGN_IN, NODE_ENV: "production" });
+    const stream = (q: string) =>
+      proxy(
+        send(`/api/agent/stream?${q}`, {
+          headers: { cookie: SESSION, "sec-fetch-site": "cross-site" },
+        }),
+      );
+    expect(stream("decisions=%7B%7D&threadId=t").status).toBe(403);
+    expect(stream("answers=%7B%7D&threadId=t").status).toBe(403);
+    expect(stream("content=hi&threadId=t").headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("covers the open paths too: the sign-in form posts from Cameron's own page", () => {
+    withEnv({ ...SIGN_IN, NODE_ENV: "production" });
+    const signIn = (site: string) =>
+      proxy(send("/api/auth/sign-in", { method: "POST", headers: { "sec-fetch-site": site } }));
+    expect(signIn("same-origin").headers.get("x-middleware-next")).toBe("1");
+    expect(signIn("cross-site").status).toBe(403);
+    // The provider's redirect back is a GET.
+    expect(
+      proxy(
+        send("/api/auth/callback?code=x", { headers: { "sec-fetch-site": "cross-site" } }),
+      ).headers.get("x-middleware-next"),
+    ).toBe("1");
+  });
+
+  it("keeps development working on localhost and 127.0.0.1", () => {
+    withEnv({ NODE_ENV: "development" });
+    for (const base of ["http://localhost:3100", "http://127.0.0.1:3100"]) {
+      const res = proxy(
+        send("/api/tasks", { method: "POST", headers: { "sec-fetch-site": "same-origin" } }, base),
+      );
+      expect(res.headers.get("x-middleware-next"), base).toBe("1");
+    }
+    // A page on another site reaching the dev server is still refused.
+    expect(
+      proxy(
+        send(
+          "/api/tasks",
+          { method: "POST", headers: { "sec-fetch-site": "cross-site" } },
+          "http://localhost:3100",
+        ),
+      ).status,
+    ).toBe(403);
+  });
+});
+
+describe("proxy: security headers", () => {
+  it("sets a fresh nonce on the response and on the request Next renders", () => {
+    withEnv({ ...SIGN_IN, NODE_ENV: "production" });
+    const res = proxy(send("/", { headers: { cookie: SESSION } }));
+    const csp = res.headers.get("content-security-policy")!;
+    const nonce = /'nonce-([^']+)'/.exec(csp)![1];
+    expect(res.headers.get("x-middleware-request-x-nonce")).toBe(nonce);
+    expect(res.headers.get("x-middleware-request-content-security-policy")).toBe(csp);
+    const again = proxy(send("/", { headers: { cookie: SESSION } }));
+    expect(again.headers.get("content-security-policy")).not.toBe(csp);
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(csp).toContain("form-action 'self' https://id.example.com");
+  });
+
+  it("sends HSTS only when the app URL is https", () => {
+    withEnv({ ...SIGN_IN, NODE_ENV: "production" });
+    expect(proxy(send("/sign-in")).headers.get("strict-transport-security")).toMatch(/max-age=/);
+    withEnv({ CAMERON_APP_URL: "http://localhost:3100" });
+    expect(proxy(send("/sign-in")).headers.get("strict-transport-security")).toBeNull();
+  });
+
+  it("puts the headers on its own refusals and redirects", () => {
+    withEnv({ ...SIGN_IN, NODE_ENV: "production" });
+    for (const res of [proxy(send("/api/home")), proxy(send("/tasks"))]) {
+      expect(res.headers.get("content-security-policy")).toBeTruthy();
+      expect(res.headers.get("x-frame-options")).toBe("DENY");
+    }
+  });
+});
+
 // Next's own matcher compiler, so the pattern is checked the way the built app reads it.
 const runsOn = (url: string) => unstable_doesMiddlewareMatch({ config, url });
 const UPLOAD = "3f2b9c1e-8a4d-4f6e-9b2a-1c3d5e7f9a0b";

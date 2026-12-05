@@ -6,6 +6,7 @@ import { ServerOAuthProvider } from "@/lib/mcp/oauth-provider";
 import * as mcpServerRepo from "@/lib/repositories/mcpServerRepository";
 import { OAuthStatus } from "@/lib/mcp/oauth-status";
 import { toServerConfig } from "@/lib/mcp/serverConfig";
+import { STDIO_DISABLED_MESSAGE, stdioAllowed } from "@/lib/config/hostedFeatures";
 import type { ServerToolsError } from "@/lib/agent/mcp";
 import type { MCPServer } from "@/types/mcp";
 
@@ -51,6 +52,10 @@ export function needsAuth(server: MCPServer): boolean {
 
 /** Connects to one server and lists its tools. Throws {@link ConnectError}. */
 export async function openSession(server: MCPServer): Promise<McpSession> {
+  // The one place a stdio process is spawned, for the agent and the probe alike.
+  if (server.type === "stdio" && !stdioAllowed(process.env)) {
+    throw new ConnectError("stdio_disabled", STDIO_DISABLED_MESSAGE);
+  }
   if (needsAuth(server)) {
     throw new ConnectError("auth_required", "Connect this server with OAuth first.");
   }

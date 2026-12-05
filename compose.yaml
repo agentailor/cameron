@@ -284,6 +284,9 @@ services:
       CAMERON_OIDC_DISPLAY_NAME: ${CAMERON_OIDC_DISPLAY_NAME:-}
       CAMERON_OWNERS: ${CAMERON_OWNERS:-}
       CAMERON_TRUST_PROXY: ${CAMERON_TRUST_PROXY:-false}
+      # Off unless true (docs/REQUEST_HARDENING.md).
+      CAMERON_API_DOCS: ${CAMERON_API_DOCS:-false}
+      CAMERON_ALLOW_STDIO: ${CAMERON_ALLOW_STDIO:-false}
 
       # Traces go to this stack's own Phoenix, metadata only. PROD_-prefixed so a host-dev value in
       # .env (e.g. localhost:6006) never redirects production traces. See docs/OBSERVABILITY.md.

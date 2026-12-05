@@ -6,6 +6,7 @@ import { createSseSink, type SseSink } from "./sseSink";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
 import { ApprovalDecisions, ElicitationAnswersParam } from "./schema";
 import { requireOwner } from "@/lib/auth/requireOwner";
+import { actorOf } from "@/lib/security/approvalLog";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -106,6 +107,7 @@ export async function GET(req: NextRequest) {
               answers,
               attachments,
             },
+            actor: actorOf(req.headers, access.owner),
           });
           for await (const chunk of iterable) {
             // Only forward AI/tool chunks; ignore human/system

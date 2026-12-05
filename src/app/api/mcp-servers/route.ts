@@ -15,6 +15,15 @@ import { MCPServerType } from "@/types/mcp";
 import { OAuthClientBody, UpdateMCPServerBody } from "./schema";
 import { SecretDecryptError, SecretKeyError } from "@/lib/crypto/secretBox";
 import { requireOwner } from "@/lib/auth/requireOwner";
+import { STDIO_DISABLED_MESSAGE, stdioAllowed } from "@/lib/config/hostedFeatures";
+
+// A stdio server is a process with Cameron's own privileges (docs/REQUEST_HARDENING.md).
+function stdioRefused(): NextResponse {
+  return NextResponse.json(
+    { error: STDIO_DISABLED_MESSAGE, code: "stdio_disabled" },
+    { status: 403 },
+  );
+}
 
 // A key problem is the owner's to fix, so say which one instead of a generic failure.
 function secretError(error: unknown): NextResponse | null {
@@ -64,6 +73,8 @@ export async function POST(request: Request) {
     if (!name || !type) {
       return NextResponse.json({ error: "Name and type are required" }, { status: 400 });
     }
+
+    if (type === "stdio" && !stdioAllowed(process.env)) return stdioRefused();
 
     if (type === "stdio" && !command) {
       return NextResponse.json({ error: "Command is required for stdio servers" }, { status: 400 });
@@ -131,9 +142,17 @@ export async function PATCH(request: Request) {
     if (parsed.data.redactEmails !== undefined) patch.redactEmails = parsed.data.redactEmails;
 
     const before =
-      url !== undefined || client.value !== undefined || type === "stdio"
+      url !== undefined || client.value !== undefined || type === "stdio" || enabled === true
         ? await mcpServerRepo.getById(id)
         : null;
+
+    // Stored stdio servers stay; this install just won't switch one on or make a new one.
+    if (!stdioAllowed(process.env)) {
+      const becomesStdio = type === "stdio" && before?.type !== "stdio";
+      const enablesStdio =
+        enabled === true && !before?.enabled && (type ?? before?.type) === "stdio";
+      if (becomesStdio || enablesStdio) return stdioRefused();
+    }
 
     if (type === "stdio") {
       if (command !== undefined) patch.command = command;

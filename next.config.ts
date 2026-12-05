@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { FIXED_SECURITY_HEADERS } from "./src/lib/security/headers";
 
 const nextConfig: NextConfig = {
   // The floating dev badge overlaps the chat composer at the bottom of the viewport.
@@ -15,6 +16,11 @@ const nextConfig: NextConfig = {
   // Skills and tasks are read from disk at startup, not imported, so tracing cannot infer them.
   outputFileTracingIncludes: {
     "/**": ["./skills/**", "./tasks/**"],
+  },
+  // The fixed security headers on everything, build assets included; the proxy adds the CSP.
+  async headers() {
+    const headers = Object.entries(FIXED_SECURITY_HEADERS).map(([key, value]) => ({ key, value }));
+    return [{ source: "/:path*", headers }];
   },
 };
 

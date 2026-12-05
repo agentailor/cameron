@@ -77,7 +77,7 @@ export function useMCPServers() {
     loadError: query.error instanceof Error ? query.error.message : null,
     create: create.mutateAsync,
     update: (id: string, input: ServerInput) => update.mutateAsync({ id, input }),
-    setEnabled: (id: string, enabled: boolean) => toggle.mutate({ id, enabled }),
+    setEnabled: (id: string, enabled: boolean) => toggle.mutateAsync({ id, enabled }),
     setRedaction: (id: string, redaction: ServerRedaction) => redact.mutate({ id, redaction }),
     remove: remove.mutateAsync,
     refresh,

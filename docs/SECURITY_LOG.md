@@ -18,7 +18,16 @@ before anything reaches the database.
 | `sign_out`             | nothing                                                                                     |
 | `session_revoked`      | `revokedSessionId`                                                                          |
 | `sessions_revoked_all` | `count`, `keptCurrent`                                                                      |
-| `approval_decision`    | `tool` (its name), `decision` (`allow` / `deny`), `threadId` and/or `runId`                 |
+| `approval_decision`    | `tool` (its name), `decision` (`allow` / `deny`), `alwaysAllow: true`, `threadId` / `runId` |
+
+An `approval_decision` is written for **each call** of every approval the owner resolves: a chat
+resumed from the approval card (`threadId`), and a paused task or email run resumed from its run
+page (`runId` and `threadId`), once its resume is claimed, so a second click on the same pause
+records nothing (`src/lib/security/approvalLog.ts`). `alwaysAllow: true` marks an approved call
+the owner also chose to "Always allow for this task". A decision the server refuses (stale,
+mismatched) is not logged, since nothing was resolved. Answers to questions are not approvals and
+are not logged. A failure to write the log is reported in the server log and doesn't block the
+owner's decision.
 
 Beside `detail`, every row has its time (`occurred_at`, UTC), the acting `session_id` when there is
 one, and the request's `ip` and `user_agent` (cut to 512 characters).

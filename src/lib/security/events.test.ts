@@ -90,6 +90,18 @@ describe("checkSecurityEvent", () => {
     ).toBe(true);
   });
 
+  it("marks an always-allow with true, and nothing else", () => {
+    const detail = { tool: "log_expense", decision: "allow", runId: "r-1" };
+    expect(
+      checkSecurityEvent({ kind: "approval_decision", detail: { ...detail, alwaysAllow: true } })
+        .ok,
+    ).toBe(true);
+    expect(
+      checkSecurityEvent({ kind: "approval_decision", detail: { ...detail, alwaysAllow: false } })
+        .ok,
+    ).toBe(false);
+  });
+
   it("caps serialized detail size", () => {
     // Every schema is far under the cap; this stands in for one that grows.
     expect(MAX_DETAIL_BYTES).toBeLessThanOrEqual(1024);

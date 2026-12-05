@@ -15,6 +15,11 @@ Both need the owner signed in, like every route ([SIGN_IN.md](SIGN_IN.md)); in d
 sign-in configured they open from this machine. A new route must call `requireOwner()` or
 `routeProtection.test.ts` fails.
 
+**Off in production.** With `NODE_ENV=production` (the Docker image, `pnpm start`) both answer
+`404` unless `CAMERON_API_DOCS=true` is set; development is unchanged. A running install has no
+use for a map of every route ([REQUEST_HARDENING.md](REQUEST_HARDENING.md#off-on-a-hosted-install)).
+The viewer loads its bundle from `cdn.jsdelivr.net`, which only this page's CSP allows.
+
 The spec is generated at request time from the per-route Zod schemas — there is no build step and
 no static file to keep in sync.
 

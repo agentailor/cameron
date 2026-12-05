@@ -6,6 +6,7 @@ import {
 } from "@agentailor/mcp-disclosure";
 import * as mcpServerRepo from "@/lib/repositories/mcpServerRepository";
 import * as catalogRepo from "@/lib/repositories/mcpServerCatalogRepository";
+import { stdioAllowed } from "@/lib/config/hostedFeatures";
 import type { ServerToolsError } from "@/lib/agent/mcp";
 import { ConnectError, needsAuth, openSession } from "@/lib/mcp/connector";
 import { createServerSummarizer } from "@/lib/mcp/summarize";
@@ -137,7 +138,10 @@ async function refreshWithinWait(server: MCPServer): Promise<ServerCatalogEntry 
  */
 export async function loadDisclosureServers(): Promise<LoadedServers> {
   try {
-    const records = await mcpServerRepo.listEnabled();
+    // A stdio server this install won't start is left out, not offered and then refused.
+    const records = (await mcpServerRepo.listEnabled()).filter(
+      (s) => s.type !== "stdio" || stdioAllowed(process.env),
+    );
     const rows = await catalogRepo.listByServerIds(records.map((s) => s.id));
     const catalogs = new Map(rows.map((r) => [r.serverId, r]));
     const servers = await Promise.all(

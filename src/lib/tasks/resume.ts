@@ -2,6 +2,7 @@ import type { TaskRun } from "@agentailor/agent-tasks";
 import type { ApprovalDecision } from "@/types/message";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
 import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
+import type { ApprovalActor } from "@/lib/security/approvalLog";
 
 /**
  * Resuming a paused task run from its run page, owned by the server: validate, claim, then run
@@ -30,7 +31,11 @@ export type PreparedResume =
 export interface ResumeDeps {
   getRun(runId: string): Promise<TaskRun | null>;
   /** Checks the input against what the run's thread is paused on; refuses on any doubt. */
-  prepare(run: TaskRun & { ref: string }, input: ResumeInput): Promise<PreparedResume>;
+  prepare(
+    run: TaskRun & { ref: string },
+    input: ResumeInput,
+    actor?: ApprovalActor,
+  ): Promise<PreparedResume>;
   /** `paused` -> `running`, compare-and-set: false when another resume took it first. */
   claim(runId: string): Promise<boolean>;
   /** The detached run threw: record it on the run and its thread. */
@@ -43,7 +48,11 @@ export const ALREADY_RESUMING =
 export function createResumer(deps: ResumeDeps) {
   const inFlight = new Map<string, Promise<void>>();
 
-  async function resume(runId: string, input: ResumeInput): Promise<ResumeResult> {
+  async function resume(
+    runId: string,
+    input: ResumeInput,
+    actor?: ApprovalActor,
+  ): Promise<ResumeResult> {
     if (inFlight.has(runId))
       return { ok: false, code: "already_resuming", message: ALREADY_RESUMING };
     const run = await deps.getRun(runId);
@@ -57,7 +66,7 @@ export function createResumer(deps: ResumeDeps) {
     const target = run as TaskRun & { ref: string };
 
     // Validated before the claim, so a refused answer leaves the run paused and untouched.
-    const prepared = await deps.prepare(target, input);
+    const prepared = await deps.prepare(target, input, actor);
     if (!prepared.ok) return { ok: false, code: "refused", message: prepared.error };
 
     // The database decides between two resumes of the same pause; only one gets past this.
