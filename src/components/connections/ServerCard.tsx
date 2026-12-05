@@ -19,7 +19,7 @@ interface ServerCardProps {
   server: MCPServerView;
   otherNames: string[];
   onUpdate: (input: ServerInput) => Promise<unknown>;
-  onToggle: (enabled: boolean) => void;
+  onToggle: (enabled: boolean) => Promise<unknown>;
   onRedact: (redaction: ServerRedaction) => void;
   onDelete: () => Promise<unknown>;
   onOAuthChecked: () => void;
@@ -126,7 +126,13 @@ export function ServerCard({
             role="switch"
             aria-checked={server.enabled}
             aria-label={`${server.enabled ? "Disable" : "Enable"} ${server.name}`}
-            onClick={() => onToggle(!server.enabled)}
+            onClick={() => {
+              setError(null);
+              // A refusal (stdio off on this install) is explained, not silently undone.
+              onToggle(!server.enabled).catch((e) =>
+                setError(e instanceof Error ? e.message : "Couldn't change it"),
+              );
+            }}
             className={`focus-visible:ring-brand relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none ${
               server.enabled ? "bg-foreground" : "bg-border"
             }`}

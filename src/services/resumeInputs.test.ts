@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AIMessage } from "@langchain/core/messages";
 import { toOwnerQuestion } from "@/lib/questions/ownerQuestion";
-import { buildAnswersResume } from "./resumeInputs";
+import { buildAnswersResume, buildResumeCommand } from "./resumeInputs";
 
 const question = toOwnerQuestion(
   { question: "Which account?", options: [{ label: "CREDIT" }, { label: "CHECKING" }] },
@@ -83,5 +83,39 @@ describe("buildAnswersResume", () => {
       questions: { "i-q": { action: "decline" } },
     });
     expect(built).toMatchObject({ ok: false, error: expect.stringMatching(/Nothing/) });
+  });
+});
+
+describe("buildResumeCommand", () => {
+  it("reports each paused call with the owner's decision, for the security log", async () => {
+    const calls = [
+      { id: "c1", name: "log_expense", args: { amount: 12 } },
+      { id: "c2", name: "create_category", args: { name: "Pets" } },
+    ];
+    const agent = {
+      graph: {
+        getState: async () => ({
+          tasks: [
+            {
+              interrupts: [
+                {
+                  id: "i1",
+                  value: {
+                    actionRequests: calls.map(({ name, args }) => ({ name, args })),
+                    reviewConfigs: [],
+                  },
+                },
+              ],
+            },
+          ],
+          values: { messages: [new AIMessage({ content: "", tool_calls: calls })] },
+        }),
+      },
+    };
+    const built = await buildResumeCommand(agent, "t1", { c1: "allow", c2: "deny" });
+    expect(built.ok && built.decided).toEqual([
+      { name: "log_expense", decision: "allow" },
+      { name: "create_category", decision: "deny" },
+    ]);
   });
 });

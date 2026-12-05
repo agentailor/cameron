@@ -31,8 +31,10 @@ would break it (base64 output has `/` and `+`): `prod-env-check` refuses anythin
 
 Optional: `PROD_PORT` (the app's port, default **3200**), `RESEND_API_KEY` (email,
 [CHANNELS.md](CHANNELS.md)), the model API keys, `CAMERON_OIDC_DISPLAY_NAME` (the sign-in button's
-label) and `CAMERON_TRUST_PROXY` (`true` behind a reverse proxy that sets `X-Forwarded-For`,
-[SIGN_IN.md](SIGN_IN.md#behind-a-reverse-proxy-client-addresses)).
+label), `CAMERON_TRUST_PROXY` (`true` behind a reverse proxy that sets `X-Forwarded-For`,
+[SIGN_IN.md](SIGN_IN.md#behind-a-reverse-proxy-client-addresses)), and `CAMERON_API_DOCS` /
+`CAMERON_ALLOW_STDIO` (`true` turns on the API docs / stdio MCP servers, both off in production,
+[REQUEST_HARDENING.md](REQUEST_HARDENING.md#off-on-a-hosted-install)).
 
 ## Refusing to start
 
@@ -152,7 +154,19 @@ Do these in order, from your clone, before `docker compose --profile full up --b
    `CAMERON_OWNERS` ([SIGN_IN.md](SIGN_IN.md)). The `migrate` service adds the `owner_session`
    table.
 
-8. **Start**: `docker compose --profile full up -d --build`, then check that
+8. **Request hardening** (v11, [REQUEST_HARDENING.md](REQUEST_HARDENING.md)). Nothing to set, but
+   two features are now off in production unless you turn them on:
+   - `/api-docs` and `/api/openapi` answer 404. Set `CAMERON_API_DOCS=true` to keep them.
+   - **Stdio MCP servers are not started.** They stay listed on `/connections` but can't be
+     switched on, and the agent isn't offered them. Replace them with HTTP servers, or set
+     `CAMERON_ALLOW_STDIO=true` if you trust each one with Cameron's own privileges.
+
+   Every response now carries a Content Security Policy and other security headers, and a
+   request that changes something must come from Cameron's own pages. A reverse proxy in front of
+   Cameron must pass `Sec-Fetch-Site` and `Origin` through (most do by default) and shouldn't add
+   its own CSP.
+
+9. **Start**: `docker compose --profile full up -d --build`, then check that
    `docker compose --profile full ps` shows `web` as `healthy`, open Cameron and sign in.
 
 ## Images

@@ -12,6 +12,7 @@ const FAILURE: Record<ServerToolsErrorCode, string> = {
   invalid_config: "The configuration is incomplete.",
   timeout: "The server didn't respond in time.",
   connect_failed: "Couldn't connect to the server.",
+  stdio_disabled: "Stdio servers are off on this install.",
 };
 
 /**

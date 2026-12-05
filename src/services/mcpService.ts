@@ -31,7 +31,8 @@ export type ServerToolsErrorCode =
   | "auth_required"
   | "invalid_config"
   | "timeout"
-  | "connect_failed";
+  | "connect_failed"
+  | "stdio_disabled";
 
 /** A failed tools probe, kept typed so the UI can explain it rather than show a bare error. */
 export class ServerToolsError extends Error {

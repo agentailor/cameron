@@ -2,6 +2,7 @@ import { CallbackUrl } from "@/components/connections/CallbackUrl";
 import { ConnectionsView } from "@/components/connections/ConnectionsView";
 import { oauthCallbackUrl, readAppUrl } from "@/lib/config/app-url";
 import { requireOwnerPage } from "@/lib/auth/requireOwner";
+import { ALLOW_STDIO_ENV, stdioAllowed } from "@/lib/config/hostedFeatures";
 
 export const metadata = { title: "Connections · Cameron AI" };
 
@@ -30,6 +31,14 @@ export default async function ConnectionsPage() {
             problem={"problem" in appUrl ? appUrl.problem : undefined}
           />
         </div>
+
+        {!stdioAllowed(process.env) && (
+          <p className="text-muted-foreground border-border mt-4 rounded-md border px-3 py-2 text-xs leading-relaxed">
+            Stdio servers are off on this install: a stdio server is a program Cameron starts with
+            its own access to your data. Saved ones stay listed but aren&apos;t started. To allow
+            them, set <code className="font-mono">{ALLOW_STDIO_ENV}=true</code> and restart.
+          </p>
+        )}
 
         <ConnectionsView callbackUrl={callbackUrl} />
       </div>

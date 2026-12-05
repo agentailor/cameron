@@ -11,6 +11,7 @@ const STATUS = {
   invalid_config: 422,
   timeout: 504,
   connect_failed: 502,
+  stdio_disabled: 403,
 } as const;
 
 /** Re-reads this server's tool list into the agent's catalog. A failure keeps the previous row. */

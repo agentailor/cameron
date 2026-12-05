@@ -8,6 +8,7 @@ import type {
   RecordedDecision,
 } from "@/types/message";
 import { createMessageStream, fetchMessageHistory } from "@/services/chatService";
+import { checkSessionAfterStreamError } from "@/lib/auth/sessionExpiry";
 import { pendingApprovalIds, pendingElicitationsIn } from "@/services/toolActivity";
 import type { ElicitationResponses, PendingElicitation } from "@/lib/mcp/elicitation";
 import { runErrorMessage, type RunError } from "@/lib/agent/runErrors";
@@ -175,6 +176,8 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
           try {
             // The server sends the same description it saves on the thread (runErrors.ts).
             const dataText = (ev as MessageEvent<string>)?.data;
+            // No data: the connection itself failed, perhaps a session that has ended.
+            if (!dataText) void checkSessionAfterStreamError();
             let parsed: Partial<RunError> | null = null;
             try {
               parsed = dataText ? JSON.parse(dataText) : null;

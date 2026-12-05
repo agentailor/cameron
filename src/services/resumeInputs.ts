@@ -1,5 +1,6 @@
 import type { Command } from "@langchain/langgraph";
 import type { ApprovalDecision } from "@/types/message";
+import type { DecidedCall } from "@/lib/security/approvalLog";
 import type { ElicitationAction, ElicitationAnswers } from "@/lib/mcp/elicitation";
 import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
 import {
@@ -41,14 +42,19 @@ export async function buildResumeCommand(
   agent: Agent,
   threadId: string,
   decisions: Record<string, ApprovalDecision>,
-): Promise<{ ok: true; command: Command; approved: string[] } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; command: Command; approved: string[]; decided: DecidedCall[] }
+  | { ok: false; error: string }
+> {
   const snapshot = await stateOf(agent, threadId);
   const batch = readPendingBatch(snapshot);
   const resolved = resolveDecisions({ ...batch, decisions });
   if (!resolved.ok) return resolved;
   // The tools the owner approved, held back or not: what "always allow" may name.
   const approved = batch.pausedCalls.filter((c) => decisions[c.id] === "allow").map((c) => c.name);
-  return { ok: true, command: toResumeCommand(resolved.decisions), approved };
+  // Each paused call with the owner's own decision, for the security log.
+  const decided = batch.pausedCalls.map((c) => ({ name: c.name, decision: decisions[c.id] }));
+  return { ok: true, command: toResumeCommand(resolved.decisions), approved, decided };
 }
 
 /**

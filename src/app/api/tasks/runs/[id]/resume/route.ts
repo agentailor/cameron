@@ -3,6 +3,7 @@ import { getResumer } from "@/lib/tasks/resumeRun";
 import type { ResumeRefusalCode } from "@/lib/tasks/resume";
 import { ResumeRunRequest } from "./schema";
 import { requireOwner } from "@/lib/auth/requireOwner";
+import { actorOf } from "@/lib/security/approvalLog";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,7 +31,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     );
   }
   try {
-    const result = await getResumer().resume(id, parsed.data);
+    const result = await getResumer().resume(
+      id,
+      parsed.data,
+      actorOf(request.headers, access.owner),
+    );
     if (!result.ok) {
       return NextResponse.json(
         { error: result.code, message: result.message },

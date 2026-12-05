@@ -1,7 +1,12 @@
 import { ConnectError, openSession } from "@/lib/mcp/connector";
 import type { MCPServer, MCPTool } from "@/types/mcp";
 
-export type ServerToolsError = "auth_required" | "invalid_config" | "timeout" | "connect_failed";
+export type ServerToolsError =
+  | "auth_required"
+  | "invalid_config"
+  | "timeout"
+  | "connect_failed"
+  | "stdio_disabled";
 
 export type ServerToolsResult =
   | { ok: true; tools: MCPTool[] }

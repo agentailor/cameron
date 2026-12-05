@@ -16,6 +16,7 @@ import { permanentFailureOf } from "./outcome";
 import { createResumer, type ResumeDeps } from "./resume";
 import { alwaysAllowRefusal, toGrantsView, withServers } from "./grantsView";
 import { listServerTools } from "./toolInfo";
+import { logApprovalDecisions } from "@/lib/security/approvalLog";
 
 /**
  * A paused task run resumed by the server, not by a browser tab: the run page posts the owner's
@@ -27,7 +28,7 @@ const deps: ResumeDeps = {
   getRun: taskRepo.getRun,
   claim: (runId) => taskRepo.claimResume(runId, new Date()),
 
-  async prepare(run, input) {
+  async prepare(run, input, actor) {
     const threadId = run.ref;
     // getRun is taskRepo.getRun, so the run carries its source.
     const sourced = run as typeof run & Pick<AppRun, "sourceKind">;
@@ -51,10 +52,15 @@ const deps: ResumeDeps = {
     let command: Command;
     let outcomes: Record<string, ElicitationAction> = {};
     let grantAlways = async () => {};
+    let logDecisions = async () => {};
     if ("decisions" in input) {
       const built = await buildResumeCommand(agent, threadId, input.decisions);
       if (!built.ok) return built;
       command = built.command;
+      if (actor) {
+        const where = { runId: run.id, threadId };
+        logDecisions = () => logApprovalDecisions(built.decided, where, actor, alwaysAllow);
+      }
       if (alwaysAllow.length > 0) {
         const scope = { kind: "task" as const, id: run.taskName };
         const [grants, servers] = await Promise.all([
@@ -87,6 +93,8 @@ const deps: ResumeDeps = {
     return {
       ok: true,
       execute: async () => {
+        // After the claim: a second click on the same pause records nothing.
+        await logDecisions();
         await grantAlways();
         await threadRepo.clearRunError(threadId);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

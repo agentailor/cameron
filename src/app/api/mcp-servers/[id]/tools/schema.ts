@@ -14,7 +14,14 @@ export const MCPServerToolsResponse = z
 
 export const MCPServerToolsError = z
   .object({
-    error: z.enum(["not_found", "auth_required", "invalid_config", "timeout", "connect_failed"]),
+    error: z.enum([
+      "not_found",
+      "auth_required",
+      "invalid_config",
+      "timeout",
+      "connect_failed",
+      "stdio_disabled",
+    ]),
     message: z.string(),
   })
   .openapi("MCPServerToolsError");
@@ -36,6 +43,7 @@ registry.registerPath({
       description: "The server's tools",
       content: { "application/json": { schema: MCPServerToolsResponse } },
     },
+    403: { description: "Stdio servers are off on this install", ...errorBody },
     404: { description: "Server not found", ...errorBody },
     409: { description: "OAuth connection required first", ...errorBody },
     422: { description: "Server is missing its command or URL", ...errorBody },

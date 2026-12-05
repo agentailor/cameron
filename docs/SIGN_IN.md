@@ -107,6 +107,17 @@ route is closed until someone decides otherwise there.
 Everything else needs a session, including `/api/openapi`, `/api-docs`, uploaded files, the chat
 stream and a task run's resume.
 
+The open paths are still subject to the same-origin rule for requests that change something
+([REQUEST_HARDENING.md](REQUEST_HARDENING.md#same-origin-api)); none needs an exemption.
+
+## When a session ends in an open tab
+
+The first `/api` request answered `401` sends the tab to `/sign-in?next=<the page it was on>`,
+once, instead of failing quietly (`src/lib/auth/sessionExpiry.ts`). It wraps `fetch` once, when
+the app loads, so React Query, the `src/services/` wrappers and components are all covered. The
+chat's `EventSource` can't read a status code: when its connection fails it asks
+`GET /api/auth/session` (`204` signed in, `401` not), and that `401` redirects the same way.
+
 ## Development
 
 `pnpm dev` binds `127.0.0.1`, so only this machine can reach it. With **none** of the

@@ -11,6 +11,7 @@ const STATUS: Record<ServerToolsError, number> = {
   invalid_config: 422,
   timeout: 504,
   connect_failed: 502,
+  stdio_disabled: 403,
 };
 
 /** Connects to this one server on demand and lists its tools. Nothing is cached server-side. */

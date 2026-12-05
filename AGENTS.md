@@ -129,6 +129,33 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
   entry) only with `CAMERON_TRUST_PROXY=true`, else one global bucket; same rule for the IP in the
   log. Outcomes are logged (`sign_in`, `sign_in_refused`, `sign_in_failed`, `sign_out`); never
   tokens, codes or a refused email.
+- **An expired session in an open tab** goes to `/sign-in?next=<page>` once
+  (`src/lib/auth/sessionExpiry.ts`): it wraps `fetch` once at load (`providers.tsx`), so every
+  `/api` 401 is seen; the chat's `EventSource`, which can't read a status, asks
+  `GET /api/auth/session` after a dropped connection. Don't add per-call-site 401 handling.
+
+### Request hardening (v11, [docs/REQUEST_HARDENING.md](docs/REQUEST_HARDENING.md))
+
+- **Same-origin `/api`, in the proxy**: any non-GET/HEAD `/api` request, and the stream GET with
+  `decisions=`/`answers=` (it resumes the gate), is refused `403 cross_origin` unless
+  `Sec-Fetch-Site: same-origin` (or, absent, `Origin` = `CAMERON_APP_URL`'s origin; neither →
+  refused). `src/lib/security/sameOrigin.ts`, zero imports. Exemptions go in `CROSS_ORIGIN_PATHS`
+  next to `PUBLIC_PATHS` with a reason in the doc; it is empty (the callbacks are GET, the sign-in
+  form posts from `/sign-in`). In the proxy, not `requireOwner()`, because only the proxy sees the
+  method before a body is parsed, on every `/api` path.
+- **Security headers**: the proxy sets a per-request **nonce CSP** (also on the request, where
+  Next reads the nonce), HSTS only for an https app URL, and the fixed headers
+  (`src/lib/security/headers.ts`, zero imports); `next.config.ts` sets the fixed ones on what the
+  proxy skips. The root layout calls `connection()` so every page is dynamic: a prerendered page's
+  scripts would carry no nonce and be blocked. `style-src` keeps `'unsafe-inline'` (style
+  attributes), `script-src` adds `'wasm-unsafe-eval'` (Shiki), `form-action` the OIDC issuer.
+  A new third-party script, font or fetch target needs a CSP change and a browser check in a
+  production build.
+- **Off in production unless `true`** (`src/lib/config/hostedFeatures.ts`, read per request):
+  `CAMERON_API_DOCS` (`/api-docs`, `/api/openapi` → 404) and `CAMERON_ALLOW_STDIO`. Without the
+  latter, creating, switching to and enabling a stdio server is refused (`stdio_disabled`, 403,
+  explained on `/connections`), `loadDisclosureServers` leaves stored stdio servers out, and
+  `openSession` refuses to spawn one (the agent, the tools probe, the catalog refresh).
 
 ### Core Agent System
 
@@ -659,7 +686,10 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
   (→ HTTP 409); a missing row returns `null`/`false` (→ HTTP 404). Routes check return values, not
   driver error codes.
 - **`security_event` is insert-only** (v11, [docs/SECURITY_LOG.md](docs/SECURITY_LOG.md)): sign-ins,
-  revoked sessions and approval decisions. `securityEventRepository` has `record` and `list` only,
+  revoked sessions and approval decisions (one `approval_decision` per call of every resolved
+  approval: chat resume, run resume once claimed, `alwaysAllow: true` for "Always allow";
+  `logApprovalDecisions` in `src/lib/security/approvalLog.ts`, which takes the route's
+  `actorOf(headers, owner)`). `securityEventRepository` has `record` and `list` only,
   and migration `0025` adds triggers refusing UPDATE, DELETE and TRUNCATE for every role. Kinds and
   each kind's `detail` are a closed catalog (`src/lib/security/events.ts`, imports only zod,
   strict schemas, size-capped): no secrets, tokens, email contents or figures. Not granted to
@@ -859,6 +889,9 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
 
 - **Every handler starts with `requireOwner()`** (see "Owner sign-in"); a new route fails
   `routeProtection.test.ts` until it does or is exempted there with a reason
+- **A state-changing request must be same-origin** (the proxy, "Request hardening"): test an
+  unsafe route by hand with `-H "Sec-Fetch-Site: same-origin"`. A route the gate resumes on a GET
+  must be added to `needsSameOrigin`
 - Stream endpoints use `dynamic = "force-dynamic"` and `runtime = "nodejs"`
 - Query params for streaming: `content`, `threadId`, `model`, `provider`, `decisions`
   (deliberately NO approval-bypass param — see the approval workflow above). A task run's thread
