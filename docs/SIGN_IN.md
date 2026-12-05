@@ -24,8 +24,10 @@ addresses in the server's environment.
    The client needs the `openid` and `email` scopes, and the provider must put `email` and
    `email_verified` in the **ID token** (most do when `email` is requested). Cameron uses PKCE
    (S256), `state` and `nonce` on every sign-in; a provider that supports PKCE needs no extra
-   setting. The client secret is sent with HTTP Basic, or in the request body when the provider
-   lists only `client_secret_post`.
+   setting. The client secret is sent in the request body (`client_secret_post`) whenever the
+   provider lists that method, and with HTTP Basic otherwise. Basic, as `openid-client` builds it,
+   percent-encodes every `-`, `.` and `_` in the client id and secret, as the OAuth spec allows;
+   Google doesn't decode them and answers `invalid_client`, "The OAuth client was not found".
 
 2. **Set the variables** (`.env` for compose, or the server's environment):
 
