@@ -1054,6 +1054,10 @@ pnpm db:studio           # Drizzle Studio (database UI)
 # Files
 pnpm files:orphans       # list uploads nothing references (dry run); --delete removes them
 
+# Backups — the database and the files (see docs/DEPLOYING.md#backups)
+pnpm backup              # production by default; --stack dev for the dev stack
+pnpm backup:restore <folder>  # restore drill into a scratch stack, checked; --into dev
+
 # Evals — slow, paid, non-deterministic (see eval/README.md)
 docker compose -f compose.eval.yaml up -d
 pnpm eval
