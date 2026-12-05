@@ -5,6 +5,7 @@
 //   pnpm backup:restore backups/production-20261205-102030              # scratch, removed after
 //   pnpm backup:restore backups/production-20261205-102030 --keep       # scratch, left running
 //   pnpm backup:restore backups/dev-20261205-102030 --into dev          # REPLACES the dev data
+//   (a production backup goes into dev only with --allow-production-data)
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,6 +21,7 @@ import {
   parseArgs,
   readComposeImages,
   requireLocalImage,
+  restoreRefusal,
   sha256File,
   userArgs,
 } from "./lib.mjs";
@@ -260,6 +262,8 @@ async function main() {
     throw new Error(`${dir} has no readable manifest.json: not a complete backup.`);
   }
   if (manifest.format !== 1) throw new Error(`Unknown backup format ${manifest.format}.`);
+  const refusal = restoreRefusal(manifest, into, flags);
+  if (refusal) throw new Error(refusal);
 
   console.log(`Checking the backup of the ${manifest.stack} stack from ${manifest.createdAt} …`);
   await verifyBackup(dir, manifest);

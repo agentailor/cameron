@@ -10,6 +10,7 @@ import {
   envFromInspect,
   mcHost,
   parseArgs,
+  restoreRefusal,
   stamp,
 } from "./lib.mjs";
 
@@ -112,5 +113,22 @@ describe("helpers", () => {
 
   it("percent-encodes credentials in an mc host", () => {
     expect(mcHost("minio", "u@s", "p/w:d")).toBe("http://u%40s:p%2Fw%3Ad@minio:9000");
+  });
+});
+
+describe("restoreRefusal", () => {
+  const production = { stack: "production" };
+
+  it("refuses a production backup into dev without the explicit flag", () => {
+    expect(restoreRefusal(production, "dev", {})).toMatch(/every interface/);
+  });
+
+  it("allows it with --allow-production-data", () => {
+    expect(restoreRefusal(production, "dev", { "allow-production-data": true })).toBeNull();
+  });
+
+  it("allows a production backup into scratch, and a dev backup into dev", () => {
+    expect(restoreRefusal(production, "scratch", {})).toBeNull();
+    expect(restoreRefusal({ stack: "dev" }, "dev", {})).toBeNull();
   });
 });

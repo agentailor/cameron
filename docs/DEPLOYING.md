@@ -204,15 +204,21 @@ pnpm backup:restore backups/production-20261205-102030
 
 It ends with `Restore drill passed: …` or names each table and file that doesn't match, and exits
 non-zero. `--into dev` restores into the dev stack instead, so you can open the restored data in
-the app with `pnpm dev`; it **replaces** the dev database (files are added, not replaced).
+the app with `pnpm dev`; it **replaces** the dev database (files are added, not replaced). It
+refuses a backup of production unless you add `--allow-production-data`: the dev stack publishes
+Postgres (5544) and MinIO (9100/9101) on every interface with the default `password` /
+`minioadmin` credentials, so your real records would be on the network. Use the private scratch
+drill for those.
 
 **It never restores into production.** There is no flag for that: replacing production is the
 steps below, run by hand.
 
 ### Restoring production
 
-This replaces the production database with the backup's: everything written since is lost. Run
-the drill on the backup first, then:
+This replaces the production database with the backup's: everything written since is lost. That
+includes the security log, which rolls back to the backup's point: events after it are lost, so
+keep the current log (the fresh `pnpm backup` in step 1) if you need it. Run the drill on the
+backup first, then:
 
 1. **Back up what is there now**, in case you need it back: `pnpm backup`.
 2. **Stop the app**, keeping the database and MinIO running:

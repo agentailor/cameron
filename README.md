@@ -29,7 +29,8 @@ the **reader**, a developer learning agent engineering by running Cameron agains
 
 1. **Cameron never moves money or mutates financial records without explicit human approval.**
 2. **Every capability passes the same approval gate** — built-in, skill, connector, or
-   self-written. No exceptions, no allowlist.
+   self-written. No exceptions: only reads that change nothing run freely, and a write runs
+   without asking only where the owner granted it ahead of time, for one task or for email.
 3. **All financial data stays on infrastructure the owner controls.**
 
 These aren't aspirations. Rule 1 is enforced by a human-in-the-loop interrupt in the graph; rule 2

@@ -250,3 +250,19 @@ export function userArgs() {
     ? ["--user", `${process.getuid()}:${process.getgid()}`]
     : [];
 }
+
+/**
+ * Why a restore into `into` is refused, or null. The dev stack publishes Postgres and MinIO on
+ * every interface with default credentials, so production records go there only when asked.
+ */
+export function restoreRefusal(manifest, into, flags) {
+  if (into === "dev" && manifest.stack === "production" && !flags["allow-production-data"]) {
+    return (
+      "This is a backup of PRODUCTION, and the dev stack publishes Postgres (5544) and MinIO " +
+      "(9100/9101) on every interface with default credentials: restoring it there would put " +
+      "your real records on the network. Run the drill without --into dev, in a private scratch " +
+      "stack. If you really want it in dev, add --allow-production-data."
+    );
+  }
+  return null;
+}
