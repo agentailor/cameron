@@ -448,3 +448,23 @@ export const securityEvents = pgTable(
   },
   (table) => [index("security_event_occurred_at_idx").on(table.occurredAt, table.id)],
 );
+
+/**
+ * The owner's sign-in sessions. Only a hash of each token is stored; the cookie holds the token.
+ * docs/SIGN_IN.md.
+ */
+export const ownerSessions = pgTable(
+  "owner_session",
+  {
+    id: text("id").primaryKey(),
+    tokenHash: text("token_hash").notNull(),
+    ownerEmail: text("owner_email").notNull(),
+    createdAt: timestamp("created_at", { precision: 3, mode: "string" }).notNull(),
+    lastSeenAt: timestamp("last_seen_at", { precision: 3, mode: "string" }).notNull(),
+    expiresAt: timestamp("expires_at", { precision: 3, mode: "string" }).notNull(),
+    revokedAt: timestamp("revoked_at", { precision: 3, mode: "string" }),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+  },
+  (table) => [uniqueIndex("owner_session_token_hash_key").on(table.tokenHash)],
+);
