@@ -11,6 +11,10 @@ the same shape.
 | Interactive explorer (Scalar) | `http://localhost:3100/api-docs`    |
 | Raw OpenAPI 3.1 JSON          | `http://localhost:3100/api/openapi` |
 
+Both need the owner signed in, like every route ([SIGN_IN.md](SIGN_IN.md)); in development without
+sign-in configured they open from this machine. A new route must call `requireOwner()` or
+`routeProtection.test.ts` fails.
+
 The spec is generated at request time from the per-route Zod schemas — there is no build step and
 no static file to keep in sync.
 
@@ -71,5 +75,7 @@ curl http://localhost:3100/api/openapi -o openapi.json
 npx @redocly/cli lint openapi.json   # uses redocly.yaml at the repo root
 ```
 
-`redocly.yaml` disables a few rules that reflect deliberate template choices (no API auth; the
-OAuth callback returns only a 302 redirect).
+With sign-in on, the `curl` needs your session cookie (`-b "__Host-cameron_session=..."`), or run
+it against a dev server without sign-in. `redocly.yaml` disables a few rules that reflect deliberate
+template choices (the spec declares no security scheme: the session cookie is not part of the API
+contract; the OAuth callback returns only a 302 redirect).

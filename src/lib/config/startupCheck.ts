@@ -3,6 +3,7 @@
  * See docs/DEPLOYING.md ("Refusing to start").
  */
 import { SECRET_KEY_ENV, parseKey } from "../crypto/secretBox";
+import { findSignInProblems } from "../auth/config";
 import { APP_URL_ENV, LEGACY_APP_URL_ENV, parseAppUrl } from "./app-url";
 
 type Env = Record<string, string | undefined>;
@@ -93,8 +94,16 @@ function s3Credentials(env: Env): StartupProblem[] {
   });
 }
 
+/** Owner sign-in: without it, anyone who reaches the URL could use Cameron. docs/SIGN_IN.md. */
+function signIn(env: Env): StartupProblem[] {
+  return findSignInProblems(env).map((p) => ({
+    variable: p.variable,
+    message: `${p.variable} ${p.message}`,
+  }));
+}
+
 /** Every check, in the order the problems are listed. */
-const CHECKS: Check[] = [secretKey, appUrl, databaseUrl, s3Credentials];
+const CHECKS: Check[] = [secretKey, appUrl, databaseUrl, s3Credentials, signIn];
 
 /** Every reason production would refuse to start, all at once. Empty means it can start. */
 export function findStartupProblems(env: Env): StartupProblem[] {

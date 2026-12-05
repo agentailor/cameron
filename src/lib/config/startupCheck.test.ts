@@ -7,6 +7,10 @@ const GOOD = {
   DATABASE_URL: "postgresql://user:s3cret-pw@db-prod:5432/mydb",
   S3_ACCESS_KEY_ID: "cameron",
   S3_SECRET_ACCESS_KEY: "a-long-random-secret",
+  CAMERON_OIDC_ISSUER: "https://id.example.com",
+  CAMERON_OIDC_CLIENT_ID: "cameron",
+  CAMERON_OIDC_CLIENT_SECRET: "client-secret",
+  CAMERON_OWNERS: "owner@example.com",
 };
 
 const variables = (env: Record<string, string | undefined>) =>
@@ -24,7 +28,24 @@ describe("findStartupProblems", () => {
       "DATABASE_URL",
       "S3_ACCESS_KEY_ID",
       "S3_SECRET_ACCESS_KEY",
+      "CAMERON_OIDC_ISSUER",
+      "CAMERON_OIDC_CLIENT_ID",
+      "CAMERON_OIDC_CLIENT_SECRET",
+      "CAMERON_OWNERS",
     ]);
+  });
+
+  it("refuses to start without owner sign-in", () => {
+    expect(variables({ ...GOOD, CAMERON_OWNERS: undefined })).toEqual(["CAMERON_OWNERS"]);
+    expect(variables({ ...GOOD, CAMERON_OWNERS: "owner@example.com, not-an-email" })).toEqual([
+      "CAMERON_OWNERS",
+    ]);
+    expect(variables({ ...GOOD, CAMERON_OIDC_ISSUER: "http://id.example.com" })).toEqual([
+      "CAMERON_OIDC_ISSUER",
+    ]);
+    const [problem] = findStartupProblems({ ...GOOD, CAMERON_OIDC_CLIENT_SECRET: " " });
+    expect(problem.message).toMatch(/^CAMERON_OIDC_CLIENT_SECRET is not set/);
+    expect(problem.composeVariable).toBeUndefined();
   });
 
   it("refuses a missing or malformed secret key", () => {
