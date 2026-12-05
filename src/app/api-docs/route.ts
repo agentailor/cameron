@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Interactive API explorer at /api-docs, rendering the spec served by /api/openapi.
 const reference = ApiReference({
   url: "/api/openapi",
-  pageTitle: "LangGraph Next.js Agent API",
+  pageTitle: "Cameron AI API",
 });
 
 export async function GET() {
