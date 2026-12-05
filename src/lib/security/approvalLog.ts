@@ -18,6 +18,8 @@ export interface ApprovalActor {
 export interface DecidedCall {
   name: string;
   decision: ApprovalDecision;
+  /** A denial that came with the owner's reason. The text itself is never logged. */
+  withReason?: boolean;
 }
 
 export function actorOf(headers: Headers, owner: { sessionId: string | null }): ApprovalActor {
@@ -41,6 +43,7 @@ export function approvalEvents(
       tool: call.name,
       decision: call.decision,
       ...(call.decision === "allow" && alwaysAllow.includes(call.name) && { alwaysAllow: true }),
+      ...(call.decision === "deny" && call.withReason && { withReason: true }),
       ...(where.threadId && { threadId: where.threadId }),
       ...(where.runId && { runId: where.runId }),
     },

@@ -48,6 +48,8 @@ export const SECURITY_EVENT_DETAILS = {
       decision: z.enum(["allow", "deny"]),
       /** The owner also chose "Always allow for this task": the tool is granted from now on. */
       alwaysAllow: z.literal(true).optional(),
+      /** A denial with the owner's reason; the reason itself stays out of the log. */
+      withReason: z.literal(true).optional(),
       threadId: id.optional(),
       runId: id.optional(),
     })

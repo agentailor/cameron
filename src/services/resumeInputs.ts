@@ -1,5 +1,5 @@
 import type { Command } from "@langchain/langgraph";
-import type { ApprovalDecision } from "@/types/message";
+import { parseDecision, type DecisionInput } from "@/lib/agent/denyReason";
 import type { DecidedCall } from "@/lib/security/approvalLog";
 import type { ElicitationAction, ElicitationAnswers } from "@/lib/mcp/elicitation";
 import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
@@ -41,7 +41,7 @@ export async function pendingElicitationsOf(agent: Agent, threadId: string) {
 export async function buildResumeCommand(
   agent: Agent,
   threadId: string,
-  decisions: Record<string, ApprovalDecision>,
+  decisions: Record<string, DecisionInput>,
 ): Promise<
   | { ok: true; command: Command; approved: string[]; decided: DecidedCall[] }
   | { ok: false; error: string }
@@ -50,10 +50,18 @@ export async function buildResumeCommand(
   const batch = readPendingBatch(snapshot);
   const resolved = resolveDecisions({ ...batch, decisions });
   if (!resolved.ok) return resolved;
+  // Resolved, so every decision parses.
+  const read = (id: string) =>
+    parseDecision(decisions[id]) as { decision: "allow" | "deny"; reason?: string };
   // The tools the owner approved, held back or not: what "always allow" may name.
-  const approved = batch.pausedCalls.filter((c) => decisions[c.id] === "allow").map((c) => c.name);
-  // Each paused call with the owner's own decision, for the security log.
-  const decided = batch.pausedCalls.map((c) => ({ name: c.name, decision: decisions[c.id] }));
+  const approved = batch.pausedCalls
+    .filter((c) => read(c.id).decision === "allow")
+    .map((c) => c.name);
+  // Each paused call with the owner's own decision, for the security log (never the reason).
+  const decided = batch.pausedCalls.map((c): DecidedCall => {
+    const { decision, reason } = read(c.id);
+    return { name: c.name, decision, ...(reason && { withReason: true }) };
+  });
   return { ok: true, command: toResumeCommand(resolved.decisions), approved, decided };
 }
 

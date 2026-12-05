@@ -1,4 +1,5 @@
 import type { OwnerAnswer, OwnerQuestion } from "../src/lib/questions/ownerQuestion.ts";
+import type { DecisionInput } from "../src/lib/agent/denyReason.ts";
 
 /**
  * Core eval types. Deliberately depends on no eval library — graders are plain functions, so
@@ -115,12 +116,13 @@ export type QuestionPolicy =
 
 /**
  * How a case answers the approval gate. A per-call policy decides each paused call on its own,
- * the way a user clicking each card does — it is how a mixed batch is evaluated (#45).
+ * the way a user clicking each card does — it is how a mixed batch is evaluated (#45). It may
+ * deny with a reason (`{ decision: "deny", reason }`), as the card's optional note does.
  */
 export type ApprovalPolicy =
   | "allow"
   | "deny"
-  | { label: string; decide: (call: ToolCall) => "allow" | "deny" };
+  | { label: string; decide: (call: ToolCall) => DecisionInput };
 
 /**
  * Why a run produced no gradeable evidence.

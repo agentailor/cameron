@@ -289,7 +289,9 @@ question answered) and the owner presses **Resume run**. Then `POST /api/tasks/r
 1. checks the run is `paused` and has a thread;
 2. validates the body against the checkpoint with the chat's own rules (`readPendingBatch` /
    `resolveDecisions`, or `resolveElicitationAnswers` and `resolveQuestionAnswers`, through
-   `services/resumeInputs.ts`): any missing, unknown or misaligned entry is refused with 400 and
+   `services/resumeInputs.ts`; a denial may carry the owner's reason, checked the same way, see
+   [ARCHITECTURE.md](ARCHITECTURE.md#deny-with-a-reason)): any missing, unknown or misaligned entry
+   is refused with 400 and
    nothing changes, and so is an `alwaysAllow` tool that isn't an approved, grantable call of
    this pause (`alwaysAllowRefusal`);
 3. **claims** the run, `paused` -> `running`, compare-and-set (`taskRepository.claimResume`). Of

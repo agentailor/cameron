@@ -1,3 +1,4 @@
+import type { DecisionInput } from "@/lib/agent/denyReason";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { tool } from "@langchain/core/tools";
@@ -88,7 +89,7 @@ async function pausedAgent() {
   const batch = readPendingBatch((await agent.graph.getState(config)) as GraphSnapshot);
   expect(batch.pausedCalls.map((c) => c.id)).toEqual(["write-1"]);
 
-  async function resume(decision: "allow" | "deny") {
+  async function resume(decision: DecisionInput) {
     const resolved = resolveDecisions({ ...batch, decisions: { "write-1": decision } });
     if (!resolved.ok) throw new Error(resolved.error);
     return agent.invoke(toResumeCommand(resolved.decisions), config);
@@ -115,6 +116,18 @@ describe("resuming the approval gate", () => {
     expect(unansweredCalls(last)).toEqual([]);
     const answer = last.find((m) => ToolMessage.isInstance(m) && m.tool_call_id === "write-1");
     expect(answer?.content).toBe(DENIED_MESSAGE);
+  });
+
+  it("a denial with a reason gives the model the owner's reason on that call", async () => {
+    const { model, writes, resume } = await pausedAgent();
+    await resume({ decision: "deny", reason: "Wrong category, it's Groceries" });
+
+    expect(writes).toEqual([]);
+    const last = model.seen.at(-1)!;
+    const answer = last.find((m) => ToolMessage.isInstance(m) && m.tool_call_id === "write-1");
+    expect(answer?.content).toBe(
+      `${DENIED_MESSAGE} The user's reason: "Wrong category, it's Groceries"`,
+    );
   });
 
   it("no resume path builds its own Command", async () => {

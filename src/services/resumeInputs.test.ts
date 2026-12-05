@@ -117,5 +117,15 @@ describe("buildResumeCommand", () => {
       { name: "log_expense", decision: "allow" },
       { name: "create_category", decision: "deny" },
     ]);
+    // A reason is flagged for the log, never carried into it.
+    const reasoned = await buildResumeCommand(agent, "t1", {
+      c1: "deny",
+      c2: { decision: "deny", reason: "Use Pet care" },
+    });
+    expect(reasoned.ok && reasoned.decided).toEqual([
+      { name: "log_expense", decision: "deny" },
+      { name: "create_category", decision: "deny", withReason: true },
+    ]);
+    expect(reasoned.ok && reasoned.approved).toEqual([]);
   });
 });

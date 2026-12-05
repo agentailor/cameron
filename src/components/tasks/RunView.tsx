@@ -43,6 +43,7 @@ import { QuestionCard } from "@/components/QuestionCard";
 import { PageBar, Panel, RUN_STATUS, Status, monoLabel, panelBlock } from "@/components/ui/panel";
 import { WaitingHeading, decisionButton } from "@/components/ui/approvalCard";
 import { RunWrites } from "./RunWrites";
+import { toWireDecision } from "@/lib/agent/denyReason";
 
 /**
  * One task run: its report, what it waits on, and its transcript folded. A paused run is resumed
@@ -179,7 +180,7 @@ export function RunView({ runId }: { runId: string }) {
     onApprove: (id) => record(id, "allow"),
     onApproveAlways: (id) => record(id, "allow", true),
     canAlwaysAllow: (name) => data.alwaysAllowable.includes(name),
-    onDeny: (id) => record(id, "deny"),
+    onDeny: (id, reason) => record(id, "deny", false, reason),
     onUndo: (id) =>
       setDecisions((d) => {
         const rest = { ...d };
@@ -187,9 +188,13 @@ export function RunView({ runId }: { runId: string }) {
         return rest;
       }),
   };
-  function record(id: string, decision: ApprovalDecision, always = false) {
+  function record(id: string, decision: ApprovalDecision, always = false, reason?: string) {
     if (sending) return;
-    setDecisions((d) => ({ ...d, [id]: { decision, sent: false, ...(always && { always }) } }));
+    const note = decision === "deny" ? reason?.trim() : undefined;
+    setDecisions((d) => ({
+      ...d,
+      [id]: { decision, sent: false, ...(always && { always }), ...(note && { reason: note }) },
+    }));
   }
 
   const elicitationCallbacks: ElicitationCallbacks = {
@@ -233,7 +238,9 @@ export function RunView({ runId }: { runId: string }) {
           }),
         }
       : {
-          decisions: Object.fromEntries(callIds.map((id) => [id, decisions[id].decision])),
+          decisions: Object.fromEntries(
+            callIds.map((id) => [id, toWireDecision(decisions[id].decision, decisions[id].reason)]),
+          ),
           ...(alwaysAllow.length > 0 && { alwaysAllow }),
         };
     const result = await resumeRun(runId, body);

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Check, CheckCheck, X } from "lucide-react";
 import type {
   ElicitationCallbacks,
@@ -16,6 +16,7 @@ import { isGatedTool } from "@/lib/agent/gatedTools";
 import {
   ApprovalCard,
   DecisionRecord,
+  DenyReasonForm,
   decisionButton,
   recordLink,
   quietDecisionButton,
@@ -96,6 +97,14 @@ const ApprovalGate = ({
   const onApproveAlways = callbacks.canAlwaysAllow?.(activity.name)
     ? callbacks.onApproveAlways
     : undefined;
+  // Deny opens the optional reason; backing out returns focus to the Deny button.
+  const [denying, setDenying] = useState(false);
+  const denyButton = useRef<HTMLButtonElement>(null);
+  const wasDenying = useRef(false);
+  useEffect(() => {
+    if (wasDenying.current && !denying) denyButton.current?.focus();
+    wasDenying.current = denying;
+  }, [denying]);
 
   if (recorded) {
     const allowed = recorded.decision === "allow";
@@ -103,6 +112,7 @@ const ApprovalGate = ({
       <DecisionRecord
         ok={allowed && !recorded.heldBack}
         label={recorded.heldBack ? "Approved, not run" : allowed ? "Approved" : "Denied"}
+        note={allowed ? undefined : recorded.reason}
         detail={
           <>
             <span className="font-mono text-xs">{activity.name}</span> ·{" "}
@@ -138,42 +148,54 @@ const ApprovalGate = ({
       {/* Never collapsed — the arguments ARE the thing being approved. */}
       <ToolArgs toolName={activity.name} args={activity.args} gate preview={activity.preview} />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => callbacks.onApprove(activity.callId)}
-          className={decisionButton}
-        >
-          <Check className="h-3.5 w-3.5" aria-hidden />
-          Approve
-        </button>
-        {onApproveAlways && (
+      {denying ? (
+        <DenyReasonForm
+          onDeny={(reason) => {
+            wasDenying.current = false;
+            setDenying(false);
+            callbacks.onDeny(activity.callId, reason);
+          }}
+          onCancel={() => setDenying(false)}
+        />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => onApproveAlways(activity.callId)}
-            title={`Approve, and let ${activity.name} run without asking in this task's runs, this one included. Undo on the task's page.`}
+            onClick={() => callbacks.onApprove(activity.callId)}
+            className={decisionButton}
+          >
+            <Check className="h-3.5 w-3.5" aria-hidden />
+            Approve
+          </button>
+          {onApproveAlways && (
+            <button
+              type="button"
+              onClick={() => onApproveAlways(activity.callId)}
+              title={`Approve, and let ${activity.name} run without asking in this task's runs, this one included. Undo on the task's page.`}
+              className={quietDecisionButton}
+            >
+              <CheckCheck className="h-3.5 w-3.5" aria-hidden />
+              Always allow for this task
+            </button>
+          )}
+          <button
+            ref={denyButton}
+            type="button"
+            onClick={() => setDenying(true)}
             className={quietDecisionButton}
           >
-            <CheckCheck className="h-3.5 w-3.5" aria-hidden />
-            Always allow for this task
+            <X className="h-3.5 w-3.5" aria-hidden />
+            Deny
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => callbacks.onDeny(activity.callId)}
-          className={quietDecisionButton}
-        >
-          <X className="h-3.5 w-3.5" aria-hidden />
-          Deny
-        </button>
-        <span className="text-decision-foreground ml-auto text-xs">
-          {batched
-            ? "nothing runs until every call here is decided · a denial sends them all back"
-            : writes
-              ? "nothing is written until you approve"
-              : "nothing runs until you approve"}
-        </span>
-      </div>
+          <span className="text-decision-foreground ml-auto text-xs">
+            {batched
+              ? "nothing runs until every call here is decided · a denial sends them all back"
+              : writes
+                ? "nothing is written until you approve"
+                : "nothing runs until you approve"}
+          </span>
+        </div>
+      )}
     </ApprovalCard>
   );
 };

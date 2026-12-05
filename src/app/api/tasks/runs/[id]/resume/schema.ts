@@ -37,7 +37,8 @@ export const ResumeRunRequest = z
   ])
   .openapi("ResumeRunRequest", {
     description:
-      "`decisions`: every pending call id to allow or deny. `alwaysAllow`: tools of approved " +
+      "`decisions`: every pending call id to allow or deny, a denial optionally with the " +
+      "owner's reason (`ApprovalDecision`). `alwaysAllow`: tools of approved " +
       "calls to grant the task from now on, this run included (a task's runs only). `answers`: every waiting server " +
       "request, by interrupt id then request key. `questions`: every waiting question from " +
       "Cameron, by interrupt id: an option (`choice`), the owner's own `text`, or `decline`. " +

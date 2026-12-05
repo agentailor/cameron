@@ -126,6 +126,22 @@ describe("createResumer", () => {
   });
 });
 
+describe("a denial's reason", () => {
+  it("reaches the check unchanged, and a refused one leaves the run paused", async () => {
+    const withReason = {
+      decisions: { call_1: { decision: "deny" as const, reason: "x".repeat(501) } },
+    };
+    const { deps, execute } = fakeDeps(paused, {
+      prepare: vi.fn(async () => ({ ok: false as const, error: "A reason is at most 500" })),
+    });
+    const result = await createResumer(deps).resume("run-1", withReason);
+    expect(deps.prepare).toHaveBeenCalledWith(expect.anything(), withReason, undefined);
+    expect(result).toMatchObject({ ok: false, code: "refused" });
+    expect(deps.claim).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
+});
+
 describe("ResumeRunRequest", () => {
   it("takes decisions or answers, never both and never neither", () => {
     const answers = { answers: { "int-1": { q: { action: "decline" } } } };
@@ -135,6 +151,19 @@ describe("ResumeRunRequest", () => {
     expect(ResumeRunRequest.safeParse({}).success).toBe(false);
     expect(ResumeRunRequest.safeParse({ decisions: {} }).success).toBe(false);
     expect(ResumeRunRequest.safeParse({ decisions: { call_1: "maybe" } }).success).toBe(false);
+  });
+
+  it("takes a denial with a reason, and refuses a reason on an approval", () => {
+    const withReason = { decisions: { call_1: { decision: "deny", reason: "Groceries" } } };
+    expect(ResumeRunRequest.safeParse(withReason).success).toBe(true);
+    expect(
+      ResumeRunRequest.safeParse({ decisions: { call_1: { decision: "allow", reason: "x" } } })
+        .success,
+    ).toBe(false);
+    expect(
+      ResumeRunRequest.safeParse({ decisions: { call_1: { decision: "deny", note: "x" } } })
+        .success,
+    ).toBe(false);
   });
 
   it("takes question answers alone or with a server's answers, never with decisions", () => {

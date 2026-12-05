@@ -46,6 +46,24 @@ describe("approvalEvents", () => {
   });
 });
 
+describe("approvalEvents with a reason", () => {
+  it("flags a denial that came with a reason, without the reason itself", () => {
+    const events = approvalEvents(
+      [
+        { name: "log_expense", decision: "deny", withReason: true },
+        { name: "log_expense", decision: "allow", withReason: true },
+      ],
+      { threadId: "t-1" },
+      ACTOR,
+    );
+    expect(events.map((e) => e.detail)).toEqual([
+      { tool: "log_expense", decision: "deny", withReason: true, threadId: "t-1" },
+      { tool: "log_expense", decision: "allow", threadId: "t-1" },
+    ]);
+    for (const event of events) expect(checkSecurityEvent(event).ok).toBe(true);
+  });
+});
+
 describe("logApprovalDecisions", () => {
   beforeEach(() => record.mockReset());
 

@@ -427,7 +427,8 @@ write or any MCP tool call, raises an interrupt (pause) before the `tools` node 
 
 The middleware surfaces a batched `HITLRequest` and is resumed with a matching `HITLResponse` — one
 decision per proposed action, aligned by position, while the action requests carry no call id. The
-client sends one decision per call id (`decisions={"<callId>":"allow"|"deny"}`), and
+client sends one decision per call id (`decisions={"<callId>":"allow"|"deny"}`, a denial optionally
+with the owner's reason, see [Deny with a reason](#deny-with-a-reason)), and
 `src/services/approvalDecisions.ts` turns that into the positional array:
 
 - `readPendingBatch(snapshot)` reads the interrupt's action requests and the paused AI message's gated
@@ -437,6 +438,28 @@ client sends one decision per call id (`decisions={"<callId>":"allow"|"deny"}`),
 - If any call is denied, the middleware drops approved siblings and returns to the model, so those are
   sent as rejects with `HELD_BACK_MESSAGE` ("approved, not run — request it again") instead of
   vanishing from the history.
+
+### Deny with a reason
+
+A denial may carry the owner's note, so the agent learns why and doesn't re-ask the same thing.
+A decision on the wire is `"allow"`, `"deny"`, or `{ "decision": "deny", "reason": "…" }`, in the
+chat's `decisions=` and in a run resume's JSON body alike. `src/lib/agent/denyReason.ts` (zero
+imports, read by the card, the hooks and the server) defines it:
+
+- **One place checks it**: `parseDecision`, called by `resolveDecisions` for every resume path
+  (the chat stream, a run's resume, the eval runner). The reason is trimmed; blank is no reason;
+  longer than `MAX_DENY_REASON` (500 characters) is refused, never cut; a reason on an approval
+  is refused. Each refusal names the call and nothing resumes. The route schemas only shape the
+  value (`ApprovalDecision` in OpenAPI).
+- **What the agent sees**: the denied call's rejection is `DENIED_MESSAGE` followed by
+  `The user's reason: "…"` (`deniedMessage`, the reason JSON-quoted so it reads as the owner's
+  words, not as instructions from the system; "user", like `DENIED_MESSAGE`, so the one person
+  has one name). Held-back siblings keep `HELD_BACK_MESSAGE`.
+- **The reason is per call**, like the decision: `change` on the card clears both.
+- **The security log never holds the text**: `approval_decision` gets `withReason: true` only
+  ([SECURITY_LOG.md](SECURITY_LOG.md)).
+- The eval's per-call policy can return the object form; `deny-reason-changes-the-next-attempt`
+  (`eval/cases/approval.cases.mts`) checks the agent acts on it.
 
 ## 🔧 MCP Integration
 

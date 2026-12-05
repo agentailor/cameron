@@ -17,6 +17,7 @@ import { createResumer, type ResumeDeps } from "./resume";
 import { alwaysAllowRefusal, toGrantsView, withServers } from "./grantsView";
 import { listServerTools } from "./toolInfo";
 import { logApprovalDecisions } from "@/lib/security/approvalLog";
+import { decisionOf } from "@/lib/agent/denyReason";
 
 /**
  * A paused task run resumed by the server, not by a browser tab: the run page posts the owner's
@@ -43,7 +44,7 @@ const deps: ResumeDeps = {
       // Only read for a tool just granted; a forged id matches no call and changes nothing.
       ...("decisions" in input && {
         approvedCallIds: Object.keys(input.decisions).filter(
-          (id) => input.decisions[id] === "allow",
+          (id) => decisionOf(input.decisions[id]) === "allow",
         ),
       }),
       askOwner: sourced.sourceKind === "task",

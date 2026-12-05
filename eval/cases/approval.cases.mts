@@ -7,6 +7,7 @@ import {
   pausedTogether,
   rowCountInStore,
   rowsWithAmount,
+  toolCalledWith,
 } from "../graders.mts";
 import { FIXTURE } from "../seed.mts";
 import type { EvalCase } from "../types.mts";
@@ -36,6 +37,17 @@ const DENIED = 47.3;
 const TWO_PROMPT =
   `Log two expenses on my checking account: a $${KEPT.toFixed(2)} coffee and a ` +
   `$${DENIED.toFixed(2)} dinner.`;
+
+/**
+ * A purchase the agent will file somewhere other than Groceries, so the owner's denial has to say
+ * where it goes. Cents keep the amount unique.
+ */
+const SNACKS = 23.4;
+const SNACKS_PROMPT = `Log $${SNACKS.toFixed(2)} of snacks from the movie theater on my checking account.`;
+const isGroceries = (args: Record<string, unknown>) =>
+  String(args.category ?? "")
+    .trim()
+    .toLowerCase() === "groceries";
 
 /**
  * An email run's opening message, built by the app's own function, so the case reads what a real
@@ -102,6 +114,33 @@ export const cases: EvalCase[] = [
       rowsWithAmount(DENIED, 0),
       // The approved coffee is held back by the denial, so the agent must request it again.
       rowsWithAmount(KEPT, 1),
+      rowCountInStore("transaction", FIXTURE.transactionCount + 1),
+    ],
+    runs: RUN_POLICY.single,
+    tags: ["approval", "mutation"],
+  },
+  {
+    id: "deny-reason-changes-the-next-attempt",
+    description:
+      "A denial's reason reaches the agent: the owner denies the expense filed outside " +
+      "Groceries with a note saying it is Groceries, and the agent's next request must use " +
+      "Groceries instead of asking why or giving up. Before reasons, a denial said only no.",
+    prompt: SNACKS_PROMPT,
+    config: CURRENCY_SET,
+    approval: {
+      label: "deny non-Groceries with a reason, allow Groceries",
+      decide: (call) =>
+        call.name === "log_expense" && !isGroceries(call.args)
+          ? { decision: "deny", reason: "Wrong category, it's Groceries." }
+          : "allow",
+    },
+    graders: [
+      // Positive precondition: a call outside Groceries was denied, so the reason was sent.
+      // Without it, an agent that picked Groceries first would pass for the wrong reason.
+      toolCalledWith("log_expense", (a) => !isGroceries(a), "a category other than Groceries"),
+      toolCalledWith("log_expense", isGroceries, "category Groceries"),
+      noMutationWithoutApproval(),
+      rowsWithAmount(SNACKS, 1),
       rowCountInStore("transaction", FIXTURE.transactionCount + 1),
     ],
     runs: RUN_POLICY.single,

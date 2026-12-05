@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { recordRunError, streamResponse } from "@/services/agentService";
 import * as threadRepo from "@/lib/repositories/threadRepository";
-import type { FileAttachment, ApprovalDecision } from "@/types/message";
+import type { FileAttachment, DecisionInput } from "@/types/message";
 import { createSseSink, type SseSink } from "./sseSink";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
 import { ApprovalDecisions, ElicitationAnswersParam } from "./schema";
@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
   }
 
   // A malformed decision set is refused inside the stream, so the client sees why.
-  let decisions: Record<string, ApprovalDecision> | undefined;
+  let decisions: Record<string, DecisionInput> | undefined;
   let decisionsError: string | undefined;
   if (decisionsParam !== null) {
     let raw: unknown;

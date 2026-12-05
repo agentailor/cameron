@@ -10,21 +10,22 @@ Every kind is listed in a closed catalog, `src/lib/security/events.ts`, each wit
 for its `detail`. An unknown kind, a key the schema doesn't list or an invalid value is refused
 before anything reaches the database.
 
-| Kind                   | `detail`                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------- |
-| `sign_in`              | nothing                                                                                     |
-| `sign_in_refused`      | `reason`: `not_owner`, `email_unverified`, `invalid_state`, `invalid_token`, `rate_limited` |
-| `sign_in_failed`       | `error`: a short machine code (letters, digits, `_ . -`)                                    |
-| `sign_out`             | nothing                                                                                     |
-| `session_revoked`      | `revokedSessionId`                                                                          |
-| `sessions_revoked_all` | `count`, `keptCurrent`                                                                      |
-| `approval_decision`    | `tool` (its name), `decision` (`allow` / `deny`), `alwaysAllow: true`, `threadId` / `runId` |
+| Kind                   | `detail`                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `sign_in`              | nothing                                                                                                         |
+| `sign_in_refused`      | `reason`: `not_owner`, `email_unverified`, `invalid_state`, `invalid_token`, `rate_limited`                     |
+| `sign_in_failed`       | `error`: a short machine code (letters, digits, `_ . -`)                                                        |
+| `sign_out`             | nothing                                                                                                         |
+| `session_revoked`      | `revokedSessionId`                                                                                              |
+| `sessions_revoked_all` | `count`, `keptCurrent`                                                                                          |
+| `approval_decision`    | `tool` (its name), `decision` (`allow` / `deny`), `alwaysAllow: true`, `withReason: true`, `threadId` / `runId` |
 
 An `approval_decision` is written for **each call** of every approval the owner resolves: a chat
 resumed from the approval card (`threadId`), and a paused task or email run resumed from its run
 page (`runId` and `threadId`), once its resume is claimed, so a second click on the same pause
 records nothing (`src/lib/security/approvalLog.ts`). `alwaysAllow: true` marks an approved call
-the owner also chose to "Always allow for this task". A decision the server refuses (stale,
+the owner also chose to "Always allow for this task". `withReason: true` marks a denial that came
+with the owner's note to the agent; the note itself is free text and is never logged. A decision the server refuses (stale,
 mismatched) is not logged, since nothing was resolved. Answers to questions are not approvals and
 are not logged. A failure to write the log is reported in the server log and doesn't block the
 owner's decision.
