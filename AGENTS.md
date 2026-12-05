@@ -35,6 +35,10 @@ pnpm db:studio                # Database UI
 # Files
 pnpm files:orphans            # List uploads nothing references (dry run); --delete removes them
 
+# Backups (both stores: database + uploaded files) — see "Backing up" below
+pnpm backup                   # PRODUCTION by default; --stack dev for the dev stack
+pnpm backup:restore <folder>  # restore drill into a scratch stack; --into dev
+
 # File Storage
 # MinIO Console: http://localhost:9101 (minioadmin/minioadmin)
 # S3 API: http://localhost:9100
@@ -84,18 +88,29 @@ deletion is immediate and has no undo.
 
 ### Backing up the production database
 
-Before any migration, teardown, or destructive experiment:
+Before any migration, teardown, or destructive experiment, back up **both stores** (the database
+and the uploaded files in `prod_minio_data`; a `pg_dump` alone misses the files):
 
 ```bash
-docker exec cameron-ai-db-prod pg_dump -U user -d mydb --clean --if-exists \
-  > backups/cameron-$(date +%Y%m%d-%H%M%S).sql          # `backups/` is gitignored
-
-# Restore into a running prod container:
-cat backups/cameron-<stamp>.sql | docker exec -i cameron-ai-db-prod psql -U user -d mydb
+pnpm backup                         # PRODUCTION (the default; it says so). Read-only on the stack.
+pnpm backup --stack dev             # the dev stack
+pnpm backup:restore backups/<folder>             # restore drill into a SCRATCH stack, checked
+pnpm backup:restore backups/<folder> --into dev  # into the dev stack (replaces mydb_dev)
 ```
 
-The uploaded files live in the `prod_minio_data` volume, separately from the database — a `pg_dump`
-does not include them. Copy them out with the MinIO console (9103) or `mc mirror` if they matter.
+`scripts/backup/` is plain Node with no dependencies (`node scripts/backup/backup.mjs` works
+before `pnpm install`): `pg_dump` runs inside the database container, the files are copied by
+`mc mirror` in the pinned `mc` image compose already uses (`--pull never`), credentials come from
+the containers via `docker inspect`. It writes `backups/<stack>-<UTC>/` (`database.sql`, `files/`,
+`manifest.json` with hashes and per-table row counts from the dump). The restore drill checks row
+counts and every file's bytes. **The script never restores into production**: that is the
+hand-run steps in [docs/DEPLOYING.md](docs/DEPLOYING.md#restoring-production). Test it only
+against the dev stack or the drill's scratch stack. Don't use `docker exec … pg_dump > file` in
+PowerShell: it re-encodes the dump as UTF-16.
+
+The threat model and what is enforced where: [docs/SECURITY.md](docs/SECURITY.md); hardening
+advice (TLS, off-host backups, key rotation, Phoenix, logs, deleting everything):
+[docs/DEPLOYING.md](docs/DEPLOYING.md#hardening-your-install).
 
 ## Architecture Overview
 

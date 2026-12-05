@@ -33,8 +33,15 @@ the **reader**, a developer learning agent engineering by running Cameron agains
 3. **All financial data stays on infrastructure the owner controls.**
 
 These aren't aspirations. Rule 1 is enforced by a human-in-the-loop interrupt in the graph; rule 2
-by a single `MUTATING_TOOL_NAMES` list that the middleware and the capabilities page both read;
-rule 3 by the fact that nothing ships to a hosted backend — the database is yours.
+by one module, `gatedTools.ts`, that the gate and the capabilities page both read: a tool pauses
+unless it is a listed read; rule 3 by the fact that nothing ships to a hosted backend — the
+database is yours.
+
+Rule 3 has one condition: **the model provider sees what Cameron sends it** — your messages, the
+results of the queries it runs, the documents and emails it reads. With a hosted model, that
+share leaves your infrastructure. The rule holds fully only with a local model, through the
+`openai-compatible` provider. What Cameron defends against, and what it leaves to you:
+[docs/SECURITY.md](docs/SECURITY.md).
 
 ---
 
@@ -144,7 +151,8 @@ This is the stack that holds your real financial records — its Postgres (`:554
 (`:9102`) are separate containers on separate volumes from the dev stack below, so working on
 Cameron can't disturb your data. They listen on `127.0.0.1` only, the stack has no default
 credentials, and it refuses to start misconfigured: see [docs/DEPLOYING.md](docs/DEPLOYING.md),
-which also has the steps for upgrading an existing stack. Stop it with `docker compose --profile full down`; adding `-v`
+which also has backups (`pnpm backup`), the steps for upgrading an existing stack, and how to
+harden the machine it runs on. Stop it with `docker compose --profile full down`; adding `-v`
 to that command **deletes your financial data**.
 
 ### Work on it (app on the host)
@@ -206,6 +214,8 @@ The technical detail lives in [`docs/`](docs/) rather than here:
 | [MCP_DISCLOSURE.md](docs/MCP_DISCLOSURE.md)   | Progressive disclosure: a server catalog instead of every MCP tool on every turn (POC)                                                                  |
 | [TASKS.md](docs/TASKS.md)                     | Scheduled tasks: the built-in files and your own, drafting one in chat, runs, questions, resuming, what a run wrote and its undo                        |
 | [GRANTS.md](docs/GRANTS.md)                   | Which tools a task or email may run without asking, what can never be granted, and "always allow" from a paused run                                     |
+| [SECURITY.md](docs/SECURITY.md)               | The threat model, what is enforced where, the prompt-injection layers, what's out of scope, and how to report a vulnerability                           |
+| [DEPLOYING.md](docs/DEPLOYING.md)             | The production stack: required settings, backups and the restore drill, upgrading, and hardening advice                                                 |
 | [PRIVACY.md](docs/PRIVACY.md)                 | What Cameron redacts before the model reads it: links and email addresses, per surface                                                                  |
 | [CHANNELS.md](docs/CHANNELS.md)               | Email: what Cameron reads and sends, setup, who counts as you, what email never does, where your mail goes                                              |
 | [EMAIL_PROVIDERS.md](docs/EMAIL_PROVIDERS.md) | Adding an email provider other than Resend: the adapter contract and the tests it must pass                                                             |

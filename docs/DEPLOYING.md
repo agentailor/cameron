@@ -92,8 +92,8 @@ in a separate service on the postgres image, because only the migrate step knows
 migration is pending, and one container decides and dumps with no handoff between services.
 
 The dump is written readable by its owner only (root, inside the container). On Linux, read it
-with `sudo`. Restore as in [AGENTS.md](../AGENTS.md#backing-up-the-production-database).
-Uploaded files live in MinIO, not in the dump.
+with `sudo`. Restore it as in [Restoring production](#restoring-production). Uploaded files live
+in MinIO, not in the dump: [Backups](#backups) copies both.
 
 ## Files nothing references
 
@@ -139,15 +139,127 @@ for the dev stack.
   run first and read the list; copy the bucket (MinIO console on 9103, or `mc mirror`) if in doubt.
 - The app can keep running.
 
+## Backups
+
+Cameron keeps your records in two stores, and a backup needs both: the database (every
+transaction, thread, task run and setting) and the uploaded files in MinIO (receipts, statements,
+the CSVs you imported). `pnpm backup` copies both into one folder.
+
+```bash
+pnpm backup                 # the production stack
+pnpm backup --stack dev     # the dev stack
+```
+
+Production is the default, and the first line it prints names the stack and its containers. It
+needs Docker and Node 20+, nothing else: no `pnpm install` (it uses no dependencies), so
+`node scripts/backup/backup.mjs` works the same from a fresh clone. The same command works in
+PowerShell, bash and zsh.
+
+It writes `backups/<stack>-<UTC time>/` (`backups/` is gitignored), readable by you only on
+Linux and macOS:
+
+| File            | What it is                                                                                               |
+| --------------- | -------------------------------------------------------------------------------------------------------- |
+| `database.sql`  | `pg_dump --clean --if-exists` of the whole database, Cameron's tables and the conversation checkpoints.  |
+| `files/`        | Every object in the bucket (`uploads`, or `--bucket`), one file per object, under its own key.           |
+| `manifest.json` | When, which stack, the dump's size and SHA-256, its row count per table, and every file's size and hash. |
+
+How it works, and why it is safe to run against a live stack:
+
+- **Read-only.** `pg_dump` reads one consistent snapshot while the app keeps running, and the
+  files are read through MinIO's S3 API. Nothing is stopped, restarted or written to the stack.
+- **No new image is pulled.** The dump runs inside the database container (`docker exec … pg_dump`),
+  so it always matches the server's version. The files are copied by `mc mirror` in the pinned
+  `quay.io/minio/mc` image compose already uses for `createbuckets` (read from `compose.yaml`,
+  run with `--pull never`), on the stack's network. MinIO's images can't be pulled any more
+  ([MinIO](#minio)), so the script refuses to run without that image rather than try.
+- **No credentials to type.** The database and MinIO credentials are read from the running
+  containers (`docker inspect`) and passed to `mc` in its environment, never on a command line.
+  It doesn't read `.env`.
+- **One Node script rather than a script per shell**, because the dump has to reach the disk byte
+  for byte: in Windows PowerShell, `docker exec … pg_dump > file.sql` re-encodes the output as
+  UTF-16, which `psql` can't restore. Node writes the stream untouched, on every platform.
+- A failed backup deletes its folder, so a folder with a `manifest.json` is a complete one.
+
+A file deleted in Cameron since the backup comes back with a restore; a file uploaded since is
+not in it. `CAMERON_SECRET_KEY` is not in the backup, and shouldn't be: keep it apart (stored MCP
+credentials can't be read without it).
+
+### The restore drill
+
+A backup you haven't restored is a hope. `pnpm backup:restore` restores one into a **scratch
+stack** and checks it:
+
+```bash
+pnpm backup:restore backups/production-20261205-102030
+```
+
+1. It checks the backup against its own manifest: the dump's hash, every file's hash.
+2. It starts a throwaway Postgres and MinIO from the images compose already uses (no published
+   port, no named volume), restores the dump in one transaction, and copies the files in.
+3. It compares every table's row count with the dump's and reads every file back out of the
+   restored bucket, comparing its bytes with the backup's.
+4. It removes the scratch containers, their network and their volumes. `--keep` leaves them for
+   a look around (`docker exec -it <name> psql …`) and prints how to remove them.
+
+It ends with `Restore drill passed: …` or names each table and file that doesn't match, and exits
+non-zero. `--into dev` restores into the dev stack instead, so you can open the restored data in
+the app with `pnpm dev`; it **replaces** the dev database (files are added, not replaced).
+
+**It never restores into production.** There is no flag for that: replacing production is the
+steps below, run by hand.
+
+### Restoring production
+
+This replaces the production database with the backup's: everything written since is lost. Run
+the drill on the backup first, then:
+
+1. **Back up what is there now**, in case you need it back: `pnpm backup`.
+2. **Stop the app**, keeping the database and MinIO running:
+
+   ```bash
+   docker compose --profile full stop web
+   ```
+
+3. **Restore the database**, in one transaction (a failure leaves it as it was). Replace
+   `<folder>` with the backup's folder name. `docker cp` rather than a `<` redirect, which
+   PowerShell doesn't have:
+
+   ```bash
+   docker cp backups/<folder>/database.sql cameron-ai-db-prod:/tmp/restore.sql
+   docker exec cameron-ai-db-prod psql -U user -d mydb -v ON_ERROR_STOP=1 --single-transaction -q -f /tmp/restore.sql
+   docker exec cameron-ai-db-prod rm /tmp/restore.sql
+   ```
+
+4. **Restore the files**, copied into the MinIO container and mirrored into the bucket with its
+   own `mc`, signed in with the container's own credentials (the single quotes keep your shell
+   from expanding them):
+
+   ```bash
+   docker cp backups/<folder>/files cameron-ai-minio-prod:/tmp/restore-files
+   docker exec cameron-ai-minio-prod sh -c 'export MC_CONFIG_DIR=/tmp/restore-mc; mc alias set dst http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc mirror --overwrite /tmp/restore-files dst/uploads'
+   docker exec cameron-ai-minio-prod rm -rf /tmp/restore-files /tmp/restore-mc
+   ```
+
+   Files uploaded after the backup stay in the bucket; `pnpm files:orphans` lists them once
+   nothing references them ([Files nothing references](#files-nothing-references)).
+
+5. **Start the app** and check it: `docker compose --profile full start web`, then
+   `docker compose --profile full ps` shows `web` as `healthy`. Sign in and open a transaction
+   list and an uploaded receipt.
+
+The dump's `run_sql` grants name the `cameron_analytics` role, which lives outside the database
+and already exists in production. On a brand-new Postgres, create it first
+(`CREATE ROLE cameron_analytics NOLOGIN;`), as the drill does.
+
 ## Upgrading an existing production stack
 
 Do these in order, from your clone, before `docker compose --profile full up --build`.
 
-1. **Back up**:
+1. **Back up** the database and the files ([Backups](#backups)):
 
    ```bash
-   docker exec cameron-ai-db-prod pg_dump -U user -d mydb --clean --if-exists \
-     > backups/cameron-$(date +%Y%m%d-%H%M%S).sql
+   pnpm backup
    ```
 
 2. **Stop the app** (keeps the data): `docker compose --profile full stop web`.
@@ -240,3 +352,113 @@ What that means:
   it has.
 - Dependabot does not track them: there is nothing left to track.
 - Replacing MinIO is a separate, later decision. The app needs only the S3 API.
+
+## Hardening your install
+
+What Cameron enforces itself is in the app and in `compose.yaml` ([SECURITY.md](SECURITY.md)).
+What follows depends on the machine and network you run it on, so it is advice: nothing checks
+it. Each item says why.
+
+### Reach it over a private network, or behind TLS
+
+**The strongest option is no public URL at all**: reach Cameron over a private network (a VPN or
+an overlay network between your own devices) and leave its port closed to the internet. Nothing in
+Cameron needs to be reachable from outside: the inbox polls for mail, and sign-in and MCP OAuth
+callbacks come back through your own browser. Nobody can try to sign in to a page they can't reach.
+
+**If it has a public URL, put a reverse proxy in front that terminates TLS**, and set
+`PROD_CAMERON_APP_URL` to the `https://` address. Cameron reads the scheme from it: the session
+cookie becomes `Secure` and `__Host-`, and responses carry HSTS
+([REQUEST_HARDENING.md](REQUEST_HARDENING.md#security-headers)). Without TLS, the session cookie
+and everything Cameron shows you cross the network in the clear. Then:
+
+- Let only the proxy reach Cameron's port (`PROD_PORT`, published on every interface): a firewall
+  rule, or the proxy on the same host.
+- Set `CAMERON_TRUST_PROXY=true` only if that proxy appends `X-Forwarded-For`, so sign-in is
+  rate-limited per address ([SIGN_IN.md](SIGN_IN.md#behind-a-reverse-proxy-client-addresses)).
+- Pass `Sec-Fetch-Site` and `Origin` through and don't add a Content Security Policy of the
+  proxy's own ([REQUEST_HARDENING.md](REQUEST_HARDENING.md)).
+
+### Keep encrypted copies of the backups off this machine, and drill them
+
+A backup on the same disk goes with the disk. Copy each `backups/` folder somewhere else, **encrypted
+before it leaves**: it holds every record in the clear, and the off-host copy is the one you
+control least. Any tool that encrypts on your side with a key you keep will do. Run `pnpm backup`
+on a schedule (your system's task scheduler or cron), and the restore drill
+([The restore drill](#the-restore-drill)) on a schedule too, on a copy you fetched back: a backup
+nobody has restored is unproven. Keep `CAMERON_SECRET_KEY` and the OIDC client secret somewhere
+other than the backups.
+
+### Rotate `CAMERON_SECRET_KEY` by hand
+
+The key encrypts only the credentials you give MCP servers: their env values, headers, OAuth
+tokens, dynamic registrations and pre-registered clients ([OAUTH.md](OAUTH.md#token-storage-security)).
+Nothing else uses it: sign-in sessions, the database and the files don't. There is one key and
+no re-encryption step, so after a change the old values can't be opened: the server list on
+`/connections` fails to load (the API's error names `CAMERON_SECRET_KEY`), and the agent is
+offered no connected server, until they are gone.
+
+1. Back up (`pnpm backup`), and note each server's credentials you'll need again (the JSON tab on
+   `/connections` shows env values and headers; secrets and tokens you'll re-enter or re-authorize).
+2. On `/connections`, delete every server that holds a credential.
+3. Set the new key (`openssl rand -base64 32`) and restart: `docker compose --profile full up -d`.
+4. Add the servers again and Connect the OAuth ones.
+
+If you already changed the key, clear the stored credentials as the database owner instead
+(`docker exec -it cameron-ai-db-prod psql -U user -d mydb`), then re-enter them on `/connections`:
+
+```sql
+UPDATE mcp_server SET env = NULL, headers = NULL, auth_tokens = NULL, client_info = NULL,
+  oauth_client = NULL,
+  oauth_status = CASE WHEN oauth_status = 'CONNECTED' THEN 'REQUIRED' ELSE oauth_status END;
+```
+
+Rotate when the key may have leaked (a copied `.env`, a shared screen), not on a calendar.
+
+### Encrypt the host's disk
+
+The database, the files, the traces, the container logs and `backups/` all sit on the host's disk
+unencrypted: Cameron encrypts stored MCP credentials, not your records
+([SECURITY.md](SECURITY.md#out-of-scope)). Full-disk encryption protects them on a lost or stolen
+machine or a discarded drive. It does nothing while the machine is running and unlocked.
+
+### Keep Phoenix private
+
+Phoenix has no login, and a trace describes your finances: tool names, timings and token counts by
+default, and with `PROD_OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true` every message,
+tool argument and tool result ([OBSERVABILITY.md](OBSERVABILITY.md#what-a-trace-contains)).
+Production publishes it on `127.0.0.1:6016` only. Keep it that way: to look from another machine,
+forward the port over SSH or your private network rather than publishing it. Leave content capture
+off unless you are debugging, and turn it off again after. Traces live in `prod_phoenix_data` and
+are not in `pnpm backup`.
+
+### Treat container logs as financial data
+
+When a tool fails, the agent gets a short error and the full one goes to the server log, which is
+the `web` container's output. An error can quote what the tool was working on: a query, a value,
+a file name. Docker keeps that output on the host until the container is removed, so set your
+Docker daemon's log rotation (the `json-file` driver's `max-size` and `max-file`), and don't ship
+the logs to a third-party log service you wouldn't give the database to.
+
+### Trim the security log by hand, if you want to
+
+Cameron never deletes from the security log, and its triggers refuse `UPDATE`, `DELETE` and
+`TRUNCATE` for every role ([SECURITY_LOG.md](SECURITY_LOG.md)). It grows by a few rows per sign-in
+and approval. To keep, say, a year: back up (`pnpm backup`), open `psql` as the database owner
+(`docker exec -it cameron-ai-db-prod psql -U user -d mydb`) and run the transaction in
+[SECURITY_LOG.md](SECURITY_LOG.md#retention), which lifts the trigger, deletes and restores it in
+one go. Cameron has no prune of its own on purpose: an app that can delete its log can be made to.
+
+### Deleting everything
+
+To remove Cameron and every record it holds: back up first if there is any chance you'll want it
+(`pnpm backup`), then remove the production stack with its volumes (the database, the files and
+the traces). **There is no undo.**
+
+```bash
+docker compose --profile full down -v
+```
+
+Then delete what lives outside those volumes: the `backups/` folder and any off-host copies, and
+`.env`. Revoke what other services hold for it: the OIDC client at your provider, the model API
+keys, the email provider's key, and the OAuth grants you gave connected MCP servers.
