@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import * as taskRepo from "@/lib/repositories/taskRepository";
 import * as threadRepo from "@/lib/repositories/threadRepository";
 import { deleteThreadCheckpoints } from "@/lib/agent/memory";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,6 +12,8 @@ export const runtime = "nodejs";
  * its report goes with the thread.
  */
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { id } = await params;
   try {
     const run = await taskRepo.getRun(id);

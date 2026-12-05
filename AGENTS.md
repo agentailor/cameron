@@ -15,7 +15,7 @@ pnpm install
 pnpm db:migrate               # Apply pending Drizzle migrations
 
 # Development
-pnpm dev                      # Next.js with Turbopack (http://localhost:3100)
+pnpm dev                      # Next.js with Turbopack, bound to 127.0.0.1 (http://localhost:3100)
 pnpm build                    # Production build (needs Postgres up — collects API route data)
 pnpm lint                     # ESLint, flat config (eslint.config.mjs); errors fail CI, warnings don't
 pnpm format                   # Prettier formatting
@@ -56,9 +56,9 @@ services, separate named volumes — not a naming convention.
 **Production refuses to start when misconfigured**, twice: the compose service `prod-env-check`
 (every production service waits on it) fails on a missing or default credential, and the app
 (`NODE_ENV=production`) exits before starting anything when `CAMERON_SECRET_KEY`,
-`CAMERON_APP_URL`, `DATABASE_URL` or the S3 credentials are missing, invalid or the old defaults
-(`src/lib/config/startupCheck.ts`, first thing in `src/instrumentation.ts`; owner sign-in will join
-that list). Each lists every problem at once. Not `${VAR:?}` in compose: compose interpolates
+`CAMERON_APP_URL`, `DATABASE_URL`, the S3 credentials or owner sign-in (`CAMERON_OIDC_*`,
+`CAMERON_OWNERS`) are missing, invalid or the old defaults (`src/lib/config/startupCheck.ts`, first
+thing in `src/instrumentation.ts`). Each lists every problem at once. Not `${VAR:?}` in compose: compose interpolates
 every service whatever its profile, so it would break the dev stack. Every image is pinned to a
 release tag, never `latest`. Full detail and the upgrade steps: [docs/DEPLOYING.md](docs/DEPLOYING.md).
 
@@ -97,6 +97,38 @@ does not include them. Copy them out with the MinIO console (9103) or `mc mirror
 ## Architecture Overview
 
 This is a Next.js 16 fullstack AI agent chat application using LangGraph.js with Model Context Protocol (MCP) server integration.
+
+### Owner sign-in (`src/lib/auth/`, v11)
+
+Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md).
+
+- **OpenID Connect, one provider, hand-rolled on `openid-client`** (authorization code + PKCE,
+  `state`, `nonce`; `oidc.ts` is the only file importing it). Env: `CAMERON_OIDC_ISSUER`,
+  `_CLIENT_ID`, `_CLIENT_SECRET`, `_DISPLAY_NAME`, `CAMERON_OWNERS`, `CAMERON_TRUST_PROXY`
+  (`config.ts`, zero imports). Redirect URI: `${getAppUrl()}/api/auth/callback`.
+- **Owner = an ID token with `email_verified === true` and `email` in `CAMERON_OWNERS`**
+  (`owner.ts`, verification checked first so a refusal reveals nothing about the list). The list
+  is env only: nothing in the app can widen it.
+- **Sessions in `owner_session`** (migration `0026`, `sessionRepository`, not granted to
+  `cameron_analytics`): only the token's SHA-256 is stored; 30 days absolute, 7 days idle,
+  last-seen written at most every 5 minutes (`session.ts`); sign-out sets `revoked_at`. Cookie
+  `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` + `__Host-` when the app URL is https
+  (`cookies.ts`). The PKCE verifier/state/nonce ride in a 10-minute attempt cookie (`attempt.ts`).
+- **Two layers.** `src/proxy.ts` only checks a session cookie is present and well formed (pages →
+  `/sign-in?next=…`, `/api` → 401 JSON). **The real check is `requireOwner()` in every route
+  handler** (`const access = await requireOwner(); if (!access.ok) return access.response;`) and
+  **`requireOwnerPage()` in the `(app)` layout and every server page**. `routeProtection.test.ts`
+  walks `src/app` and fails on a handler or server page without it, unless it is in the
+  exemption list with a reason (health, the MCP OAuth callback, the sign-in start/callback, the
+  sign-in page, the root layout), which must match the proxy's `PUBLIC_PATHS`.
+- **Development without any sign-in variable is open to this machine only**: `pnpm dev` binds
+  127.0.0.1 and `requireOwner()` admits a local owner only for a loopback `Host` (DNS rebinding);
+  one startup line says so. Half-configured is `misconfigured`: nothing is served. Production
+  refuses to start without sign-in (`startupCheck.ts`).
+- **Sign-in is rate-limited** in memory (`rateLimit.ts`): per `X-Forwarded-For` address (its last
+  entry) only with `CAMERON_TRUST_PROXY=true`, else one global bucket; same rule for the IP in the
+  log. Outcomes are logged (`sign_in`, `sign_in_refused`, `sign_in_failed`, `sign_out`); never
+  tokens, codes or a refused email.
 
 ### Core Agent System
 
@@ -572,7 +604,7 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   `drizzle.config.ts`.
 - **Repository seam**: application code NEVER imports Drizzle directly. All DB access goes through
   the `src/lib/repositories/` files (`threadRepository`, `mcpServerRepository`, `transactionRepository`,
-  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `runWriteRepository`, `channelSettingRepository`, `channelMessageRepository`, `channelNotificationRepository`, `securityEventRepository`), which return **plain domain objects**
+  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `runWriteRepository`, `channelSettingRepository`, `channelMessageRepository`, `channelNotificationRepository`, `securityEventRepository`, `sessionRepository`), which return **plain domain objects**
   (`ThreadRecord`, `MCPServer` in `src/types/mcp.ts`; `Transaction`, `Category` in
   `src/types/finance.ts`; `ConfigEntry` in `src/types/config.ts`; `Memory` in `src/types/memory.ts`), not Drizzle row types. This keeps the persistence layer swappable — replacing the ORM touches only these files.
   Add new DB access as repository functions, not inline queries.
@@ -723,7 +755,7 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
     (`provider.requestedScope`): the SDK ranks the server's `scopes_supported` above client
     metadata. Its `authorizationParams` (extra query parameters the owner adds) are added in `redirectToAuthorization`; reserved ones (`RESERVED_AUTHORIZATION_PARAMS` in the
     zero-import `src/lib/mcp/oauthClient.ts`) are refused on save and skipped there.
-  - **One callback, `/api/oauth/callback`** (`oauthCallbackUrl()`), shown with a copy button on
+  - **One callback, `/api/mcp/oauth/callback`** (`oauthCallbackUrl()`), shown with a copy button on
     `/connections` so it can be pasted into an OAuth client first. The server is found by the
     single-use `oauth_state` the provider's `state()` stored (unique index); an unknown state is
     refused — that is the CSRF check. A dynamic client registered for another redirect URI
@@ -825,6 +857,8 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
 
 ### API Route Patterns
 
+- **Every handler starts with `requireOwner()`** (see "Owner sign-in"); a new route fails
+  `routeProtection.test.ts` until it does or is exempted there with a reason
 - Stream endpoints use `dynamic = "force-dynamic"` and `runtime = "nodejs"`
 - Query params for streaming: `content`, `threadId`, `model`, `provider`, `decisions`
   (deliberately NO approval-bypass param — see the approval workflow above). A task run's thread
@@ -1096,7 +1130,7 @@ Machine-readable OpenAPI 3.1 spec generated from per-route Zod schemas — see [
 - **`src/lib/api/openapi/`**: `zod.ts` (re-exports `z` after `extendZodWithOpenApi` — import `z` from here), `registry.ts` (shared `OpenAPIRegistry`), `routes.ts` (barrel importing every route's `schema.ts` for its `registerPath` side effects), `document.ts` (`buildOpenApiDocument()` with doc metadata), `common.ts` (shared `ErrorResponse`/`UploadErrorResponse`/`SuccessResponse`)
 - **Co-located pattern**: each route has a sibling `schema.ts` defining Zod schemas (`.openapi("Name")`) and calling `registry.registerPath(...)`; the handler validates input with `.safeParse()`. When adding a route, also add its import to `routes.ts`
 - **Served at**: `/api/openapi` (JSON via `src/app/api/openapi/route.ts`) and `/api-docs` (Scalar viewer via `src/app/api-docs/route.ts`)
-- Validate the spec: `curl /api/openapi -o openapi.json && npx @redocly/cli lint openapi.json` (config in `redocly.yaml` — disables `security-defined` since the template has no API auth)
+- Validate the spec: `curl /api/openapi -o openapi.json && npx @redocly/cli lint openapi.json` (config in `redocly.yaml` — disables `security-defined`: the session cookie isn't part of the API contract). Both routes need the owner signed in
 
 ## Important Notes
 
@@ -1114,3 +1148,13 @@ Machine-readable OpenAPI 3.1 spec generated from per-route Zod schemas — see [
   MinIO Console **9101**. The compose project name is pinned to `cameron-ai` (container names
   `cameron-ai-db` / `cameron-ai-minio`) to avoid name collisions.
 - Uses pnpm as package manager (see packageManager in package.json)
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

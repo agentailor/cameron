@@ -6,6 +6,7 @@ import * as grantRepo from "@/lib/repositories/toolGrantRepository";
 import { deleteOwnTask } from "@/lib/tasks/ownTasks";
 import { firstIssue } from "../schema";
 import { UpdateTaskRequest } from "./schema";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,6 +16,8 @@ export const runtime = "nodejs";
  * On starts its clock now: earlier slots never run.
  */
 export async function PUT(request: Request, { params }: { params: Promise<{ name: string }> }) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { name } = await params;
   const task = await getTask(name);
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
@@ -51,6 +54,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ name
  * run is open.
  */
 export async function DELETE(_request: Request, { params }: { params: Promise<{ name: string }> }) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { name } = await params;
   try {
     const result = await deleteOwnTask(name);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import * as mcpServerRepo from "@/lib/repositories/mcpServerRepository";
 import { listServerTools, type ServerToolsError } from "@/lib/agent/mcp";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,6 +15,8 @@ const STATUS: Record<ServerToolsError, number> = {
 
 /** Connects to this one server on demand and lists its tools. Nothing is cached server-side. */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { id } = await params;
   const server = await mcpServerRepo.getById(id);
   if (!server) {

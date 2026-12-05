@@ -9,12 +9,15 @@ import { listServerTools } from "@/lib/tasks/toolInfo";
 import { toRunWriteView } from "@/lib/tasks/writes";
 import { fetchThreadHistory } from "@/services/agentService";
 import type { TaskRunDetail } from "@/types/task";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** One run's record. Read-only: a paused run is resumed with POST …/resume. */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { id } = await params;
   try {
     const run = await taskRepo.getRun(id);

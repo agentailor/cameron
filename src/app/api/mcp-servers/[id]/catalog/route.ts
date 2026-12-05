@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { refreshServerCatalogById } from "@/lib/mcp/catalog";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,6 +15,8 @@ const STATUS = {
 
 /** Re-reads this server's tool list into the agent's catalog. A failure keeps the previous row. */
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { id } = await params;
   const result = await refreshServerCatalogById(id);
   if (!result.ok) {

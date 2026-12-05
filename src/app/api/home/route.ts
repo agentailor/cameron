@@ -5,12 +5,15 @@ import { defaultTimezone, listTasks } from "@/lib/tasks/registry";
 import { RECENT_RUNS, comingUpOf, countWrites, toHomeRun } from "@/lib/tasks/home";
 import { toTaskView } from "@/lib/tasks/view";
 import type { HomeResponse } from "@/types/home";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** What Home and the header's needs-you count show. Read-only. */
 export async function GET() {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   try {
     const [paused, recent, settings] = await Promise.all([
       taskRepo.listRunsWithSummary({ status: ["paused"] }),

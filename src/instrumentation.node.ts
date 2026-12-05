@@ -4,6 +4,7 @@ import {
   mustCheckStartup,
 } from "./lib/config/startupCheck";
 import { tracingEnabled } from "./lib/tracing/config";
+import { findSignInProblems, signInMode } from "./lib/auth/config";
 
 /** Exits before anything starts if production is misconfigured. See docs/DEPLOYING.md. */
 export function refuseMisconfiguredProduction() {
@@ -12,6 +13,22 @@ export function refuseMisconfiguredProduction() {
   if (problems.length === 0) return;
   console.error(formatStartupProblems(problems));
   process.exit(1);
+}
+
+/** One line at startup saying who can use this server. See docs/SIGN_IN.md. */
+export function announceSignIn() {
+  const mode = signInMode(process.env);
+  if (mode === "local") {
+    console.warn(
+      "[sign-in] Off: development with no CAMERON_OIDC_* settings, so only this machine can use " +
+        "Cameron. To require sign-in, set them (docs/SIGN_IN.md).",
+    );
+  } else if (mode === "misconfigured") {
+    const variables = findSignInProblems(process.env).map((p) => p.variable);
+    console.error(
+      `[sign-in] Not set up (${variables.join(", ")}): nobody can sign in. See docs/SIGN_IN.md.`,
+    );
+  }
 }
 
 export async function startTracing() {

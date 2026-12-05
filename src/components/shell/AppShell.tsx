@@ -6,7 +6,7 @@ import Sidebar from "@/components/Sidebar";
 import { AppHeader } from "./AppHeader";
 
 /** Every app page: the chat list on the left, the header and the page on the right. */
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, canSignOut }: { children: ReactNode; canSignOut: boolean }) {
   // Closed on mobile, where the sidebar overlays the page. Resolved after mount for hydration.
   const [isSidebarOpen, setSidebarOpen] = useState(true);
 
@@ -24,7 +24,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       </Sidebar>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <AppHeader toggleSidebar={toggleSidebar} isSidebarOpen={isSidebarOpen} />
+        <AppHeader
+          toggleSidebar={toggleSidebar}
+          isSidebarOpen={isSidebarOpen}
+          canSignOut={canSignOut}
+        />
         <div className="relative min-h-0 flex-1">{children}</div>
       </div>
     </div>

@@ -7,11 +7,14 @@ import {
 } from "@/lib/channels/emailSettings";
 import { EmailSettingsRequest } from "./schema";
 import { toEmailSettingsView } from "./view";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET() {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   try {
     return NextResponse.json(toEmailSettingsView(await readEmailSettings()));
   } catch (error) {
@@ -21,6 +24,8 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const body = EmailSettingsRequest.safeParse(await request.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   try {

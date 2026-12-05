@@ -7,11 +7,14 @@ import { toLimitsView, toRunView, toTaskView } from "@/lib/tasks/view";
 import * as grantRepo from "@/lib/repositories/toolGrantRepository";
 import type { TasksResponse } from "@/types/task";
 import { SetTaskLimitsRequest, firstIssue } from "./schema";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET() {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   try {
     const [settings, runs, global, runCounts] = await Promise.all([
       taskRepo.listSettings(),
@@ -43,6 +46,8 @@ export async function GET() {
 
 /** Set (number) or clear (null) the limits for all tasks. Absent fields are left as they are. */
 export async function PUT(request: Request) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const parsed = SetTaskLimitsRequest.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return NextResponse.json({ error: firstIssue(parsed.error) }, { status: 400 });

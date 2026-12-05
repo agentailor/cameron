@@ -2,11 +2,14 @@ import { NextResponse } from "next/server";
 import { setEmailEnabled } from "@/lib/channels/emailSettings";
 import { EmailEnabledRequest } from "../schema";
 import { toEmailSettingsView } from "../view";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function PUT(request: Request) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const body = EmailEnabledRequest.safeParse(await request.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   try {

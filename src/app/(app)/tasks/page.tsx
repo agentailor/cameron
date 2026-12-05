@@ -1,9 +1,11 @@
 import { TasksView } from "@/components/tasks/TasksView";
 import { PageBar, PageBody } from "@/components/ui/panel";
+import { requireOwnerPage } from "@/lib/auth/requireOwner";
 
 export const metadata = { title: "Tasks · Cameron AI" };
 
-export default function TasksPage() {
+export default async function TasksPage() {
+  await requireOwnerPage();
   return (
     <div className="h-full overflow-y-auto">
       <PageBar

@@ -3,7 +3,7 @@ import { registry } from "@/lib/api/openapi/registry";
 
 registry.registerPath({
   method: "get",
-  path: "/api/oauth/callback",
+  path: "/api/mcp/oauth/callback",
   operationId: "oauthCallback",
   summary: "OAuth callback",
   description:

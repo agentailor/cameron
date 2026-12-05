@@ -1,8 +1,10 @@
 import { ModelSettingsForm } from "@/components/settings/ModelSettingsForm";
+import { requireOwnerPage } from "@/lib/auth/requireOwner";
 
 export const metadata = { title: "Settings · Cameron AI" };
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  await requireOwnerPage();
   return (
     <div className="bg-muted/40 h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl px-6 py-12">

@@ -41,7 +41,7 @@ separate mode flag.
 
 ```
 ┌─────────────────┐     ┌──────────────────┐     ┌─────────────────────┐
-│  /connections   │────►│  /api/oauth/     │────►│  Authorization      │
+│  /connections   │────►│  /api/mcp/oauth/ │────►│  Authorization      │
 │  "Connect" btn  │     │  check/[serverId]│     │  Server             │
 └─────────────────┘     └──────────────────┘     └─────────────────────┘
                                │                          │
@@ -51,7 +51,7 @@ separate mode flag.
                                │ 3. Auth URL + state      │
                                ▼                          ▼
 ┌─────────────────┐     ┌──────────────────┐     ┌─────────────────────┐
-│  OAuthToast     │◄────│  /api/oauth/     │◄────│  Redirect with      │
+│  OAuthToast     │◄────│  /api/mcp/oauth/ │◄────│  Redirect with      │
 │  Success/Error  │     │  callback        │     │  code + state       │
 └─────────────────┘     └──────────────────┘     └─────────────────────┘
                                │
@@ -83,8 +83,8 @@ separate mode flag.
 | `src/lib/mcp/clientSource.ts`                      | Dynamic vs pre-registered client                      |
 | `src/lib/mcp/oauthClient.ts`                       | Pre-registered client types, validation (zero-import) |
 | `src/lib/mcp/publicServer.ts`                      | The server shape the API returns — no credentials     |
-| `src/app/api/oauth/check/[serverId]/route.ts`      | Initiates OAuth flow, returns auth URL                |
-| `src/app/api/oauth/callback/route.ts`              | The one callback: finds the server by `state`         |
+| `src/app/api/mcp/oauth/check/[serverId]/route.ts`  | Initiates OAuth flow, returns auth URL                |
+| `src/app/api/mcp/oauth/callback/route.ts`          | The one callback: finds the server by `state`         |
 | `src/components/connections/OAuthClientFields.tsx` | The "OAuth client" section of the server form         |
 | `src/components/OAuthStatusBadge.tsx`              | Displays OAuth status in server list                  |
 | `src/components/OAuthToast.tsx`                    | Shows success/error notifications                     |
@@ -146,7 +146,7 @@ expects. It:
 
 ### 3. Token Exchange
 
-1. The authorization server redirects to `/api/oauth/callback?code=…&state=…`
+1. The authorization server redirects to `/api/mcp/oauth/callback?code=…&state=…`
 2. The route finds the server whose `oauth_state` matches; an unknown or reused state is refused.
    This is the CSRF check: only a sign-in Cameron started can complete.
 3. Exchange the code for tokens with `transport.finishAuth(searchParams)` — all the callback
@@ -173,7 +173,7 @@ All OAuth helpers and types come from `@modelcontextprotocol/client` (MCP SDK v2
 
 ## The callback URL
 
-Every server uses the same redirect URI: `{CAMERON_APP_URL}/api/oauth/callback`
+Every server uses the same redirect URI: `{CAMERON_APP_URL}/api/mcp/oauth/callback`
 ([APP_URL.md](APP_URL.md)). It is shown,
 with a copy button, at the top of `/connections` and in the form's "OAuth client" section, as the
 server will send it — so it can be pasted into an OAuth client before the server exists in
@@ -185,9 +185,14 @@ CAMERON_APP_URL=http://localhost:3100
 
 Without it, development falls back to `http://localhost:${PORT || 3100}`; production refuses to
 guess. Changing it changes the redirect URI: update it on any pre-registered client. Dynamic
-clients registered for an earlier URL (including the old per-server
-`/api/oauth/callback/{serverId}`) re-register on the next Connect; their tokens keep working,
+clients registered for an earlier URL re-register on the next Connect (`clientSource.ts` reads a
+stored client whose `redirect_uris` lack the current one as absent); their tokens keep working,
 since a refresh sends no redirect URI.
+
+**Upgrading to v11:** the path moved from `/api/oauth/callback` (and, before that, the
+per-server `/api/oauth/callback/{serverId}`) to `/api/mcp/oauth/callback`, so it doesn't read
+like the owner's sign-in. Update the redirect URI on each pre-registered client; existing tokens
+keep working and only the next Connect needs the new URI. Dynamic clients need nothing.
 
 ## Pre-registered clients
 

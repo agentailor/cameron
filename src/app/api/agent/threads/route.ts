@@ -5,6 +5,7 @@ import * as threadRepo from "@/lib/repositories/threadRepository";
 import { deleteThreadCheckpoints } from "@/lib/agent/memory";
 import { UpdateThreadBody, DeleteThreadBody, ListThreadsQuery, CreateThreadBody } from "./schema";
 import { DEFAULT_THREAD_TITLE } from "@/lib/format/threadTitle";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,6 +20,8 @@ function toWire(t: ThreadRecord): Thread {
 }
 
 export async function GET(req: NextRequest) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const url = new URL(req.url);
   const parsed = ListThreadsQuery.safeParse({
     limit: url.searchParams.get("limit") ?? undefined,
@@ -50,6 +53,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   // Body is optional: a bare POST still creates an untitled thread.
   const raw = await req.json().catch(() => ({}));
   const parsed = CreateThreadBody.safeParse(raw ?? {});
@@ -63,6 +68,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   try {
     const parsed = UpdateThreadBody.safeParse(await req.json());
     if (!parsed.success) {
@@ -81,6 +88,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   try {
     const parsed = DeleteThreadBody.safeParse(await req.json());
     if (!parsed.success) {

@@ -10,13 +10,17 @@ defaults.
 
 In `.env` (or the shell that runs compose):
 
-| Variable                    | What it is                                                                                          |
-| --------------------------- | --------------------------------------------------------------------------------------------------- |
-| `POSTGRES_PROD_PASSWORD`    | The production database password: letters and digits only (`openssl rand -hex 24`). Not `password`. |
-| `S3_PROD_ACCESS_KEY_ID`     | The production MinIO root user. Not `minioadmin`.                                                   |
-| `S3_PROD_SECRET_ACCESS_KEY` | The production MinIO root password (8+ characters). Not `minioadmin`.                               |
-| `CAMERON_SECRET_KEY`        | Encrypts stored MCP credentials: `openssl rand -base64 32`.                                         |
-| `PROD_CAMERON_APP_URL`      | The address you open Cameron at. Defaults to `http://localhost:3200` ([APP_URL.md](APP_URL.md)).    |
+| Variable                     | What it is                                                                                          |
+| ---------------------------- | --------------------------------------------------------------------------------------------------- |
+| `POSTGRES_PROD_PASSWORD`     | The production database password: letters and digits only (`openssl rand -hex 24`). Not `password`. |
+| `S3_PROD_ACCESS_KEY_ID`      | The production MinIO root user. Not `minioadmin`.                                                   |
+| `S3_PROD_SECRET_ACCESS_KEY`  | The production MinIO root password (8+ characters). Not `minioadmin`.                               |
+| `CAMERON_SECRET_KEY`         | Encrypts stored MCP credentials: `openssl rand -base64 32`.                                         |
+| `PROD_CAMERON_APP_URL`       | The address you open Cameron at. Defaults to `http://localhost:3200` ([APP_URL.md](APP_URL.md)).    |
+| `CAMERON_OIDC_ISSUER`        | Owner sign-in: your OpenID Connect provider's issuer URL ([SIGN_IN.md](SIGN_IN.md)).                |
+| `CAMERON_OIDC_CLIENT_ID`     | The OIDC client's id. Its redirect URI is `<app URL>/api/auth/callback`.                            |
+| `CAMERON_OIDC_CLIENT_SECRET` | The OIDC client's secret.                                                                           |
+| `CAMERON_OWNERS`             | The owner's email address (several: comma-separated). Only these can sign in.                       |
 
 They are `PROD_`-named so the dev values in `.env` (`POSTGRES_PASSWORD=password`,
 `S3_ACCESS_KEY_ID=minioadmin`) never reach production.
@@ -26,7 +30,9 @@ would break it (base64 output has `/` and `+`): `prod-env-check` refuses anythin
 `A-Z a-z 0-9 . _ ~ -`.
 
 Optional: `PROD_PORT` (the app's port, default **3200**), `RESEND_API_KEY` (email,
-[CHANNELS.md](CHANNELS.md)), the model API keys.
+[CHANNELS.md](CHANNELS.md)), the model API keys, `CAMERON_OIDC_DISPLAY_NAME` (the sign-in button's
+label) and `CAMERON_TRUST_PROXY` (`true` behind a reverse proxy that sets `X-Forwarded-For`,
+[SIGN_IN.md](SIGN_IN.md#behind-a-reverse-proxy-client-addresses)).
 
 ## Refusing to start
 
@@ -40,7 +46,9 @@ Two checks, each listing every problem at once:
    before starting the scheduler, the inbox or the outbox (`src/lib/config/startupCheck.ts`,
    called first from `src/instrumentation.ts`): `CAMERON_SECRET_KEY` missing or malformed,
    `CAMERON_APP_URL` missing or invalid, `DATABASE_URL` missing or with the old password
-   `password`, an S3 credential missing or `minioadmin`. It prints one error naming each variable
+   `password`, an S3 credential missing or `minioadmin`, owner sign-in not configured
+   (`CAMERON_OIDC_ISSUER`, `CAMERON_OIDC_CLIENT_ID`, `CAMERON_OIDC_CLIENT_SECRET` missing, or
+   `CAMERON_OWNERS` empty or with an entry that isn't an email). It prints one error naming each variable
    (and the compose variable that sets it), then exits with status 1. This also covers running the
    image without compose, or `pnpm start` on the host.
 
@@ -63,7 +71,8 @@ dev link could reach the production container.
 `GET /api/health` returns `200 {"ok":true}` when the database answers a trivial query within two
 seconds, `503 {"ok":false}` otherwise, and nothing else: no versions, no config, no data. The
 `web` service's compose `healthcheck` calls it with busybox `wget`, so `docker compose ps` shows
-`healthy` or `unhealthy`.
+`healthy` or `unhealthy`. It is one of the few paths open without signing in
+([SIGN_IN.md](SIGN_IN.md#what-stays-open)).
 
 ## Backup before migrating
 
@@ -122,10 +131,14 @@ Do these in order, from your clone, before `docker compose --profile full up --b
    the bucket, its file and its private policy are unchanged.) Nothing to do inside MinIO.
 
 5. **Port.** The app moves from 3100 to **3200**. Update bookmarks, any reverse proxy, and
-   `PROD_CAMERON_APP_URL` if you set it to the old port. The OAuth callback URL changes with it
-   (`/connections` shows the new one): update it in every OAuth client you registered, or sign-in
-   to those MCP servers fails. To keep 3100, set `PROD_PORT=3100`, but then don't run `pnpm dev`
-   on 3100 at the same time.
+   `PROD_CAMERON_APP_URL` if you set it to the old port. The MCP OAuth callback URL changes with
+   it, and its path moved in v11 from `/api/oauth/callback` to `/api/mcp/oauth/callback`, so it
+   is one update: `<PROD_CAMERON_APP_URL>/api/mcp/oauth/callback` (`/connections` shows it).
+   Update it in every OAuth client you registered yourself; their tokens keep working (a refresh
+   sends no redirect URI), only the next Connect needs it. Dynamically registered clients need
+   nothing: one registered for another redirect URI is ignored and registered again on the next
+   Connect. To keep 3100, set `PROD_PORT=3100`, but then don't run `pnpm dev` on 3100 at the same
+   time.
 
 6. **Images** are pinned now, never `latest`. MinIO is pinned by tag and digest to the image
    Docker already has, so it is used as is: nothing is pulled (see "MinIO" below). Don't run
@@ -133,8 +146,14 @@ Do these in order, from your clone, before `docker compose --profile full up --b
    `17-alpine` to `17.12-alpine`, a minor upgrade on the same data directory (checked: a volume
    created by 17.5 starts on 17.12).
 
-7. **Start**: `docker compose --profile full up -d --build`, then check that
-   `docker compose --profile full ps` shows `web` as `healthy`.
+7. **Owner sign-in** (v11). Production no longer starts without it. Create an OIDC client at
+   your provider with the redirect URI `<PROD_CAMERON_APP_URL>/api/auth/callback`, then set
+   `CAMERON_OIDC_ISSUER`, `CAMERON_OIDC_CLIENT_ID`, `CAMERON_OIDC_CLIENT_SECRET` and
+   `CAMERON_OWNERS` ([SIGN_IN.md](SIGN_IN.md)). The `migrate` service adds the `owner_session`
+   table.
+
+8. **Start**: `docker compose --profile full up -d --build`, then check that
+   `docker compose --profile full ps` shows `web` as `healthy`, open Cameron and sign in.
 
 ## Images
 

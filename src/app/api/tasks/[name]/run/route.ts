@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { getScheduler } from "@/lib/tasks/scheduler";
 import { toRunView } from "@/lib/tasks/view";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** Start a task now, enabled or not. Returns at once; the run continues in the background. */
 export async function POST(_request: Request, { params }: { params: Promise<{ name: string }> }) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { name } = await params;
   try {
     const result = await getScheduler().runNow(name);

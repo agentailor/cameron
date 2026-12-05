@@ -14,6 +14,7 @@ import { toPublicServer } from "@/lib/mcp/publicServer";
 import { MCPServerType } from "@/types/mcp";
 import { OAuthClientBody, UpdateMCPServerBody } from "./schema";
 import { SecretDecryptError, SecretKeyError } from "@/lib/crypto/secretBox";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 // A key problem is the owner's to fix, so say which one instead of a generic failure.
 function secretError(error: unknown): NextResponse | null {
@@ -39,6 +40,8 @@ function readOAuthClient(raw: unknown): ClientRead {
 }
 
 export async function GET() {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   try {
     const servers = await mcpServerRepo.list();
     return NextResponse.json(servers.map(toPublicServer));
@@ -52,6 +55,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   try {
     const body = await request.json();
     const { name, description, type, command, args, env, url, headers } = body;
@@ -105,6 +110,8 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   try {
     const parsed = UpdateMCPServerBody.safeParse(await request.json());
     if (!parsed.success) {
@@ -192,6 +199,8 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");

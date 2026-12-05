@@ -1,5 +1,6 @@
 import { Chart } from "@/components/charts/Chart";
 import type { ChartPayload } from "@/components/charts/types";
+import { requireOwnerPage } from "@/lib/auth/requireOwner";
 
 /**
  * Development surface for eyeballing the chart renderer.
@@ -177,7 +178,8 @@ const CASES: ChartPayload[] = [
   ),
 ];
 
-export default function DevChartsPage() {
+export default async function DevChartsPage() {
+  await requireOwnerPage();
   return (
     <div className="bg-muted/40 min-h-screen overflow-y-auto">
       <div className="mx-auto max-w-3xl px-6 py-12">

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import * as ownTaskRepo from "@/lib/repositories/ownTaskRepository";
 import { editOwnTaskText } from "@/lib/tasks/ownTasks";
 import { EditTaskTextRequest } from "./schema";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -10,6 +11,8 @@ type Params = { params: Promise<{ name: string }> };
 
 /** One of the owner's tasks in full, with the version an edit sends back. */
 export async function GET(_request: Request, { params }: Params) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { name } = await params;
   try {
     const task = await ownTaskRepo.get(name);
@@ -39,6 +42,8 @@ export async function GET(_request: Request, { params }: Params) {
 
 /** The page's edit: the description and the brief. Removes the task's grants, as any change. */
 export async function PUT(request: Request, { params }: Params) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { name } = await params;
   const parsed = EditTaskTextRequest.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {

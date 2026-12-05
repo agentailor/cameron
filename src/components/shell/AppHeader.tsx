@@ -59,9 +59,11 @@ const Tab = ({ href, active, children }: { href: string; active: boolean; childr
 export const AppHeader = ({
   toggleSidebar,
   isSidebarOpen,
+  canSignOut,
 }: {
   toggleSidebar: () => void;
   isSidebarOpen: boolean;
+  canSignOut: boolean;
 }) => {
   const pathname = usePathname() ?? "/";
   const setupPage = SETUP_PAGES.find((p) => pathname === p.href);
@@ -111,7 +113,7 @@ export const AppHeader = ({
       )}
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <NeedsYou />
-        <SetupMenu />
+        <SetupMenu canSignOut={canSignOut} />
         <span className="text-muted-foreground inline-flex items-center gap-1.5 pl-1 font-mono text-[11px]">
           <StatusDot tone="ok" />
           <span className="hidden sm:inline">local</span>

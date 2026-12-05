@@ -33,5 +33,6 @@ export default defineConfig({
     "channel_message",
     "channel_notification",
     "security_event",
+    "owner_session",
   ],
 });
