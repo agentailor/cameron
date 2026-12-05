@@ -985,7 +985,8 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   mismatch (400, `field: "content"`, a `code` and a message the chat shows); an email attachment
   is skipped and named in the run's message. **The verified type is what is stored and served**
   (key extension, `Content-Type`), never the browser's or the email's claim; `image/jpg` and
-  `application/csv` become `image/jpeg` and `text/csv`.
+  `application/csv` become `image/jpeg` and `text/csv`, and a PNG claimed as JPEG (or the
+  reverse) is accepted as the type its bytes are. Any other mismatch is refused.
 - **A file is deleted once nothing references it** (v11, `src/lib/storage/fileCleanup.ts` over the
   pure `fileRefs.ts`; the reference map is in
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#deleting-files)). References: every thread's latest

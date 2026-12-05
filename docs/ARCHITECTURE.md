@@ -588,6 +588,11 @@ A browser's MIME type, and an email attachment's, is a claim. Before anything is
 | `text/csv`, `application/csv`              | `text/csv`        | the same, and no binary signature at the start          |
 | `application/octet-stream` + .md/.txt/.csv | by extension      | as the text type it names                               |
 
+**An image claimed as the other image type is accepted as what it is**: a JPEG named `.png`
+(phones and editors do this) is stored and served as `image/jpeg` with a `.jpg` key. Both image
+types have the same 5MB limit, so the claimed type's size check holds for the detected one. An
+image claimed as a PDF or text, or a PDF or text claimed as an image, is still refused.
+
 Anything else is refused: `type_mismatch` (the message names what the bytes really are when they
 are another accepted type), `not_text` (asks for UTF-8, e.g. a UTF-16 export), `empty_file` or
 `unsupported_type`. The chat shows the message; an email attachment is skipped and named in the

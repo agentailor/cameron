@@ -117,6 +117,20 @@ the production services, which listen on `127.0.0.1`:
 DATABASE_URL="postgresql://user:$POSTGRES_PROD_PASSWORD@127.0.0.1:5546/mydb" S3_ENDPOINT=http://127.0.0.1:9102 S3_FORCE_PATH_STYLE=true S3_ACCESS_KEY_ID="$S3_PROD_ACCESS_KEY_ID" S3_SECRET_ACCESS_KEY="$S3_PROD_SECRET_ACCESS_KEY" pnpm files:orphans
 ```
 
+In PowerShell (the variables last for that window only):
+
+```powershell
+$env:DATABASE_URL = "postgresql://user:<POSTGRES_PROD_PASSWORD>@127.0.0.1:5546/mydb"
+$env:S3_ENDPOINT = "http://127.0.0.1:9102"
+$env:S3_FORCE_PATH_STYLE = "true"
+$env:S3_ACCESS_KEY_ID = "<S3_PROD_ACCESS_KEY_ID>"
+$env:S3_SECRET_ACCESS_KEY = "<S3_PROD_SECRET_ACCESS_KEY>"
+pnpm files:orphans
+```
+
+Close that window (or `Remove-Item Env:DATABASE_URL, Env:S3_*`) before running anything meant
+for the dev stack.
+
 - **It never touches a referenced file**: only `<uuid>.<ext>` keys the upload route mints are
   candidates, a file younger than the minimum age is skipped (it may be an attachment waiting for
   its message), and every candidate is checked against the references again just before it is

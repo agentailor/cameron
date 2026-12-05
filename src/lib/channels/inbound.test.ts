@@ -232,6 +232,22 @@ describe("handleEmail", () => {
     expect(content[0].text).toContain("invoice.pdf (its contents don't match its type)");
   });
 
+  it("stores a JPEG sent as image/png as the JPEG it is", async () => {
+    const jpeg = vi.fn(async () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0]));
+    await handleEmail(
+      message({
+        attachments: [
+          { id: "a1", filename: "scan.png", contentType: "image/png", size: 5, download: jpeg },
+        ],
+      }),
+      ctx(),
+      channel,
+    );
+    const [, key, type] = h.uploadFile.mock.calls[0];
+    expect(type).toBe("image/jpeg");
+    expect(key).toMatch(/[.]jpg$/);
+  });
+
   it("reads no attachment from a message without a clean scan", async () => {
     const download = vi.fn();
     await handleEmail(

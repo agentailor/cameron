@@ -107,13 +107,17 @@ export function claimedType(claimed: string, filename?: string): VerifiedType | 
   return null;
 }
 
+function isImage(type: VerifiedType): boolean {
+  return type === "image/png" || type === "image/jpeg";
+}
+
 function describe(name: string | undefined): string {
   return name ? `"${name}"` : "The file";
 }
 
 /**
  * Whether `bytes` are what `claimed` says: PNG, JPEG and PDF by signature, text types as valid
- * UTF-8 with no NUL byte.
+ * UTF-8 with no NUL byte. An image claimed as the other image type is accepted as what it is.
  */
 export function verifyFileType(
   bytes: Uint8Array,
@@ -155,6 +159,10 @@ export function verifyFileType(
   }
 
   const actual = sniffBinaryType(bytes);
+  // A PNG saved as .jpg (or the reverse) is still an image Cameron reads: stored as what it is.
+  if (actual && isImage(actual) && isImage(type)) {
+    return { ok: true, type: actual, ext: EXTENSION_OF[actual] };
+  }
   if (actual !== type) {
     return {
       ok: false,

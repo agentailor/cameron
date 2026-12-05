@@ -57,6 +57,13 @@ describe("POST /api/agent/upload", () => {
     expect(body.key).toMatch(/\.jpg$/);
   });
 
+  it("stores a JPEG uploaded as a PNG as the JPEG it is", async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0]);
+    const body = await (await post(jpeg, "receipt.png", "image/png")).json();
+    expect(body.type).toBe("image/jpeg");
+    expect(body.key).toMatch(/\.jpg$/);
+  });
+
   it("reads an octet-stream CSV as text/csv", async () => {
     const body = await (await post("a,b\n1,2\n", "t.csv", "application/octet-stream")).json();
     expect(body.type).toBe("text/csv");

@@ -44,10 +44,29 @@ describe("verifyFileType", () => {
     }
   });
 
+  it.each([
+    [JPEG, "image/png", "image/jpeg", "jpg"],
+    [PNG, "image/jpeg", "image/png", "png"],
+    [PNG, "image/jpg", "image/png", "png"],
+  ])(
+    "accepts an image claimed as the other image type, as what it is",
+    (data, claim, type, ext) => {
+      expect(verifyFileType(data, claim, "r")).toEqual({ ok: true, type, ext });
+    },
+  );
+
   it("names the real type when the bytes are another accepted type", () => {
-    const result = verifyFileType(JPEG, "image/png", "r.png");
+    const result = verifyFileType(PDF, "image/png", "r.png");
     expect(result).toMatchObject({ ok: false, error: "type_mismatch" });
-    if (!result.ok) expect(result.message).toContain("a JPEG image");
+    if (!result.ok) expect(result.message).toContain("a PDF");
+  });
+
+  it.each([
+    [PNG, "application/pdf"],
+    [JPEG, "application/pdf"],
+    [PNG, "text/plain"],
+  ])("refuses an image claimed as a PDF or text", (data, claim) => {
+    expect(verifyFileType(data, claim, "f")).toMatchObject({ error: "type_mismatch" });
   });
 
   it("refuses an image claimed as text", () => {
