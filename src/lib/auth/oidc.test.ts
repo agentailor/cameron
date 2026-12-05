@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AuthorizationResponseError, ClientError, ResponseBodyError } from "openid-client";
-import { classifyCallbackError } from "./oidc";
+import { classifyCallbackError, tokenAuthMethod } from "./oidc";
 
 const coded = (code: string) => Object.assign(new ClientError("x"), { code });
 
@@ -33,5 +33,19 @@ describe("classifyCallbackError", () => {
       kind: "failed",
       error: "oauth_http_request_forbidden",
     });
+  });
+});
+
+describe("tokenAuthMethod", () => {
+  it("sends the secret in the body whenever the provider lists post", () => {
+    // Google's discovery lists both; Basic's encoding of `-` and `.` breaks its client lookup.
+    expect(tokenAuthMethod(["client_secret_post", "client_secret_basic"])).toBe("post");
+    expect(tokenAuthMethod(["client_secret_post"])).toBe("post");
+  });
+
+  it("uses Basic when post isn't listed, or nothing is", () => {
+    expect(tokenAuthMethod(["client_secret_basic"])).toBe("basic");
+    expect(tokenAuthMethod(["private_key_jwt"])).toBe("basic");
+    expect(tokenAuthMethod(undefined)).toBe("basic");
   });
 });

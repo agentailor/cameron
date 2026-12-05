@@ -32,10 +32,9 @@ async function discover(cfg: SignInConfig): Promise<client.Configuration> {
     undefined,
     insecure ? { execute: [client.allowInsecureRequests] } : undefined,
   );
-  // client_secret_basic is the OIDC default; use post only when the provider lists post alone.
   const methods = config.serverMetadata().token_endpoint_auth_methods_supported;
   const auth =
-    methods && !methods.includes("client_secret_basic") && methods.includes("client_secret_post")
+    tokenAuthMethod(methods) === "post"
       ? client.ClientSecretPost(cfg.clientSecret)
       : client.ClientSecretBasic(cfg.clientSecret);
   const configured = new client.Configuration(
@@ -46,6 +45,14 @@ async function discover(cfg: SignInConfig): Promise<client.Configuration> {
   );
   if (insecure) client.allowInsecureRequests(configured);
   return configured;
+}
+
+/**
+ * Post whenever the provider lists it: Basic percent-encodes `-`, `.` and `_` in the id and
+ * secret, which Google doesn't decode (docs/SIGN_IN.md). Basic is the default when unlisted.
+ */
+export function tokenAuthMethod(supported: readonly string[] | undefined): "post" | "basic" {
+  return supported?.includes("client_secret_post") ? "post" : "basic";
 }
 
 function configuration(cfg: SignInConfig): Promise<client.Configuration> {
