@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { uploadFile, uploadLargeFile } from "@/lib/storage/upload";
 import { validateFile, isValidTextContent } from "@/lib/storage/validation";
 import { randomUUID } from "crypto";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,6 +14,8 @@ export const runtime = "nodejs";
  * Uploads to S3/MinIO and returns file metadata
  */
 export async function POST(request: NextRequest) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File;

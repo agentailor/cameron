@@ -6,6 +6,7 @@ import {
   Bookmark,
   Cpu,
   LayoutGrid,
+  LogOut,
   Mail,
   Plug,
   SlidersHorizontal,
@@ -24,7 +25,8 @@ export const SETUP_PAGES: { href: string; label: string; Icon: LucideIcon }[] = 
 export const isSetupPath = (pathname: string) =>
   SETUP_PAGES.some((p) => pathname === p.href || pathname.startsWith(`${p.href}/`));
 
-export const SetupMenu = () => {
+/** `canSignOut`: signed in with a session, not the local owner of a dev server. */
+export const SetupMenu = ({ canSignOut }: { canSignOut: boolean }) => {
   const pathname = usePathname() ?? "/";
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -90,6 +92,21 @@ export const SetupMenu = () => {
               </li>
             ))}
           </ul>
+          {canSignOut && (
+            <form
+              method="post"
+              action="/api/auth/sign-out"
+              className="border-border/70 border-t p-1"
+            >
+              <button
+                type="submit"
+                className="text-foreground/80 hover:bg-accent hover:text-foreground flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] transition-colors"
+              >
+                <LogOut className="text-muted-foreground h-3.5 w-3.5 shrink-0" aria-hidden />
+                Sign out
+              </button>
+            </form>
+          )}
         </nav>
       )}
     </div>

@@ -1,8 +1,10 @@
 import { MemoryList } from "@/components/memory/MemoryList";
+import { requireOwnerPage } from "@/lib/auth/requireOwner";
 
 export const metadata = { title: "Memory · Cameron AI" };
 
-export default function MemoryPage() {
+export default async function MemoryPage() {
+  await requireOwnerPage();
   return (
     <div className="bg-muted/40 h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl px-6 py-12">

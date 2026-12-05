@@ -1,5 +1,10 @@
 import { AppShell } from "@/components/shell/AppShell";
+import { requireOwnerPage } from "@/lib/auth/requireOwner";
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
-  return <AppShell>{children}</AppShell>;
+// Reads the session on every request, so no page under it is prerendered.
+export const dynamic = "force-dynamic";
+
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const owner = await requireOwnerPage();
+  return <AppShell canSignOut={!owner.local}>{children}</AppShell>;
 }

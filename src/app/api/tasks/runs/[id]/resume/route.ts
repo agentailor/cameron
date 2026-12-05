@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getResumer } from "@/lib/tasks/resumeRun";
 import type { ResumeRefusalCode } from "@/lib/tasks/resume";
 import { ResumeRunRequest } from "./schema";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,6 +16,8 @@ const STATUS: Record<ResumeRefusalCode, number> = {
 
 /** Resume a paused run on the server; the page that asked may close right after. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { id } = await params;
   const parsed = ResumeRunRequest.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import * as runWriteRepo from "@/lib/repositories/runWriteRepository";
 import * as transactionRepo from "@/lib/repositories/transactionRepository";
 import { toRunWriteView, undoWrite, type UndoDeps, type UndoRefusal } from "@/lib/tasks/writes";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,6 +26,8 @@ export async function POST(
   _request: Request,
   { params }: { params: Promise<{ id: string; writeId: string }> },
 ) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { id, writeId } = await params;
   try {
     const result = await undoWrite(deps, id, writeId);

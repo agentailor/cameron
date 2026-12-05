@@ -1,9 +1,11 @@
 import { EmailSettingsView } from "@/components/email/EmailSettingsView";
 import { PageBar, PageBody } from "@/components/ui/panel";
+import { requireOwnerPage } from "@/lib/auth/requireOwner";
 
 export const metadata = { title: "Email · Cameron AI" };
 
-export default function EmailPage() {
+export default async function EmailPage() {
+  await requireOwnerPage();
   return (
     <div className="h-full overflow-y-auto">
       <PageBar

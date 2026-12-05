@@ -1,10 +1,12 @@
 import { Bookmark, ShieldCheck } from "lucide-react";
 import { listCapabilities } from "@/lib/agent/capabilities";
 import { ConnectedServersLink } from "@/components/connections/ConnectedServersLink";
+import { requireOwnerPage } from "@/lib/auth/requireOwner";
 
 export const metadata = { title: "Capabilities · Cameron AI" };
 
-export default function CapabilitiesPage() {
+export default async function CapabilitiesPage() {
+  await requireOwnerPage();
   const capabilities = listCapabilities();
   const groups = [...new Set(capabilities.map((c) => c.group))];
 

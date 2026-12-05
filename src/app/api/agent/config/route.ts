@@ -5,12 +5,15 @@ import {
   readModelSettings,
   writeModelSettings,
 } from "@/lib/agent/modelSettings";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 // Public response: never expose API keys or their values, only which variable each provider reads.
 export async function GET() {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const settings = await readModelSettings();
   return NextResponse.json({
     configured: settings !== null,
@@ -22,6 +25,8 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   let body: { provider?: string; model?: string; baseUrl?: string | null };
   try {
     body = await req.json();

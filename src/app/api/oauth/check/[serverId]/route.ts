@@ -12,6 +12,7 @@ import type {
 } from "@/lib/mcp/oauth-detection";
 import { ServerOAuthProvider } from "@/lib/mcp/oauth-provider";
 import { auth } from "@modelcontextprotocol/client";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,6 +36,8 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ serverId: string }> },
 ): Promise<NextResponse<CheckOAuthResponse>> {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { serverId } = await params;
 
   // Fetch HTTP server from database (only HTTP servers can use OAuth)

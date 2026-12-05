@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { readEmailGrants, saveEmailGrants } from "@/lib/channels/emailGrants";
 import { SetGrantsRequest } from "@/app/api/tasks/[name]/grants/schema";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** What email may do without asking: Cameron's own writes only. */
 export async function GET() {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   try {
     return NextResponse.json(await readEmailGrants());
   } catch (error) {
@@ -17,6 +20,8 @@ export async function GET() {
 
 /** Replace email's grants. Applies from the next message; a run in progress keeps its own. */
 export async function PUT(request: Request) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const parsed = SetGrantsRequest.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   try {

@@ -5,6 +5,7 @@ import type { FileAttachment, ApprovalDecision } from "@/types/message";
 import { createSseSink, type SseSink } from "./sseSink";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
 import { ApprovalDecisions, ElicitationAnswersParam } from "./schema";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,6 +17,8 @@ export const runtime = "nodejs";
  *  - threadId: (currently unused for history; placeholder for future multi-turn support)
  */
 export async function GET(req: NextRequest) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { searchParams } = new URL(req.url);
   const userContent = searchParams.get("content") || "";
   const threadId = searchParams.get("threadId") || "unknown";

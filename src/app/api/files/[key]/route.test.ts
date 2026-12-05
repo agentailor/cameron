@@ -2,6 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const openFile = vi.fn();
 vi.mock("@/lib/storage/upload", () => ({ openFile: (key: string) => openFile(key) }));
+const signedIn = vi.fn(() => true);
+vi.mock("@/lib/auth/requireOwner", () => ({
+  requireOwner: async () =>
+    signedIn()
+      ? { ok: true, owner: { email: "owner@example.com", sessionId: "s", local: false } }
+      : { ok: false, response: Response.json({ error: "unauthorized" }, { status: 401 }) },
+}));
 
 const { GET } = await import("./route");
 
@@ -10,9 +17,16 @@ const get = (key: string) => GET(new Request("http://x"), { params: Promise.reso
 
 beforeEach(() => {
   openFile.mockReset();
+  signedIn.mockReturnValue(true);
 });
 
 describe("GET /api/files/[key]", () => {
+  it("401s without the owner, before touching storage", async () => {
+    signedIn.mockReturnValue(false);
+    expect((await get(KEY)).status).toBe(401);
+    expect(openFile).not.toHaveBeenCalled();
+  });
+
   it("streams an upload with its stored headers", async () => {
     openFile.mockResolvedValue({
       body: new Blob(["png-bytes"]).stream(),

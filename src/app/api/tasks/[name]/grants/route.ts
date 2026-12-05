@@ -5,6 +5,7 @@ import { grantRefusal, toGrantsView, withServers } from "@/lib/tasks/grantsView"
 import { listServerTools } from "@/lib/tasks/toolInfo";
 import { firstIssue } from "../../schema";
 import { SetGrantsRequest } from "./schema";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,6 +23,8 @@ async function viewFor(name: string, suggested: string[] = []) {
 
 /** Every tool the task could be granted, what is granted, and what its file suggests. */
 export async function GET(_request: Request, { params }: Params) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { name } = await params;
   const task = await getTask(name);
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
@@ -35,6 +38,8 @@ export async function GET(_request: Request, { params }: Params) {
 
 /** Replace the task's grants. Applies from its next run; a run in progress keeps its own. */
 export async function PUT(request: Request, { params }: Params) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { name } = await params;
   const task = await getTask(name);
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });

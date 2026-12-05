@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { isServableFileKey } from "@/lib/storage/fileUrl";
 import { openFile } from "@/lib/storage/upload";
+import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** Serves an uploaded file from the private bucket. See docs/ARCHITECTURE.md (File storage). */
 export async function GET(_req: Request, { params }: { params: Promise<{ key: string }> }) {
+  const access = await requireOwner();
+  if (!access.ok) return access.response;
   const { key } = await params;
   if (!isServableFileKey(key)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
