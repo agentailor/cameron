@@ -1,5 +1,6 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, Hourglass, Lock, X } from "lucide-react";
+import { MAX_DENY_REASON } from "@/lib/agent/denyReason";
 
 /**
  * Everything that stops on the owner: an approval, a question, a run waiting for them. A soft
@@ -76,17 +77,88 @@ export const ApprovalCard = ({
   );
 };
 
+/**
+ * Deny with an optional reason, inside the tile: the note goes to the agent with the denial.
+ * Escape backs out; Ctrl/Cmd+Enter denies. Blank is a plain denial.
+ */
+export const DenyReasonForm = ({
+  onDeny,
+  onCancel,
+}: {
+  onDeny: (reason: string | undefined) => void;
+  onCancel: () => void;
+}) => {
+  const id = useId();
+  const [reason, setReason] = useState("");
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => field.current?.focus(), []);
+  const submit = () => onDeny(reason.trim() || undefined);
+  const left = MAX_DENY_REASON - reason.length;
+
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <label htmlFor={id} className="text-foreground text-xs font-medium">
+        Why not?{" "}
+        <span className="text-decision-foreground font-normal">optional, Cameron reads it</span>
+      </label>
+      <textarea
+        id={id}
+        ref={field}
+        rows={2}
+        value={reason}
+        maxLength={MAX_DENY_REASON}
+        placeholder="e.g. Wrong category, it's Groceries"
+        onChange={(e) => setReason(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            onCancel();
+          } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            submit();
+          }
+        }}
+        className={`${decisionField} text-foreground placeholder:text-decision-foreground block w-full resize-y text-sm leading-relaxed ${focusRing}`}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" className={quietDecisionButton}>
+          <X className="h-3.5 w-3.5" aria-hidden />
+          Deny
+        </button>
+        <button type="button" onClick={onCancel} className={decisionLink}>
+          back
+        </button>
+        {left <= 100 && (
+          <span aria-live="polite" className="text-decision-foreground ml-auto text-xs">
+            {left} {left === 1 ? "character" : "characters"} left
+          </span>
+        )}
+      </div>
+    </form>
+  );
+};
+
 /** A decision once made: a plain row, no fill. */
 export const DecisionRecord = ({
   ok,
   label,
   detail,
+  note,
   children,
 }: {
   /** Approved or answered (a check), or denied or declined (a cross). */
   ok: boolean;
   label: ReactNode;
   detail?: ReactNode;
+  /** Under the row, as plain text: a denial's reason. */
+  note?: string;
   /** Trailing: a `change` link while it can still be changed. */
   children?: ReactNode;
 }) => (
@@ -106,6 +178,11 @@ export const DecisionRecord = ({
     <span className="text-foreground font-medium">{label}</span>
     {detail && <span className="text-muted-foreground min-w-0 break-words">{detail}</span>}
     {children && <span className="ml-auto">{children}</span>}
+    {note && (
+      <p className="text-muted-foreground m-0 basis-full pl-[34px] break-words whitespace-pre-wrap">
+        Your reason: “{note}”
+      </p>
+    )}
   </div>
 );
 

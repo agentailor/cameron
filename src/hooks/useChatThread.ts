@@ -12,6 +12,7 @@ import { checkSessionAfterStreamError } from "@/lib/auth/sessionExpiry";
 import { pendingApprovalIds, pendingElicitationsIn } from "@/services/toolActivity";
 import type { ElicitationResponses, PendingElicitation } from "@/lib/mcp/elicitation";
 import { runErrorMessage, type RunError } from "@/lib/agent/runErrors";
+import { toWireDecision } from "@/lib/agent/denyReason";
 
 interface UseChatThreadOptions {
   threadId: string | null;
@@ -26,7 +27,8 @@ export interface UseChatThreadReturn {
   sendMessage: (text: string, opts?: MessageOptions) => Promise<void>;
   refetchMessages: () => Promise<unknown>;
   /** Record one call's decision; the batch resumes once every pending call has one. */
-  decideToolCall: (toolCallId: string, action: ApprovalDecision) => void;
+  /** `reason`: a denial's optional note to the agent. */
+  decideToolCall: (toolCallId: string, action: ApprovalDecision, reason?: string) => void;
   undoToolDecision: (toolCallId: string) => void;
   decisions: Record<string, RecordedDecision>;
   /** The gated calls in the batch still to be sent, decided or not. */
@@ -251,22 +253,28 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
   );
 
   const decideToolCall = useCallback(
-    (toolCallId: string, action: ApprovalDecision) => {
+    (toolCallId: string, action: ApprovalDecision, reason?: string) => {
       if (!threadId || isSending || !batchIds.includes(toolCallId)) return;
 
-      const next = { ...decisions, [toolCallId]: { decision: action, sent: false } };
+      const note = action === "deny" ? reason?.trim() : undefined;
+      const next: Record<string, RecordedDecision> = {
+        ...decisions,
+        [toolCallId]: { decision: action, sent: false, ...(note && { reason: note }) },
+      };
       if (!batchIds.every((id) => next[id])) {
         setDecisions(next);
         return;
       }
 
       // Every call in the batch is decided: send them together, one decision per call id.
-      const batch = Object.fromEntries(batchIds.map((id) => [id, next[id].decision]));
-      const anyDenied = Object.values(batch).includes("deny");
+      const batch = Object.fromEntries(
+        batchIds.map((id) => [id, toWireDecision(next[id].decision, next[id].reason)]),
+      );
+      const anyDenied = batchIds.some((id) => next[id].decision === "deny");
       const sent = Object.fromEntries(
         batchIds.map((id) => [
           id,
-          { decision: batch[id], sent: true, heldBack: anyDenied && batch[id] === "allow" },
+          { ...next[id], sent: true, heldBack: anyDenied && next[id].decision === "allow" },
         ]),
       );
       setDecisions({ ...next, ...sent });

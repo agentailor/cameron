@@ -1,9 +1,26 @@
 import { z } from "@/lib/api/openapi/zod";
 import { registry } from "@/lib/api/openapi/registry";
+import { MAX_DENY_REASON } from "@/lib/agent/denyReason";
+
+/**
+ * One call's decision. The reason's real checks (trimmed, at most MAX_DENY_REASON) are in
+ * `resolveDecisions`, so a refusal names the call; the cap here only bounds the input.
+ */
+const ApprovalDecisionParam = z
+  .union([
+    z.enum(["allow", "deny"]),
+    z.strictObject({ decision: z.literal("deny"), reason: z.string().max(4 * MAX_DENY_REASON) }),
+  ])
+  .openapi("ApprovalDecision", {
+    description:
+      '`"allow"`, `"deny"`, or a denial with the owner\'s optional note to the agent: ' +
+      `\`{ "decision": "deny", "reason": "…" }\`. The reason is trimmed (blank is no reason), ` +
+      `at most ${MAX_DENY_REASON} characters, and refused on an approval.`,
+  });
 
 /** One decision per pending tool call, keyed by call id. Carried JSON-encoded in `decisions`. */
 export const ApprovalDecisions = z
-  .record(z.string().min(1), z.enum(["allow", "deny"]))
+  .record(z.string().min(1), ApprovalDecisionParam)
   .refine((d) => Object.keys(d).length > 0, { message: "decisions must not be empty" });
 
 /** One answer per waiting server request, keyed by interrupt id, then by the server's request key. */
@@ -36,8 +53,11 @@ const StreamQuery = z.object({
     .openapi({
       description:
         "Resume a paused approval batch. JSON object mapping EVERY pending tool call id to " +
-        '"allow" or "deny". A missing, unknown or extra id is refused and nothing resumes.',
-      example: '{"call_abc":"allow","call_def":"deny"}',
+        '"allow", "deny", or `{ "decision": "deny", "reason": "…" }` (the owner’s note to the ' +
+        `agent, at most ${MAX_DENY_REASON} characters). A missing, unknown or extra id, or a ` +
+        "reason on an approval, is refused and nothing resumes.",
+      example:
+        '{"call_abc":"allow","call_def":{"decision":"deny","reason":"Wrong category, it is Groceries"}}',
     }),
   answers: z
     .string()

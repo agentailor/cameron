@@ -1,7 +1,7 @@
 import { AIMessage, type BaseMessage } from "@langchain/core/messages";
 import { Command } from "@langchain/langgraph";
 import type { Decision, HITLRequest, HITLResponse } from "langchain";
-import type { ApprovalDecision } from "@/types/message";
+import { MAX_DENY_REASON, parseDecision, type DecisionInput } from "@/lib/agent/denyReason";
 
 /**
  * Turns the client's per-call decisions into the middleware's positional `decisions` array.
@@ -16,6 +16,13 @@ import type { ApprovalDecision } from "@/types/message";
  */
 
 export const DENIED_MESSAGE = "The user denied this action.";
+
+/** A denial's rejection message: the owner's reason, quoted as theirs, after the fixed one. */
+export function deniedMessage(reason?: string): string {
+  return reason
+    ? `${DENIED_MESSAGE} The owner's reason: ${JSON.stringify(reason)}`
+    : DENIED_MESSAGE;
+}
 
 /**
  * Sent for an APPROVED call in a batch that also has a denial. The middleware drops approved
@@ -106,7 +113,7 @@ const refuse = (error: string): ResolvedDecisions => ({ ok: false, error });
 export function resolveDecisions(input: {
   actionRequests: PendingAction[];
   pausedCalls: PausedCall[];
-  decisions: Record<string, ApprovalDecision>;
+  decisions: Record<string, DecisionInput>;
 }): ResolvedDecisions {
   const { actionRequests, pausedCalls, decisions } = input;
 
@@ -134,18 +141,37 @@ export function resolveDecisions(input: {
     return refuse(`Every pending call needs a decision; missing: ${missing.join(", ")}.`);
   }
 
-  const invalid = pausedCalls.filter(
-    (c) => decisions[c.id] !== "allow" && decisions[c.id] !== "deny",
-  );
+  const parsed = new Map(pausedCalls.map((c) => [c.id, parseDecision(decisions[c.id])]));
+  const failing = (error: string) =>
+    pausedCalls.filter((c) => {
+      const p = parsed.get(c.id)!;
+      return !p.ok && p.error === error;
+    });
+  const invalid = failing("invalid");
   if (invalid.length > 0) {
-    return refuse(`A decision must be "allow" or "deny": ${invalid.map((c) => c.id).join(", ")}.`);
+    return refuse(
+      `A decision must be "allow", "deny" or { "decision": "deny", "reason": "…" }: ` +
+        `${invalid.map((c) => c.id).join(", ")}.`,
+    );
+  }
+  const onAllow = failing("reason_on_allow");
+  if (onAllow.length > 0) {
+    return refuse(`Only a denial takes a reason: ${onAllow.map((c) => c.id).join(", ")}.`);
+  }
+  const tooLong = failing("reason_too_long");
+  if (tooLong.length > 0) {
+    return refuse(
+      `A reason is at most ${MAX_DENY_REASON} characters: ${tooLong.map((c) => c.id).join(", ")}.`,
+    );
   }
 
-  const anyDenied = pausedCalls.some((c) => decisions[c.id] === "deny");
+  const read = (id: string) => parsed.get(id) as { decision: "allow" | "deny"; reason?: string };
+  const anyDenied = pausedCalls.some((c) => read(c.id).decision === "deny");
   return {
     ok: true,
     decisions: pausedCalls.map((call): Decision => {
-      if (decisions[call.id] === "deny") return { type: "reject", message: DENIED_MESSAGE };
+      const { decision, reason } = read(call.id);
+      if (decision === "deny") return { type: "reject", message: deniedMessage(reason) };
       return anyDenied ? { type: "reject", message: HELD_BACK_MESSAGE } : { type: "approve" };
     }),
   };

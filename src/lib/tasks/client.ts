@@ -7,7 +7,7 @@ import type {
   TasksResponse,
   TaskView,
 } from "@/types/task";
-import type { ApprovalDecision } from "@/types/message";
+import type { DecisionInput } from "@/types/message";
 import type { RunWriteView } from "@/types/runWrite";
 import type { HomeResponse } from "@/types/home";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
@@ -101,7 +101,7 @@ export async function fetchRun(id: string): Promise<TaskRunDetail | null> {
 export function resumeRun(
   id: string,
   body:
-    | { decisions: Record<string, ApprovalDecision>; alwaysAllow?: string[] }
+    | { decisions: Record<string, DecisionInput>; alwaysAllow?: string[] }
     | { answers?: ElicitationAnswers; questions?: QuestionAnswers },
 ) {
   return send<{ status: "running" }>(

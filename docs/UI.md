@@ -64,9 +64,15 @@ Cameron's own (`QuestionCard`).
   keep one API.
 - **Pill buttons**: amber for the main action (`decisionButton`), cream for the others
   (`quietDecisionButton`); both show an ink focus ring.
+- **Deny opens an optional reason** inside the tile (`DenyReasonForm`): a short textarea on the
+  cream surface, focused when it opens, then a cream **Deny** pill and `back`. Escape backs out
+  (focus returns to Deny), Ctrl/Cmd+Enter denies, blank is a plain denial. The field stops at 500
+  characters and counts down over the last 100. The note goes to the agent with the denial
+  ([ARCHITECTURE.md](ARCHITECTURE.md#deny-with-a-reason)). Deny stays cream: amber is for approving.
 - **Once decided, a card is a plain record row** (`DecisionRecord`): a check or a cross, what was
   decided and the status ("waiting for 1 more decision", "ready to send", held back "not run"),
-  with `change` while it isn't sent. No fill: amber only ever means "waiting on you".
+  with `change` while it isn't sent (which clears a reason too). A denial's reason shows under the
+  row as plain text (`note`). No fill: amber only ever means "waiting on you".
 - **Lists of what waits** (Home's Needs you, `/tasks`' Waiting for you): `WaitingHeading` (an
   amber dot, the words, an ink count) and one `DecisionTile` per run (14px radius, chip, pill).
   The first tile's button is amber, the rest cream, so the page has one primary action.

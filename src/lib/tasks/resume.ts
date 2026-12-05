@@ -1,5 +1,5 @@
 import type { TaskRun } from "@agentailor/agent-tasks";
-import type { ApprovalDecision } from "@/types/message";
+import type { DecisionInput } from "@/types/message";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
 import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
 import type { ApprovalActor } from "@/lib/security/approvalLog";
@@ -16,7 +16,7 @@ import type { ApprovalActor } from "@/lib/security/approvalLog";
  * names approved tools to grant the task, from this run on.
  */
 export type ResumeInput =
-  | { decisions: Record<string, ApprovalDecision>; alwaysAllow?: string[] }
+  | { decisions: Record<string, DecisionInput>; alwaysAllow?: string[] }
   | { answers?: ElicitationAnswers; questions?: QuestionAnswers };
 
 export type ResumeRefusalCode = "not_found" | "not_paused" | "already_resuming" | "refused";

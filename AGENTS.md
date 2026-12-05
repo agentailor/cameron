@@ -885,6 +885,13 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   and returns to the model, so those would vanish from the history unseen. `resolveDecisions`
   therefore rejects them with `HELD_BACK_MESSAGE` ("approved, not run — request it again"), and
   the agent re-requests them, gated again. The card says "not run" rather than pretending it ran. The eval harness answers interrupts through the same two functions.
+- **A denial may carry the owner's reason** (v11): a decision is `"allow"`, `"deny"` or
+  `{ "decision": "deny", "reason": "…" }`, checked only by `parseDecision`
+  (`src/lib/agent/denyReason.ts`, zero imports) inside `resolveDecisions`: trimmed, blank = none,
+  over 500 characters or on an approval refused. The denied call's rejection becomes
+  `DENIED_MESSAGE` + `The owner's reason: "…"`; held-back siblings are unchanged; the security log
+  gets `withReason: true`, never the text. Deny on the card opens the optional note
+  ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#deny-with-a-reason)).
 - **Build the resume with `toResumeCommand()`, never your own `new Command`.** Under tsx the eval's
   `.mts` files load `@langchain/langgraph` as ESM and `src/` loads it as CJS: two `Command`
   classes. `createAgent`'s `invoke` checks `instanceof Command`, so a foreign one is merged into

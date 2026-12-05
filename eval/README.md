@@ -441,7 +441,8 @@ and tool traffic filtered out — and needs no extra API key, since it uses the 
 Setting `approval` on a case runs it with the human-in-the-loop middleware **live** (without it,
 `bypassApprovalForEval` omits the middleware and nothing ever pauses). It is `"allow"`, `"deny"`, or
 a per-call policy `{ label, decide(call) }` — the way to answer one batch with different decisions,
-like a user clicking each card. The runner reads the pending batch and builds the resume through
+like a user clicking each card. `decide` may return `{ decision: "deny", reason }`, the card's
+optional note. The runner reads the pending batch and builds the resume through
 the app's own `readPendingBatch` / `resolveDecisions`
 ([src/services/approvalDecisions.ts](../src/services/approvalDecisions.ts)), so the model sees
 exactly what the UI would send — including the "held back" reject an approved call gets when a

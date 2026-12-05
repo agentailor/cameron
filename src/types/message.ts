@@ -4,6 +4,7 @@ import type {
   PendingElicitation,
 } from "@/lib/mcp/elicitation";
 import type { OwnerAnswer, PendingQuestion } from "@/lib/questions/ownerQuestion";
+import type { ApprovalDecision, DecisionInput } from "@/lib/agent/denyReason";
 
 export interface Thread {
   id: string;
@@ -20,15 +21,15 @@ export interface FileAttachment {
   size: number;
 }
 
-/** One human decision on one gated tool call. */
-export type ApprovalDecision = "allow" | "deny";
+/** One human decision on one gated tool call; on the wire a denial may carry a reason. */
+export type { ApprovalDecision, DecisionInput };
 
 export interface MessageOptions {
   model?: string;
   provider?: string;
   tools?: string[];
   /** Resume a paused batch: one decision per pending tool call, keyed by call id. */
-  decisions?: Record<string, ApprovalDecision>;
+  decisions?: Record<string, DecisionInput>;
   /** Resume a call a server paused with a question: answers keyed by interrupt id. */
   answers?: ElicitationAnswers;
   attachments?: FileAttachment[];
@@ -117,6 +118,8 @@ export interface BasicMessageData {
 
 export interface RecordedDecision {
   decision: ApprovalDecision;
+  /** A denial's optional note to the agent, trimmed. */
+  reason?: string;
   /** Sent to the server; no longer changeable. */
   sent: boolean;
   /** Approved, but sent alongside a denial, so it did not run (see approvalDecisions.ts). */
@@ -127,7 +130,8 @@ export interface RecordedDecision {
 
 export interface ToolApprovalCallbacks {
   onApprove: (toolCallId: string) => void;
-  onDeny: (toolCallId: string) => void;
+  /** `reason` is the owner's optional note, passed to the agent with the denial. */
+  onDeny: (toolCallId: string, reason?: string) => void;
   /** Withdraw a decision recorded while the rest of its batch is still undecided. */
   onUndo: (toolCallId: string) => void;
   /** Per call id. Recorded locally first; the batch resumes only once every call has one. */

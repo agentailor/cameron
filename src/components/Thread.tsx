@@ -46,7 +46,7 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
   const approvalCallbacks = useMemo<ToolApprovalCallbacks>(
     () => ({
       onApprove: (id) => decideToolCall(id, "allow"),
-      onDeny: (id) => decideToolCall(id, "deny"),
+      onDeny: (id, reason) => decideToolCall(id, "deny", reason),
       onUndo: undoToolDecision,
       decisions,
       undecided: batchIds.filter((id) => !decisions[id]).length,

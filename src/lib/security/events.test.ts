@@ -68,6 +68,15 @@ describe("checkSecurityEvent", () => {
       { kind: "sessions_revoked_all", detail: { count: -1, keptCurrent: true } },
       { kind: "approval_decision", detail: { tool: "log_expense", decision: "maybe", runId: "r" } },
       { kind: "approval_decision", detail: { tool: "log expense", decision: "deny", runId: "r" } },
+      // The flag only: the reason's text never fits the catalog.
+      {
+        kind: "approval_decision",
+        detail: { tool: "log_expense", decision: "deny", withReason: "Groceries", runId: "r" },
+      },
+      {
+        kind: "approval_decision",
+        detail: { tool: "log_expense", decision: "deny", reason: "Groceries", runId: "r" },
+      },
       { kind: "sign_out", detail: { email: "owner@example.com" } },
     ];
     for (const event of bad) {

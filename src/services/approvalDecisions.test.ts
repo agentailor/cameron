@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { AIMessage } from "@langchain/core/messages";
+import { MAX_DENY_REASON, type DecisionInput } from "@/lib/agent/denyReason";
 import {
   DENIED_MESSAGE,
   HELD_BACK_MESSAGE,
+  deniedMessage,
   readPendingBatch,
   resolveDecisions,
   type PausedCall,
@@ -20,7 +22,7 @@ const remove: PausedCall = { id: "call_c", name: "delete_transaction", args: { i
 
 const requestsFor = (calls: PausedCall[]) => calls.map(({ name, args }) => ({ name, args }));
 
-const resolve = (calls: PausedCall[], decisions: Record<string, "allow" | "deny">) =>
+const resolve = (calls: PausedCall[], decisions: Record<string, DecisionInput>) =>
   resolveDecisions({ actionRequests: requestsFor(calls), pausedCalls: calls, decisions });
 
 describe("resolveDecisions", () => {
@@ -35,6 +37,61 @@ describe("resolveDecisions", () => {
     expect(resolve([coffee], { call_a: "deny" })).toEqual({
       ok: true,
       decisions: [{ type: "reject", message: DENIED_MESSAGE }],
+    });
+  });
+
+  it("a denial's reason reaches the agent, framed as the owner's words", () => {
+    expect(
+      resolve([coffee], { call_a: { decision: "deny", reason: ' Wrong category, "Groceries" ' } }),
+    ).toEqual({
+      ok: true,
+      decisions: [
+        {
+          type: "reject",
+          message:
+            'The user denied this action. The owner\'s reason: "Wrong category, \\"Groceries\\""',
+        },
+      ],
+    });
+    expect(deniedMessage()).toBe(DENIED_MESSAGE);
+  });
+
+  it("a blank reason is a plain denial", () => {
+    expect(resolve([coffee], { call_a: { decision: "deny", reason: "  " } })).toEqual({
+      ok: true,
+      decisions: [{ type: "reject", message: DENIED_MESSAGE }],
+    });
+  });
+
+  it("a held-back sibling keeps its own message when the denial has a reason", () => {
+    const result = resolve([coffee, dinner], {
+      call_a: "allow",
+      call_b: { decision: "deny", reason: "Too much" },
+    });
+    expect(result).toEqual({
+      ok: true,
+      decisions: [
+        { type: "reject", message: HELD_BACK_MESSAGE },
+        { type: "reject", message: deniedMessage("Too much") },
+      ],
+    });
+  });
+
+  it("refuses a reason on an approval, naming the call", () => {
+    const result = resolve([coffee, dinner], {
+      call_a: { decision: "allow", reason: "ok" } as unknown as DecisionInput,
+      call_b: "deny",
+    });
+    expect(result).toEqual({ ok: false, error: expect.stringMatching(/Only a denial.*call_a/) });
+  });
+
+  it("refuses an over-long reason, naming the call", () => {
+    const result = resolve([coffee], {
+      call_a: { decision: "deny", reason: "x".repeat(MAX_DENY_REASON + 1) },
+    });
+    expect(result).toEqual({
+      ok: false,
+      error: expect.stringMatching(new RegExp(`${MAX_DENY_REASON} characters: call_a`)),
     });
   });
 
