@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { linkButton } from "@/components/connections/styles";
 import { GrantEditor } from "@/components/tasks/TaskGrants";
-import { Panel, panelRow } from "@/components/ui/panel";
+import { Panel, panelBlock } from "@/components/ui/panel";
 import { EMAIL_GRANTS_QUERY_KEY, fetchEmailGrants, saveEmailGrants } from "@/services/emailService";
 
 /**
@@ -29,7 +29,7 @@ export const EmailGrants = () => {
       aside={data ? `${granted.length} granted` : undefined}
       note="Cameron only reads mail from your addresses that passes the sender check; anything else gets a notice and is never read. Any other write waits for you in the app. Every granted write is listed on its run page with an undo."
     >
-      <div className={`${panelRow} space-y-3`}>
+      <div className={`${panelBlock} space-y-3`}>
         {isPending && <p className="text-muted-foreground text-sm">Loading…</p>}
         {isError && <p className="text-destructive text-sm">Couldn&apos;t load grants.</p>}
         {data && !open && (

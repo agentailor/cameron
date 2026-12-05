@@ -40,8 +40,8 @@ import { MessageMarkdown } from "@/components/MessageMarkdown";
 import { ToolActivityGroupCard } from "@/components/ToolActivityGroup";
 import { ElicitationCard } from "@/components/ElicitationCard";
 import { QuestionCard } from "@/components/QuestionCard";
-import { PageBar, Panel, RUN_STATUS, Status, monoLabel, panelRow } from "@/components/ui/panel";
-import { primaryButton } from "@/components/ui/formStyles";
+import { PageBar, Panel, RUN_STATUS, Status, monoLabel, panelBlock } from "@/components/ui/panel";
+import { WaitingHeading, decisionButton } from "@/components/ui/approvalCard";
 import { RunWrites } from "./RunWrites";
 
 /**
@@ -83,7 +83,7 @@ function pendingOf(detail: TaskRunDetail | null | undefined): {
 }
 
 const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
-  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 px-3.5 py-3 text-[13px]">
+  <dl className="border-border m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 border-t px-3.5 py-3 text-[13px]">
     {rows.map(([k, v]) => (
       <div key={k} className="contents">
         <dt className="text-muted-foreground">{k}</dt>
@@ -261,11 +261,11 @@ export function RunView({ runId }: { runId: string }) {
             <Link
               href={isChannelRun ? "/" : "/tasks"}
               aria-label={isChannelRun ? "Back to home" : "Back to tasks"}
-              className="text-muted-foreground hover:text-foreground hover:bg-accent -ml-1.5 inline-flex h-7 w-7 items-center justify-center rounded-md"
+              className="text-muted-foreground hover:text-foreground hover:bg-surface-warm -ml-1.5 inline-flex h-8 w-8 items-center justify-center rounded-md"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-5 w-5" />
             </Link>
-            <span className="font-mono text-sm">{run.taskName}</span>
+            <span className="min-w-0 break-all">{run.taskName}</span>
           </span>
         }
         meta={
@@ -278,9 +278,9 @@ export function RunView({ runId }: { runId: string }) {
         }
       />
 
-      <div className="px-4 pt-5 pb-8 md:px-7">
-        <div className="mx-auto grid max-w-[1040px] gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-          <div className="flex min-w-0 flex-col gap-4">
+      <div className="px-4 pt-8 pb-10 md:px-8">
+        <div className="mx-auto grid max-w-[1040px] gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_260px]">
+          <div className="flex min-w-0 flex-col gap-10">
             {run.status === "failed" && (
               <section
                 role="alert"
@@ -326,8 +326,15 @@ export function RunView({ runId }: { runId: string }) {
             </Panel>
 
             {run.status === "paused" && (
-              <section aria-label="Waiting for you" className="flex flex-col gap-3">
-                <p className="text-foreground m-0 text-sm">{pauseLine(run)}</p>
+              <section aria-labelledby="run-waiting-label" className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1">
+                  <WaitingHeading
+                    id="run-waiting-label"
+                    label="Waiting for you"
+                    count={callIds.length + asked}
+                  />
+                  <p className="text-muted-foreground m-0 text-[13px]">{pauseLine(run)}</p>
+                </div>
                 {pending.calls.length > 0 && (
                   <ToolActivityGroupCard
                     activities={pending.calls}
@@ -356,8 +363,8 @@ export function RunView({ runId }: { runId: string }) {
                   </p>
                 )}
 
-                <div className="border-border bg-card flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3.5 py-2.5">
-                  <span className="text-muted-foreground font-mono text-[11px]">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
+                  <span className="text-muted-foreground text-xs">
                     {asksQuestions
                       ? `${asked - unanswered} of ${asked} answered`
                       : `${callIds.length - undecided} of ${callIds.length} decided`}
@@ -372,7 +379,7 @@ export function RunView({ runId }: { runId: string }) {
                           setAnswers({});
                           setOwnerAnswers({});
                         }}
-                        className="text-muted-foreground hover:text-foreground cursor-pointer font-mono text-[11px] underline underline-offset-2"
+                        className="text-muted-foreground hover:text-foreground cursor-pointer text-xs underline underline-offset-2"
                       >
                         change answers
                       </button>
@@ -381,12 +388,12 @@ export function RunView({ runId }: { runId: string }) {
                     type="button"
                     disabled={!ready || sending}
                     onClick={resume}
-                    className={`${primaryButton} ml-auto inline-flex items-center gap-1.5 text-xs disabled:cursor-default disabled:opacity-50`}
+                    className={`${decisionButton} ml-auto`}
                   >
                     {sending ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
                     ) : (
-                      <Play className="h-3.5 w-3.5" />
+                      <Play className="h-3.5 w-3.5" aria-hidden />
                     )}
                     {denies ? "Send back to Cameron" : "Resume run"}
                   </button>
@@ -411,22 +418,19 @@ export function RunView({ runId }: { runId: string }) {
 
             <RunWrites runId={runId} writes={writes} onChanged={reload} />
 
-            <section
-              aria-labelledby="transcript-label"
-              className="border-border bg-card overflow-hidden rounded-lg border"
-            >
+            <section aria-labelledby="transcript-label" className="min-w-0">
               <button
                 type="button"
                 aria-expanded={transcriptOpen}
                 onClick={() => setTranscriptOpen((o) => !o)}
-                className="hover:bg-accent/40 flex w-full cursor-pointer items-center gap-2 px-3.5 py-2.5 text-left"
+                className="border-border hover:bg-surface-warm -mx-3.5 flex w-[calc(100%+1.75rem)] cursor-pointer items-center gap-2 rounded-md border-y px-3.5 py-3 text-left transition-colors"
               >
                 {transcriptOpen ? (
                   <ChevronDown className="text-muted-foreground h-3.5 w-3.5" />
                 ) : (
                   <ChevronRight className="text-muted-foreground h-3.5 w-3.5" />
                 )}
-                <h2 id="transcript-label" className={`text-foreground/80 ${monoLabel}`}>
+                <h2 id="transcript-label" className={`text-muted-foreground m-0 ${monoLabel}`}>
                   Transcript
                 </h2>
                 <span className="text-muted-foreground ml-auto text-xs">
@@ -436,7 +440,7 @@ export function RunView({ runId }: { runId: string }) {
                 </span>
               </button>
               {transcriptOpen && (
-                <div className="border-border/70 border-t px-3.5 py-4">
+                <div className="py-4">
                   {messages.length > 0 ? (
                     <MessageList
                       messages={messages}
@@ -475,7 +479,7 @@ export function RunView({ runId }: { runId: string }) {
                 ]}
               />
               {task && (
-                <p className="text-muted-foreground border-border/70 m-0 border-t px-3.5 py-2.5 text-xs">
+                <p className="text-muted-foreground border-border m-0 border-t px-3.5 py-2.5 text-xs">
                   {task.description}
                 </p>
               )}
@@ -498,7 +502,7 @@ export function RunView({ runId }: { runId: string }) {
                   {grantedTools.map((tool) => (
                     <li
                       key={tool}
-                      className={`${panelRow} flex items-center gap-2 py-2 font-mono text-xs break-all`}
+                      className={`${panelBlock} flex items-center gap-2 py-2 font-mono text-xs break-all`}
                     >
                       <span
                         aria-hidden
@@ -509,7 +513,7 @@ export function RunView({ runId }: { runId: string }) {
                   ))}
                 </ul>
               ) : (
-                <p className="text-muted-foreground m-0 px-3.5 py-3 text-[13px]">
+                <p className={`${panelBlock} text-muted-foreground m-0 text-[13px]`}>
                   {grantedTools
                     ? "Nothing granted: every write and server tool asks first."
                     : "Fixed when the run starts."}

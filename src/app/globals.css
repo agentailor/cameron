@@ -20,6 +20,9 @@
   --color-brand-foreground: var(--brand-foreground);
   --color-faint: var(--faint);
   --color-surface-warm: var(--surface-warm);
+  --color-decision: var(--decision);
+  --color-decision-surface: var(--decision-surface);
+  --color-decision-foreground: var(--decision-foreground);
   --color-term-red: var(--term-red);
   --color-term-yellow: var(--term-yellow);
   --color-term-green: var(--term-green);
@@ -106,6 +109,10 @@
   --muted-foreground: #6b6862; /* 5.06:1 on paper — AA */
   --faint: #a8a79f; /* decorative only (2.2:1) — never body or label text */
   --surface-warm: #f1ede4; /* warm tint for zebra rows / subtle fills — --muted is cold on paper */
+  /* Decision tiles: what waits on the owner. Fill, the cream fields inside it, secondary text. */
+  --decision: #fbefd9;
+  --decision-surface: rgb(255 254 251 / 0.7);
+  --decision-foreground: #7a5a2e; /* 5.5:1 on --decision, 6.0:1 on the cream surface */
   --accent: oklch(0.93 0 0); /* hover surface, NOT the brand accent */
   --accent-foreground: var(--ink);
   --destructive: oklch(0.577 0.245 27.325);
@@ -193,6 +200,9 @@
 
   --faint: oklch(0.45 0 0);
   --surface-warm: oklch(1 0 0 / 4%);
+  --decision: oklch(0.3 0.05 70);
+  --decision-surface: oklch(1 0 0 / 6%);
+  --decision-foreground: oklch(0.85 0.08 80);
 
   /* On ink, amber text no longer needs dimming — brighten instead */
   --brand-dim: var(--brand-bright);

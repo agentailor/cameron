@@ -34,7 +34,7 @@ export const TransactionDiff = ({
   before: TransactionView;
   after: TransactionView;
 }) => (
-  <div className="border-border bg-background overflow-hidden rounded-md border">
+  <div className="border-border bg-background in-[.decision]:bg-decision-surface overflow-hidden rounded-md border in-[.decision]:rounded-xl in-[.decision]:border-transparent">
     <table className="w-full border-collapse text-sm">
       <thead>
         <tr className="text-muted-foreground font-mono text-[10px] tracking-[0.12em]">

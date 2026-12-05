@@ -82,7 +82,7 @@ export const DocumentLogPreview = ({
   const currencyDiffers = !!docCurrency && docCurrency !== args.currency;
 
   return (
-    <div className="border-border bg-background flex flex-col gap-4 rounded-md border px-4 py-3.5 sm:flex-row">
+    <div className="border-border bg-background in-[.decision]:bg-decision-surface flex flex-col gap-4 rounded-md border px-4 py-3.5 in-[.decision]:rounded-xl in-[.decision]:border-transparent sm:flex-row">
       {fileKey &&
         (IMAGE.test(fileKey) ? (
           <a href={fileUrl(fileKey)} target="_blank" rel="noreferrer" className="shrink-0">

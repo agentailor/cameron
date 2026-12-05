@@ -56,7 +56,7 @@ export const FieldGrid = ({ args, lead }: { args: Args; lead?: string }) => {
   const rest = entries.filter(([k]) => k !== leadKey);
 
   return (
-    <div className="border-border bg-background grid grid-cols-2 gap-x-6 gap-y-3.5 rounded-md border px-4 py-3.5">
+    <div className="border-border bg-background in-[.decision]:bg-decision-surface grid grid-cols-2 gap-x-6 gap-y-3.5 rounded-md border px-4 py-3.5 in-[.decision]:rounded-xl in-[.decision]:border-transparent">
       {leadKey && (
         <div className="flex flex-col gap-1">
           <span className="text-muted-foreground font-mono text-[10px] tracking-[0.12em]">

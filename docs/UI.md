@@ -1,4 +1,4 @@
-# The app shell and panel style
+# The app shell and page style
 
 Cameron is a compact app, not a landing page. Since v8 it has two kinds of work to show: chats
 (you asked) and task runs (Cameron acted while you were away). The shell is built so both have a
@@ -24,29 +24,59 @@ group only shares the layout; URLs are unchanged.
 - The shell persists across navigation, so the mobile sidebar overlay closes on every route
   change instead of on remount.
 
-## The panel style
+## The page style
 
 `src/components/ui/panel.tsx` and `src/components/ui/approvalCard.tsx`. Same tokens as the rest
-of the app (`globals.css`).
+of the app (`globals.css`). Since v11 it is borderless: **a border or fill means a separate thing
+you act on**; everything else sits on the paper ground.
 
 - **One paper ground.** Pages don't add their own tinted backgrounds.
-- **Panels**: white (`--card`) with a 1px border, a small mono uppercase label (`Panel`,
-  `monoLabel`), rows that divide themselves (`panelRow`) and an optional footnote strip.
-- **`PageBar` + `PageBody`**: a page's title and one line about it under the header, then a single
-  column of panels.
-- **Status dots** (`Status`, `StatusDot`, `RUN_STATUS`): green done, amber waiting, red failed,
-  ink pulsing while running. The dot and its words share a colour, so status never relies on the
-  dot alone.
-- **Ink accents** for counts, toggles and the mark. Compact type: 13px body, 11px mono labels.
+- **`PageBar` + `PageBody`**: a 22px title and one line about it, then a single column of
+  sections. Home writes its own header the same way.
+- **Sections** (`Panel`): a small mono uppercase label (`monoLabel`, muted) with an optional aside,
+  then the content, then an optional footnote. No box. The content bleeds 14px into the gutter, so
+  a row's hover fill lines up with the label and the text inside it doesn't move.
+- **Rows**: `panelRow` is a list row, a hairline above and a warm fill on hover; `panelBlock` is
+  the hairline without the hover, for a form or a note inside a section.
+- **Tables** only for tabular data (all runs, logs): plain grey column labels (`columnLabel`), no
+  header band, hairline rows.
+- **Status** (`Status`, `StatusDot`, `RUN_STATUS`): green done, red failed, ink pulsing while
+  running, each a dot plus its words, never the dot alone. **Waiting** is a soft amber pill
+  ("Waiting for you"). Labels are sentence case.
+- **Pills** (`tagClass`): full radius, no border, sentence case, no mono caps. `tagClass("waiting")`
+  ("1 waiting") is amber, so only for something that stops on the owner.
+- **Containers only where they carry meaning**: decision tiles in amber (below), a danger zone in
+  red (a failed run, a delete confirmation), a recommended item as a tinted fill.
 - **Amber means something stops on the owner**, plus each page's primary CTA (`primaryButton`).
-  `ApprovalCard` (amber border plus a 4px `--brand-soft` ring) is that treatment, shared by the
-  chat's approval card, a server's question (`ElicitationCard`), Cameron's own question
-  (`QuestionCard`) and runs waiting for you on `/tasks`. Kinds differ by icon and label, never by colour. The amber `tagClass("waiting")` is for
-  the same thing in a row.
-- Rejected: big type, warm section bands, soft drop shadows.
+- Rejected: big type, warm section bands, soft drop shadows, white panels around every section.
 
-`/tasks`, `/email`, Home and the run page are built this way. The chat thread and the Setup pages still use the
-older look.
+### Decision cards
+
+Everything that stops on the owner uses `approvalCard.tsx`: the chat's approval card
+(`ToolActivityGroup`), a run page's approvals, a server's question (`ElicitationCard`) and
+Cameron's own (`QuestionCard`).
+
+- **`ApprovalCard`**: a soft amber tile (`--decision`, 16px radius) with an icon chip, **lock to
+  approve, ? to answer** (`kind`), a title and one line under it (who asks, the tool). The chip is
+  hidden from screen readers; the title says what it is.
+- **Inside**, fields sit on a lighter cream surface (`--decision-surface`, `decisionField`). The
+  argument renderers switch to it inside a tile with Tailwind's `in-[.decision]:` variant, so they
+  keep one API.
+- **Pill buttons**: amber for the main action (`decisionButton`), cream for the others
+  (`quietDecisionButton`); both show an ink focus ring.
+- **Once decided, a card is a plain record row** (`DecisionRecord`): a check or a cross, what was
+  decided and the status ("waiting for 1 more decision", "ready to send", held back "not run"),
+  with `change` while it isn't sent. No fill: amber only ever means "waiting on you".
+- **Lists of what waits** (Home's Needs you, `/tasks`' Waiting for you): `WaitingHeading` (an
+  amber dot, the words, an ink count) and one `DecisionTile` per run (14px radius, chip, pill).
+  The first tile's button is amber, the rest cream, so the page has one primary action.
+
+Contrast, measured from computed colours: `--decision-foreground` 5.5:1 on the tile and 6.0:1 on
+the cream surface, `--muted-foreground` 4.9:1 and 5.3:1, ink 17:1 and 19:1, ink on an amber
+button 9.2:1.
+
+`/tasks`, `/email`, Home and the run page are built this way. The chat thread and the Setup pages
+still use the older look.
 
 ## Home
 
@@ -55,12 +85,13 @@ page renders `<Thread threadId={null} renderEmpty={…Home…} />`, so Home is t
 state and the thread lifecycle is unchanged. The first message creates the thread, the URL is
 adopted with `replaceState`, and the same `Thread` shows the conversation with no remount.
 
-- **Needs you** (the only amber block, `ApprovalCard`): every paused run, tagged **APPROVE** (an
-  approval) or **ANSWER** (a connected server's question; an answer is never an approval), with
-  the task, what it waits on, when the run started, what it wrote so far, its summary, and
-  **Review** / **Answer** to the run page. A pause of any other kind is tagged **REVIEW**, so a
-  tag never claims an approval it isn't. There is no paused-at time yet: the line says when the
-  run (or its latest resume) started.
+- **Needs you** (the only amber block): a heading with an amber dot and an ink count, then every
+  paused run as its own tile, with a lock for an approval or a ? for a question (a connected
+  server's or Cameron's; an answer is never an approval), the task, what it waits on, when the
+  run started, what it wrote so far, its summary, and **Review** / **Answer** to the run page. A
+  pause of any other kind gets an hourglass, so a tile never claims an approval it isn't. There is
+  no paused-at time yet: the line says when the run (or its latest resume) started.
+- **The header**: a greeting by the hour, then the date, how many runs wait and the next run.
 - **Recent runs**: the latest five runs that aren't paused, each with its status, time, what it
   wrote (`writesLine`: "wrote nothing", "3 written · 2 without asking", failures always named)
   and its summary, or a failed run's error. They link to the run page.
@@ -88,13 +119,13 @@ failure rule (`failureOf`).
 status, then a main column and an aside (one column below `lg`).
 
 - **Main**: a failed run's error first; **Cameron's report** (the run's last agent message, as
-  markdown); while paused, what it waits on and a **Resume run** bar; the **Transcript**, folded
+  markdown); while paused, **Waiting for you** with its decision cards and a **Resume run** row; the **Transcript**, folded
   and read-only (the chat's `MessageList`, without approval callbacks, not auto-scrolling).
 - **Written by this run** (`RunWrites.tsx`), between the waiting bar and the transcript: one row
   per recorded write, MCP calls included: what it did in plain words (`describeWrite`), the tool,
   "ran without asking" or "approved by you", and the time. A write with an undo has an **Undo**
   button (a plain bordered button, not amber: it is not an approval); an undone one is struck
-  through and tagged `undone`; a refusal shows under its row. Arguments and result sit behind
+  through and tagged `undone` (a pill); a refusal shows under its row. Arguments and result sit behind
   "details".
 - **Aside**: the run's facts (trigger, when it was scheduled or asked for, started, finished,
   attempts, the task's description) and **Ran without asking**, the run's fixed grants. A finished

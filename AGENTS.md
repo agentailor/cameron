@@ -595,13 +595,21 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   (`SETUP_PAGES`: links to the existing settings/connections/email/memory/capabilities pages, not merged)
   and the status spot. **The sidebar is the chat list only.** Because the shell no longer remounts,
   the mobile overlay is closed on every pathname change.
-- **Panel primitives** (`src/components/ui/panel.tsx`): `PageBar`/`PageBody`, `Panel` (mono
-  uppercase label, optional aside and footnote), `panelRow`, `Status`/`StatusDot` +
-  `RUN_STATUS`, `tagClass`. `/tasks` and the run page are built from them; use them for new
-  screens (Home) rather than one-off styles. **`ApprovalCard`** (`src/components/ui/approvalCard.tsx`) is
-  the amber border + 4px `--brand-soft` ring for anything that stops on the owner: the chat's
-  approval card, `ElicitationCard`, `QuestionCard` (Cameron's `ask_owner` question on the run
-  page) and runs waiting on `/tasks` all render through it.
+- **Page primitives** (`src/components/ui/panel.tsx`, borderless since v11, full detail in
+  [docs/UI.md](docs/UI.md#the-page-style)): a border or fill means a separate thing you act on;
+  everything else sits on the paper. `PageBar` (22px title + one line)/`PageBody`, `Panel` (a mono
+  label + content, no box; content bleeds 14px into the gutter), `panelRow` (hairline + hover
+  fill) / `panelBlock` (hairline only, for forms), `columnLabel` (plain grey table heads, no
+  band), `Status`/`StatusDot` + `RUN_STATUS` (sentence case; waiting is a soft amber pill),
+  `tagClass` (pills). `/tasks`, the run page and Home are built from them; use them for new
+  screens rather than one-off styles. **Decision cards** (`src/components/ui/approvalCard.tsx`)
+  are anything that stops on the owner: `ApprovalCard` is a soft amber tile (`--decision`) with an
+  icon chip (`kind`: lock = approve, ? = answer), cream inner fields (`--decision-surface`; the
+  argument renderers switch with `in-[.decision]:`) and pill buttons (`decisionButton` amber,
+  `quietDecisionButton` cream). **Once decided it renders `DecisionRecord`**, a plain row with no
+  fill, so amber only means "waiting on you". The chat's approval card, `ElicitationCard`,
+  `QuestionCard` and the run page use it; Home's Needs you and `/tasks`' waiting runs use
+  `WaitingHeading` + `DecisionTile`.
 - **Context Providers**: `UISettingsContext` (UI state + model settings persisted to `localStorage`
   under `agent_model_settings`). The active thread is NOT in a context — it is derived from the URL
   by `useActiveThreadId()`, so there is one source of truth.
@@ -634,7 +642,9 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
     notice for `remember` / `forget`, whose failures the agent retries unseen). See
     [docs/MEMORY.md](docs/MEMORY.md).
 - **Design tokens** (`src/app/globals.css`): paper ground / ink text / one amber `--brand`, mapped
-  ONTO shadcn's semantic names so `ui/*` inherits them. Amber marks the approval boundary and
+  ONTO shadcn's semantic names so `ui/*` inherits them. `--decision`, `--decision-surface` and
+  `--decision-foreground` (5.5:1 on the tile) are the decision tile, its cream fields and its
+  secondary text. Amber marks the approval boundary and
   each page's primary CTA (Save / Add — `primaryButton` in `src/components/ui/formStyles.ts`, which
   every settings-style form shares), and nothing else: not toggles, links or data (charts avoid it). `--muted-foreground` must stay ≥4.5:1 on paper (`--faint` is the decorative-only
   escape hatch). Agent markdown is restyled under `.cameron-md .wmde-markdown …` — MDEditor ships
