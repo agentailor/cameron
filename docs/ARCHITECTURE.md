@@ -505,11 +505,14 @@ Agent Request ← processAttachmentsForAI ← "[Attached file: … fileKey: <key
 
 ### Supported File Types
 
-| Type      | Extensions   | Max Size | Read by                                 |
-| --------- | ------------ | -------- | --------------------------------------- |
-| Images    | PNG, JPEG    | 5MB      | `read_document` (vision, see DOCUMENTS) |
-| Documents | PDF          | 10MB     | `read_document` (vision, see DOCUMENTS) |
-| Text      | MD, TXT, CSV | 2MB      | `inspect_csv` / UTF-8 text extraction   |
+| Type      | Extensions | Max Size | Read by                                 |
+| --------- | ---------- | -------- | --------------------------------------- |
+| Images    | PNG, JPEG  | 5MB      | `read_document` (vision, see DOCUMENTS) |
+| Documents | PDF        | 10MB     | `read_document` (vision, see DOCUMENTS) |
+| Text      | MD, TXT    | 2MB      | UTF-8 text extraction                   |
+| Data      | CSV        | 5MB      | `inspect_csv` (see CSV_IMPORT_FLOW)     |
+
+Email attachments are stored the same way (PDF and images only, see CHANNELS).
 
 ### Key Components
 
@@ -517,10 +520,13 @@ Agent Request ← processAttachmentsForAI ← "[Attached file: … fileKey: <key
 
 Handles file validation and storage:
 
-- Validates MIME type and file size
+- Validates the claimed MIME type and file size
 - Handles `application/octet-stream` for text files by extension
-- Uploads to MinIO/S3 with unique keys
-- Returns file metadata (URL, key, name, type, size). The URL is app-relative
+- Checks the bytes against the claimed type (below) and refuses a mismatch with `400`,
+  `field: "content"` and a `code`
+- Uploads to MinIO/S3 under `<uuid>.<ext>`, the extension and `Content-Type` of the **verified**
+  type
+- Returns file metadata (URL, key, name, verified type, size). The URL is app-relative
   (`/api/files/{key}`): the bucket is private and the browser never reaches it directly.
 
 #### File Route (`src/app/api/files/[key]/route.ts`)
@@ -533,10 +539,15 @@ from the app's own origin.
 
 #### Storage Utilities (`src/lib/storage/`)
 
-- **s3-client.ts**: AWS SDK S3 client configuration
+- **s3-config.ts** / **s3-client.ts**: AWS SDK S3 client configuration; `s3-client` builds the
+  shared client at load (and throws without credentials)
+- **objects.ts**: Deleting and listing objects, with a client made on first use, so tool modules
+  can import the cleanup without S3 credentials
 - **upload.ts**: Upload functions with multipart support for large files, and `openFile()` for the file route
 - **fileUrl.ts**: `fileUrl(key)` and `isServableFileKey()`, a zero-import leaf safe for client components
-- **validation.ts**: File type and size validation rules
+- **validation.ts**: Claimed type and size rules
+- **fileType.ts**: The byte check, a zero-import leaf shared by the upload route and email
+- **fileRefs.ts** / **fileCleanup.ts**: Which files are still referenced, and deleting the rest
 - **content.ts**: Attachment references for the user's message, and text extraction
 
 #### Message Building (`src/services/agentService.ts`)
@@ -562,6 +573,76 @@ if (opts?.attachments && opts.attachments.length > 0) {
 │  HumanMessage   │     │ mentsForAI()    │     │  (by fileKey)   │
 └─────────────────┘     └─────────────────┘     └─────────────────┘
 ```
+
+### Checking a file's type
+
+A browser's MIME type, and an email attachment's, is a claim. Before anything is stored,
+`verifyFileType(bytes, claimed, name)` (`src/lib/storage/fileType.ts`) checks the bytes:
+
+| Claimed                                    | Stored as         | Accepted when                                           |
+| ------------------------------------------ | ----------------- | ------------------------------------------------------- |
+| `image/png`                                | `image/png`       | starts with the PNG signature `89 50 4E 47 0D 0A 1A 0A` |
+| `image/jpeg`, `image/jpg`                  | `image/jpeg`      | starts with `FF D8 FF`                                  |
+| `application/pdf`                          | `application/pdf` | `%PDF-` within the first 1024 bytes, as readers allow   |
+| `text/markdown`, `text/plain`              | the same          | valid UTF-8 (a BOM is fine) with no NUL byte            |
+| `text/csv`, `application/csv`              | `text/csv`        | the same, and no binary signature at the start          |
+| `application/octet-stream` + .md/.txt/.csv | by extension      | as the text type it names                               |
+
+Anything else is refused: `type_mismatch` (the message names what the bytes really are when they
+are another accepted type), `not_text` (asks for UTF-8, e.g. a UTF-16 export), `empty_file` or
+`unsupported_type`. The chat shows the message; an email attachment is skipped and named in the
+run's message ("its contents don't match its type"), like the other skips. What is stored and
+served is the verified type, so a key's extension, `read_document`'s type check and the file
+route's `Content-Type` all follow the bytes, never the claim.
+
+### Deleting files
+
+A file is deleted once nothing references it. **The database delete comes first; the storage
+delete after it, best effort**: a failure is logged and never fails the owner's action. When in
+doubt a file is kept: an orphan is acceptable, a dangling reference is not.
+
+**Where a file key is referenced:**
+
+| Where                                     | What holds the key                                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| A thread's checkpoint (chat, task, email) | the attachment reference and `file_metadata.key` on the owner's message, every tool call's `fileKey` argument and result |
+| `document.file_key`                       | the file a `log_from_document` transaction came from (`transaction.source = 'document'`, `external_id = document.id`)    |
+| `task_run_write.args` / `.result`         | a run's recorded `log_from_document` call; the run page shows its receipt                                                |
+| `task_run.summary`                        | a run's saved last message, if it quotes a key                                                                           |
+| `memory.title` / `.content`               | a key the agent remembered                                                                                               |
+
+Not references: `channel_message` (ids only), `channel_notification` (the alert builder leaves
+`fileKey` out), `security_event`, `thread.last_error`.
+
+**The check** (`collectReferences()` in `src/lib/storage/fileCleanup.ts`) reads every source
+through the repositories, and every thread's latest checkpoint through `threadStateText()` in
+`src/lib/agent/memory.ts` (messages only accumulate, so the latest checkpoint holds them all). The
+threads are the `thread` rows: a checkpoint left without one, from a deletion before both stores
+were cleared, is a conversation the app can no longer show. A file is referenced when its key's
+UUID appears anywhere in that text (`ReferenceSet`, `src/lib/storage/fileRefs.ts`), so a key
+pasted without its extension still counts. Only `<uuid>.<ext>` keys are ever deleted.
+
+**Each deletion path** reads the keys of what it deletes first, deletes, then calls
+`releaseFiles(keys)`, which checks and deletes in the background, one release at a time:
+
+| Path                                                      | Keys it offers                                         | Notes                                                              |
+| --------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------ |
+| Deleting a chat (`DELETE /api/agent/threads`)             | every key its conversation mentions                    |                                                                    |
+| Deleting a run's transcript (`DELETE …/runs/{id}/thread`) | the same, for the run's thread                         | the run's recorded writes stay, and keep their files               |
+| Deleting a task (`DELETE /api/tasks/{name}`)              | its runs' conversations and recorded writes            | read before the rows go                                            |
+| `delete_transaction`, undoing a run's write               | files of `document` rows no transaction links any more | `removeManyIfUnchanged` deletes those rows in the same transaction |
+
+A `document` row with no transaction only kept the file's hash; deleting it changes nothing, as
+`createFromDocument` recreates it if the same receipt is logged again. An undo keeps the file
+while its write record (which names it) exists.
+
+**Cost.** Every release reads every thread's latest checkpoint, so it grows with the number of
+threads. It runs after the response, so the owner never waits on it; at personal scale (hundreds
+or a few thousand threads) that is seconds. A new reference to a file can only be copied from an
+existing one, which the same check reads.
+
+**Files nothing references already** (uploads abandoned before sending, deletions before this
+check existed): `pnpm files:orphans`, see [DEPLOYING.md](DEPLOYING.md#files-nothing-references).
 
 ### Production Migration
 
@@ -964,6 +1045,9 @@ pnpm db:generate         # Generate a migration after editing schema.ts
 pnpm db:migrate          # Apply pending migrations
 pnpm db:push             # Push schema directly (dev convenience)
 pnpm db:studio           # Drizzle Studio (database UI)
+
+# Files
+pnpm files:orphans       # list uploads nothing references (dry run); --delete removes them
 
 # Evals — slow, paid, non-deterministic (see eval/README.md)
 docker compose -f compose.eval.yaml up -d

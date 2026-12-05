@@ -86,7 +86,8 @@ export type GuardedUpdateResult =
   | { status: "stale" };
 
 export type GuardedDeleteResult =
-  | { status: "deleted"; rows: TransactionSnapshot[] }
+  /** `fileKeys`: files of documents no transaction points to any more. */
+  | { status: "deleted"; rows: TransactionSnapshot[]; fileKeys: string[] }
   | { status: "not_found"; ids: string[] }
   | { status: "stale"; ids: string[] };
 

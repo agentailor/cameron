@@ -112,8 +112,9 @@ The run's first message is built by `emailRunText` (`src/lib/channels/inboundMes
   above them). A first email keeps its quotes, because a forward's quote can be the receipt.
 - **Attachments.** A PDF or image within the upload limits, from a message scanned clean, is
   stored like an upload and passed as a `fileKey` (up to 3); the agent reads it with
-  `read_document`, as in chat ([DOCUMENTS.md](DOCUMENTS.md)). Anything else is skipped and named
-  in the message. Attachments are read as they are: a receipt's own text can carry your name and
+  `read_document`, as in chat ([DOCUMENTS.md](DOCUMENTS.md)). Its bytes are checked against its
+  type first, as an upload's are; one that doesn't match ("its contents don't match its type") or
+  anything else is skipped and named in the message. Attachments are read as they are: a receipt's own text can carry your name and
   postal address.
 
 ## What Cameron sends

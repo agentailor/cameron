@@ -3,6 +3,7 @@ import type { Thread } from "@/types/message";
 import type { ThreadRecord } from "@/types/mcp";
 import * as threadRepo from "@/lib/repositories/threadRepository";
 import { deleteThreadCheckpoints } from "@/lib/agent/memory";
+import { fileKeysOfThread, releaseFiles } from "@/lib/storage/fileCleanup";
 import { UpdateThreadBody, DeleteThreadBody, ListThreadsQuery, CreateThreadBody } from "./schema";
 import { DEFAULT_THREAD_TITLE } from "@/lib/format/threadTitle";
 import { requireOwner } from "@/lib/auth/requireOwner";
@@ -102,6 +103,9 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Thread not found" }, { status: 404 });
     }
 
+    // Read before it goes: the files this conversation referenced.
+    const fileKeys = await fileKeysOfThread(id);
+
     // Checkpoints before metadata: a failure here leaves the thread visible and retryable.
     await deleteThreadCheckpoints(id);
 
@@ -109,6 +113,7 @@ export async function DELETE(req: NextRequest) {
     if (!deleted) {
       return NextResponse.json({ error: "Thread not found" }, { status: 404 });
     }
+    void releaseFiles(fileKeys, "deleting a chat");
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (e: unknown) {

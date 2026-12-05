@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import * as taskRepo from "@/lib/repositories/taskRepository";
 import * as threadRepo from "@/lib/repositories/threadRepository";
 import { deleteThreadCheckpoints } from "@/lib/agent/memory";
+import { fileKeysOfThread, releaseFiles } from "@/lib/storage/fileCleanup";
 import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
@@ -33,9 +34,12 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     }
     // A done or failed run is final, so nothing resumes onto it. Checkpoints first, as the chat's
     // delete does: a failure leaves the thread in place and the delete retryable.
+    const fileKeys = await fileKeysOfThread(run.ref);
     await deleteThreadCheckpoints(run.ref);
     await threadRepo.remove(run.ref);
     await taskRepo.detachThread(run.id, run.ref, new Date());
+    // The run's recorded writes stay, and keep any file they name.
+    void releaseFiles(fileKeys, "deleting a run's transcript");
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting a run's thread:", error);

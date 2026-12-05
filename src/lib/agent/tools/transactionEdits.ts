@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import * as transactionRepo from "@/lib/repositories/transactionRepository";
 import type { TransactionPatch, TransactionSnapshot } from "@/lib/repositories/transactionTypes";
 import * as categoryRepo from "@/lib/repositories/categoryRepository";
+import { releaseFiles } from "@/lib/storage/fileCleanup";
 import { toTransactionView, TRANSACTION_VIEW_FIELDS } from "@/lib/finance/transactionView";
 import { Account, TransactionType, type TransactionView } from "@/types/finance";
 
@@ -462,6 +463,7 @@ export const deleteTransactionTool = tool(
     validatedDeletes.delete(key);
     if (deleted.status === "not_found") return JSON.stringify(notFound(deleted.ids));
     if (deleted.status === "stale") return JSON.stringify(staleError(deleted.ids));
+    void releaseFiles(deleted.fileKeys, "deleting transactions");
 
     return JSON.stringify({
       ok: true,

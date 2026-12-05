@@ -32,6 +32,9 @@ pnpm db:push                  # Push schema directly (dev convenience, no migrat
 pnpm db:pull                  # Introspect an existing DB into schema
 pnpm db:studio                # Database UI
 
+# Files
+pnpm files:orphans            # List uploads nothing references (dry run); --delete removes them
+
 # File Storage
 # MinIO Console: http://localhost:9101 (minioadmin/minioadmin)
 # S3 API: http://localhost:9100
@@ -976,6 +979,26 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   in the zero-import leaf `src/lib/storage/fileUrl.ts`). `HumanMessage` builds the URL from the
   stored KEY, not the stored `url`, because threads from before this change saved direct bucket
   links. This also removed `S3_PUBLIC_URL`: only the server needs to reach `S3_ENDPOINT`.
+- **Every stored file's bytes are checked against its claimed type** (v11,
+  `verifyFileType` in `src/lib/storage/fileType.ts`, a zero-import leaf): PNG, JPEG and PDF by
+  signature, Markdown/plain text/CSV as valid UTF-8 with no NUL byte. The upload route refuses a
+  mismatch (400, `field: "content"`, a `code` and a message the chat shows); an email attachment
+  is skipped and named in the run's message. **The verified type is what is stored and served**
+  (key extension, `Content-Type`), never the browser's or the email's claim; `image/jpg` and
+  `application/csv` become `image/jpeg` and `text/csv`.
+- **A file is deleted once nothing references it** (v11, `src/lib/storage/fileCleanup.ts` over the
+  pure `fileRefs.ts`; the reference map is in
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#deleting-files)). References: every thread's latest
+  checkpoint (read with `threadStateText()` in `agent/memory.ts`), `document.file_key`,
+  `task_run_write` args/results, `task_run.summary`, memories; a key counts as referenced when its
+  UUID appears anywhere in them. Each deletion path (a chat, a run's transcript, a task,
+  `delete_transaction`, a run write's undo) reads the keys of what it deletes **before**, deletes
+  from the database, then calls `releaseFiles(keys)`: detached, one at a time, best effort, never
+  failing the owner's action. When unsure, keep: an orphan is fine, a dangling reference is not.
+  `removeManyIfUnchanged` also deletes the `document` rows no transaction points to any more and
+  returns their `fileKeys`. A new deletion path must do the same, or its files stay forever.
+  **`pnpm files:orphans`** lists (dry run) or `--delete`s uploads nothing references, older than
+  24 h ([docs/DEPLOYING.md](docs/DEPLOYING.md#files-nothing-references)).
 - **Web Console**: http://localhost:9101 (credentials: minioadmin/minioadmin)
 - **S3 API**: http://localhost:9100
 
@@ -984,6 +1007,7 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
 - **Images**: PNG, JPEG (max 5MB)
 - **Documents**: PDF (max 10MB)
 - **Text**: Markdown, Plain text (max 2MB)
+- **Data**: CSV (max 5MB)
 
 ### Production Migration
 

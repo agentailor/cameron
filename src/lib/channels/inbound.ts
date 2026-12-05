@@ -9,6 +9,7 @@ import * as threadRepo from "@/lib/repositories/threadRepository";
 import * as settingRepo from "@/lib/repositories/channelSettingRepository";
 import { processAttachmentsForAI } from "@/lib/storage/content";
 import { uploadFile } from "@/lib/storage/upload";
+import { verifyFileType, type FileTypeError } from "@/lib/storage/fileType";
 import { grantsForRun } from "@/lib/tasks/scheduler";
 import { outcomeOf, permanentFailureOf, summaryOf } from "@/lib/tasks/outcome";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
@@ -40,6 +41,12 @@ export type HandleResult =
   | { skipped: "unverified" }
   | { skipped: "thread_busy"; openRun: string };
 
+/** Why an attachment's bytes were refused, in the run's words. */
+function contentsReason(error: FileTypeError): string {
+  if (error === "empty_file") return "it is empty";
+  return "its contents don't match its type";
+}
+
 /** Store and refer to the attachments Cameron reads; name the rest. */
 async function readAttachments(message: InboundMessage, signal: AbortSignal) {
   const kept: FileAttachment[] = [];
@@ -56,9 +63,15 @@ async function readAttachments(message: InboundMessage, signal: AbortSignal) {
       continue;
     }
     const bytes = await attachment.download(signal);
-    const key = `${randomUUID()}.${verdict.ext}`;
-    const url = await uploadFile(Buffer.from(bytes), key, verdict.contentType, name);
-    kept.push({ url, key, name, type: verdict.contentType, size: bytes.byteLength });
+    // Its header's type is a claim, checked against the bytes as a chat upload's is.
+    const verified = verifyFileType(bytes, verdict.contentType, name);
+    if (!verified.ok) {
+      skipped.push({ name, reason: contentsReason(verified.error) });
+      continue;
+    }
+    const key = `${randomUUID()}.${verified.ext}`;
+    const url = await uploadFile(Buffer.from(bytes), key, verified.type, name);
+    kept.push({ url, key, name, type: verified.type, size: bytes.byteLength });
   }
   return { kept, skipped };
 }

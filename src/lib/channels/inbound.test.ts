@@ -184,7 +184,7 @@ describe("handleEmail", () => {
   });
 
   it("stores readable attachments as fileKeys and names the rest", async () => {
-    const download = vi.fn(async () => new Uint8Array([1, 2, 3]));
+    const download = vi.fn(async () => new TextEncoder().encode("%PDF-1.7 "));
     await handleEmail(
       message({
         attachments: [
@@ -202,6 +202,34 @@ describe("handleEmail", () => {
     const content = sentContent();
     expect(content[0].text).toContain("Attachments not read: rows.csv (text/csv isn't read).");
     expect(content[1].text).toContain(`fileKey: ${key}`);
+  });
+
+  it("skips an attachment whose bytes aren't its type, and names it", async () => {
+    const fake = vi.fn(async () => new TextEncoder().encode("not a pdf"));
+    const real = vi.fn(async () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0]));
+    await handleEmail(
+      message({
+        attachments: [
+          {
+            id: "a1",
+            filename: "invoice.pdf",
+            contentType: "application/pdf",
+            size: 9,
+            download: fake,
+          },
+          { id: "a2", filename: "photo.jpg", contentType: "image/jpg", size: 5, download: real },
+        ],
+      }),
+      ctx(),
+      channel,
+    );
+
+    expect(h.uploadFile).toHaveBeenCalledTimes(1);
+    const [, key, type] = h.uploadFile.mock.calls[0];
+    expect(type).toBe("image/jpeg");
+    expect(key).toMatch(/\.jpg$/);
+    const content = sentContent();
+    expect(content[0].text).toContain("invoice.pdf (its contents don't match its type)");
   });
 
   it("reads no attachment from a message without a clean scan", async () => {

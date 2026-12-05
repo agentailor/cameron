@@ -3,6 +3,7 @@ import * as runWriteRepo from "@/lib/repositories/runWriteRepository";
 import * as transactionRepo from "@/lib/repositories/transactionRepository";
 import { toRunWriteView, undoWrite, type UndoDeps, type UndoRefusal } from "@/lib/tasks/writes";
 import { requireOwner } from "@/lib/auth/requireOwner";
+import { releaseFiles } from "@/lib/storage/fileCleanup";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,7 +18,11 @@ const STATUS: Record<UndoRefusal, number> = {
 
 const deps: UndoDeps = {
   getWrite: runWriteRepo.get,
-  removeIfUnchanged: transactionRepo.removeManyIfUnchanged,
+  removeIfUnchanged: async (expected) => {
+    const result = await transactionRepo.removeManyIfUnchanged(expected);
+    if (result.status === "deleted") void releaseFiles(result.fileKeys, "undoing a run's write");
+    return result;
+  },
   markUndone: (id) => runWriteRepo.markUndone(id),
 };
 

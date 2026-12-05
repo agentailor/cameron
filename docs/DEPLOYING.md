@@ -95,6 +95,36 @@ The dump is written readable by its owner only (root, inside the container). On 
 with `sudo`. Restore as in [AGENTS.md](../AGENTS.md#backing-up-the-production-database).
 Uploaded files live in MinIO, not in the dump.
 
+## Files nothing references
+
+Cameron deletes an uploaded file once nothing references it any more: deleting a chat, a run's
+transcript, a task or a transaction offers that thing's files for deletion, and each is deleted
+only if no remaining thread, logged document, run write or memory still names it
+([ARCHITECTURE.md](ARCHITECTURE.md#deleting-files)). Files left before that (uploads attached and
+never sent, deletions from older versions) stay until you remove them:
+
+```bash
+pnpm files:orphans                      # dry run: lists them, deletes nothing
+pnpm files:orphans --delete             # deletes them
+pnpm files:orphans --min-age-hours=72   # only files older than 72 hours (default 24)
+```
+
+It runs from your clone and reads `DATABASE_URL` and the `S3_*` variables from the shell, then
+`.env.local` and `.env`. Those point at the dev stack; for production, set them in the shell to
+the production services, which listen on `127.0.0.1`:
+
+```bash
+DATABASE_URL="postgresql://user:$POSTGRES_PROD_PASSWORD@127.0.0.1:5546/mydb" S3_ENDPOINT=http://127.0.0.1:9102 S3_FORCE_PATH_STYLE=true S3_ACCESS_KEY_ID="$S3_PROD_ACCESS_KEY_ID" S3_SECRET_ACCESS_KEY="$S3_PROD_SECRET_ACCESS_KEY" pnpm files:orphans
+```
+
+- **It never touches a referenced file**: only `<uuid>.<ext>` keys the upload route mints are
+  candidates, a file younger than the minimum age is skipped (it may be an attachment waiting for
+  its message), and every candidate is checked against the references again just before it is
+  deleted.
+- **A deleted file can't be restored**, and a database backup doesn't include files. Run the dry
+  run first and read the list; copy the bucket (MinIO console on 9103, or `mc mirror`) if in doubt.
+- The app can keep running.
+
 ## Upgrading an existing production stack
 
 Do these in order, from your clone, before `docker compose --profile full up --build`.

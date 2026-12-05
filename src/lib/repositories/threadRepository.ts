@@ -144,6 +144,12 @@ export async function rename(id: string, title: string): Promise<ThreadRecord | 
   return row ? toDomain(row) : null;
 }
 
+/** Every thread's id, chats and runs alike: the threads whose files are still referenced. */
+export async function listAllIds(): Promise<string[]> {
+  const rows = await db.select({ id: threads.id }).from(threads);
+  return rows.map((r) => r.id);
+}
+
 /** Delete a thread. Returns true if a row was removed, false if it did not exist. */
 export async function remove(id: string): Promise<boolean> {
   const rows = await db.delete(threads).where(eq(threads.id, id)).returning({ id: threads.id });

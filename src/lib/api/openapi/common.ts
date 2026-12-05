@@ -12,6 +12,10 @@ export const UploadErrorResponse = z
   .object({
     error: z.string().openapi({ example: "File too large" }),
     field: z.string().openapi({ example: "file" }),
+    code: z
+      .enum(["unsupported_type", "type_mismatch", "not_text", "empty_file"])
+      .optional()
+      .openapi({ description: "Why the file's contents were refused (`field: content`)" }),
   })
   .openapi("UploadErrorResponse");
 

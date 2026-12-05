@@ -70,6 +70,11 @@ timestamp columns are naive literals, and a `Date` conversion would read them in
 - **Hard delete.** A `deleted_at` column would make every agent-written `run_sql` total depend on
   remembering `WHERE deleted_at IS NULL`. The result echoes every deleted row in full, which is
   what makes a mistaken delete recoverable from the thread.
+- **A receipt's file can go with it.** Deleting a row logged by `log_from_document` removes its
+  `document` row when no other transaction points to it, and the file is then deleted if nothing
+  else references it, after the delete and best effort
+  ([ARCHITECTURE.md](ARCHITECTURE.md#deleting-files)). The chat the receipt was attached in still
+  references it, so usually it stays.
 - Rows imported with a source id get a `reimportWarning`: re-importing that file brings them back,
   because duplicate detection no longer sees them.
 
