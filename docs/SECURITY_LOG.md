@@ -59,13 +59,10 @@ scope: whoever holds that access holds all the financial data too.
 ## Retention
 
 Cameron never deletes from the log. If it grows larger than you want, trim it by hand, as the
-database owner (the user the migrations run as), after a backup. Lifting the trigger, deleting and
-restoring it happen in one transaction, so the table is never left open:
-
-```bash
-docker exec cameron-ai-db-prod pg_dump -U user -d mydb -t security_event \
-  > backups/security_event-$(date +%Y%m%d-%H%M%S).sql
-```
+database owner (the user the migrations run as), after a backup (`pnpm backup`,
+[DEPLOYING.md](DEPLOYING.md#backups)). Open `psql` as that user
+(`docker exec -it cameron-ai-db-prod psql -U user -d mydb`) and run the transaction below. Lifting
+the trigger, deleting and restoring it happen in one transaction, so the table is never left open:
 
 ```sql
 BEGIN;
