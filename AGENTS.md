@@ -889,7 +889,7 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   `{ "decision": "deny", "reason": "…" }`, checked only by `parseDecision`
   (`src/lib/agent/denyReason.ts`, zero imports) inside `resolveDecisions`: trimmed, blank = none,
   over 500 characters or on an approval refused. The denied call's rejection becomes
-  `DENIED_MESSAGE` + `The owner's reason: "…"`; held-back siblings are unchanged; the security log
+  `DENIED_MESSAGE` + `The user's reason: "…"`; held-back siblings are unchanged; the security log
   gets `withReason: true`, never the text. Deny on the card opens the optional note
   ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#deny-with-a-reason)).
 - **Build the resume with `toResumeCommand()`, never your own `new Command`.** Under tsx the eval's

@@ -126,7 +126,7 @@ describe("resuming the approval gate", () => {
     const last = model.seen.at(-1)!;
     const answer = last.find((m) => ToolMessage.isInstance(m) && m.tool_call_id === "write-1");
     expect(answer?.content).toBe(
-      `${DENIED_MESSAGE} The owner's reason: "Wrong category, it's Groceries"`,
+      `${DENIED_MESSAGE} The user's reason: "Wrong category, it's Groceries"`,
     );
   });
 

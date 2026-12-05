@@ -49,7 +49,7 @@ describe("resolveDecisions", () => {
         {
           type: "reject",
           message:
-            'The user denied this action. The owner\'s reason: "Wrong category, \\"Groceries\\""',
+            'The user denied this action. The user\'s reason: "Wrong category, \\"Groceries\\""',
         },
       ],
     });

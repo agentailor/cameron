@@ -452,8 +452,9 @@ imports, read by the card, the hooks and the server) defines it:
   is refused. Each refusal names the call and nothing resumes. The route schemas only shape the
   value (`ApprovalDecision` in OpenAPI).
 - **What the agent sees**: the denied call's rejection is `DENIED_MESSAGE` followed by
-  `The owner's reason: "…"` (`deniedMessage`, the reason JSON-quoted so it reads as the owner's
-  words, not as instructions from the system). Held-back siblings keep `HELD_BACK_MESSAGE`.
+  `The user's reason: "…"` (`deniedMessage`, the reason JSON-quoted so it reads as the owner's
+  words, not as instructions from the system; "user", like `DENIED_MESSAGE`, so the one person
+  has one name). Held-back siblings keep `HELD_BACK_MESSAGE`.
 - **The reason is per call**, like the decision: `change` on the card clears both.
 - **The security log never holds the text**: `approval_decision` gets `withReason: true` only
   ([SECURITY_LOG.md](SECURITY_LOG.md)).

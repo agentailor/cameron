@@ -19,9 +19,7 @@ export const DENIED_MESSAGE = "The user denied this action.";
 
 /** A denial's rejection message: the owner's reason, quoted as theirs, after the fixed one. */
 export function deniedMessage(reason?: string): string {
-  return reason
-    ? `${DENIED_MESSAGE} The owner's reason: ${JSON.stringify(reason)}`
-    : DENIED_MESSAGE;
+  return reason ? `${DENIED_MESSAGE} The user's reason: ${JSON.stringify(reason)}` : DENIED_MESSAGE;
 }
 
 /**
