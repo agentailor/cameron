@@ -41,6 +41,18 @@ export const getPendingInterrupts = async (threadId: string): Promise<{ value: u
 };
 
 /**
+ * A thread's latest checkpoint (every message so far) and its pending writes as JSON text, for the
+ * file reference check; "" when it has none. Messages only accumulate, so the latest checkpoint
+ * holds every attachment and tool call the thread ever had.
+ */
+export const threadStateText = async (threadId: string): Promise<string> => {
+  await setupCheckpointer();
+  const tuple = await postgresCheckpointer.getTuple({ configurable: { thread_id: threadId } });
+  if (!tuple) return "";
+  return JSON.stringify([tuple.checkpoint.channel_values, tuple.pendingWrites ?? []]);
+};
+
+/**
  * Deletes a thread's conversation history (`checkpoints`, `checkpoint_blobs`, `checkpoint_writes`).
  *
  * These tables are owned by the checkpointer, not Drizzle, so deleting a thread must clear them

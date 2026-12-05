@@ -50,6 +50,19 @@ export async function record(input: NewRunWrite, at = new Date()): Promise<RunWr
   return toDomain(row);
 }
 
+/**
+ * The arguments and results of recorded writes as JSON text, for the file reference check: a
+ * run's page shows a write's file. Only `runId`'s when given.
+ */
+export async function listReferenceTexts(runIds?: string[]): Promise<string[]> {
+  if (runIds && runIds.length === 0) return [];
+  const rows = await db
+    .select({ args: taskRunWrites.args, result: taskRunWrites.result })
+    .from(taskRunWrites)
+    .where(runIds ? inArray(taskRunWrites.runId, runIds) : undefined);
+  return rows.map((r) => JSON.stringify([r.args, r.result]));
+}
+
 /** In the order they ran. */
 export async function listForRun(runId: string): Promise<RunWrite[]> {
   const rows = await db

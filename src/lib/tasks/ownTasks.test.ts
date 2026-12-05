@@ -9,7 +9,11 @@ const h = vi.hoisted(() => ({
   refresh: vi.fn(),
   findOpenRun: vi.fn(),
   listRunThreadIds: vi.fn(),
+  listRunIds: vi.fn(),
   deleteCheckpoints: vi.fn(),
+  fileKeysOfThread: vi.fn(),
+  fileKeysOfRunWrites: vi.fn(),
+  releaseFiles: vi.fn(),
 }));
 
 vi.mock("@/lib/repositories/ownTaskRepository", () => ({
@@ -22,8 +26,14 @@ vi.mock("@/lib/repositories/ownTaskRepository", () => ({
 vi.mock("@/lib/repositories/taskRepository", () => ({
   findOpenRun: h.findOpenRun,
   listRunThreadIds: h.listRunThreadIds,
+  listRunIds: h.listRunIds,
 }));
 vi.mock("@/lib/agent/memory", () => ({ deleteThreadCheckpoints: h.deleteCheckpoints }));
+vi.mock("@/lib/storage/fileCleanup", () => ({
+  fileKeysOfThread: h.fileKeysOfThread,
+  fileKeysOfRunWrites: h.fileKeysOfRunWrites,
+  releaseFiles: h.releaseFiles,
+}));
 vi.mock("./registry", () => ({
   isBuiltInName: (name: string) => name === "weekly-digest",
   refreshOwnTasks: h.refresh,
@@ -227,7 +237,35 @@ describe("deleteOwnTask", () => {
     h.get.mockResolvedValue(stored);
     h.findOpenRun.mockResolvedValue(null);
     h.listRunThreadIds.mockResolvedValue(["t1", "t2"]);
+    h.listRunIds.mockResolvedValue(["r1", "r2"]);
     h.removeWithRuns.mockResolvedValue({ status: "deleted", runs: 2 });
+    h.fileKeysOfThread.mockImplementation(async (id: string) => [`${id}-file.pdf`]);
+    h.fileKeysOfRunWrites.mockResolvedValue(["write-file.png"]);
+    h.releaseFiles.mockReset();
+  });
+
+  it("reads its runs' file keys before deleting, and releases them after", async () => {
+    const order: string[] = [];
+    h.fileKeysOfThread.mockImplementation(async (id: string) => {
+      order.push(`read ${id}`);
+      return [`${id}-file.pdf`];
+    });
+    h.deleteCheckpoints.mockImplementation(async (id: string) => void order.push(`delete ${id}`));
+    h.releaseFiles.mockImplementation(() => void order.push("release"));
+    await deleteOwnTask("monthly-dining");
+    expect(h.fileKeysOfRunWrites).toHaveBeenCalledWith(["r1", "r2"]);
+    expect(order).toEqual(["read t1", "read t2", "delete t1", "delete t2", "release"]);
+    expect(h.releaseFiles.mock.calls[0][0]).toEqual([
+      "write-file.png",
+      "t1-file.pdf",
+      "t2-file.pdf",
+    ]);
+  });
+
+  it("releases no file when the delete is refused", async () => {
+    h.removeWithRuns.mockResolvedValue({ status: "run_open", runId: "run-8" });
+    await deleteOwnTask("monthly-dining");
+    expect(h.releaseFiles).not.toHaveBeenCalled();
   });
 
   it("clears each run's checkpoints, then deletes the rest, then reloads the registry", async () => {

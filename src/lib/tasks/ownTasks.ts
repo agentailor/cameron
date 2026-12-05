@@ -3,6 +3,7 @@ import * as ownTaskRepo from "@/lib/repositories/ownTaskRepository";
 import { ConflictError } from "@/lib/database/errors";
 import * as taskRepo from "@/lib/repositories/taskRepository";
 import { deleteThreadCheckpoints } from "@/lib/agent/memory";
+import { fileKeysOfRunWrites, fileKeysOfThread, releaseFiles } from "@/lib/storage/fileCleanup";
 import { isBuiltInName, refreshOwnTasks } from "./registry";
 
 /**
@@ -179,12 +180,17 @@ export async function deleteOwnTask(name: string): Promise<OwnTaskDeletion> {
   }
   const open = await taskRepo.findOpenRun(name);
   if (open) return { ok: false, error: "run_open", runId: open.id };
-  for (const threadId of await taskRepo.listRunThreadIds(name)) {
+  const threadIds = await taskRepo.listRunThreadIds(name);
+  // Read before they go: the files its runs' conversations and writes referenced.
+  const fileKeys = await fileKeysOfRunWrites(await taskRepo.listRunIds(name));
+  for (const threadId of threadIds) fileKeys.push(...(await fileKeysOfThread(threadId)));
+  for (const threadId of threadIds) {
     await deleteThreadCheckpoints(threadId);
   }
   const removed = await ownTaskRepo.removeWithRuns(name);
   if (removed.status === "run_open") return { ok: false, error: "run_open", runId: removed.runId };
   if (removed.status === "not_found") return { ok: false, error: "not_found" };
+  void releaseFiles(fileKeys, "deleting a task");
   await refreshOwnTasks();
   return { ok: true, runs: removed.runs };
 }

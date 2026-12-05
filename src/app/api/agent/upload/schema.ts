@@ -27,7 +27,9 @@ registry.registerPath({
   summary: "Upload a file",
   description:
     "Accepts multipart/form-data with a `file` field. Allowed: PNG/JPEG (5MB), PDF (10MB), " +
-    "Markdown/plain text (2MB). Uploads to S3/MinIO and returns file metadata.",
+    "Markdown/plain text (2MB), CSV (5MB). The bytes are checked against the claimed type (PNG, " +
+    "JPEG and PDF by signature, text as UTF-8 with no NUL byte); `type` in the response is the " +
+    "verified type. Uploads to S3/MinIO and returns file metadata.",
   tags: ["Files"],
   request: {
     body: { content: { "multipart/form-data": { schema: UploadFormBody } } },
@@ -38,7 +40,8 @@ registry.registerPath({
       content: { "application/json": { schema: UploadResponse } },
     },
     400: {
-      description: "Validation failed (no file, bad type/size, or non-text content)",
+      description:
+        "Validation failed (no file, bad type/size, or contents that don't match the type)",
       content: { "application/json": { schema: UploadErrorResponse } },
     },
     500: {

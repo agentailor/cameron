@@ -5,7 +5,9 @@ How Cameron reads an uploaded image or PDF: receipts, invoices, anything else.
 ## The path a file takes
 
 1. The owner attaches a PNG, JPEG or PDF. It is uploaded to the private bucket
-   (`/api/agent/upload`) and the message carries its metadata.
+   (`/api/agent/upload`) once its bytes are checked against its type (a text file renamed `.png`
+   is refused, [ARCHITECTURE.md](ARCHITECTURE.md#checking-a-files-type)), and the message carries
+   its metadata.
 2. `processAttachmentsForAI` (`src/lib/storage/content.ts`) turns it into a **reference** in the
    user's message — `[Attached file: receipt.png (image/png, …). fileKey: <key>]` — never the bytes.
 3. The model can't see the file, so to answer anything about it, it calls **`read_document`** with
@@ -137,8 +139,11 @@ transaction:
 3. Otherwise resolve the category (after the check, so a duplicate never creates one) and insert
    the transaction with `source = "document"`, `external_id = <document id>`.
 
-A deleted transaction frees its document, so the receipt can be logged again. The `document` table
-holds only provenance (`file_key`, `content_hash`, `mime_type`), never a reading, and isn't granted
+A deleted transaction frees its document, so the receipt can be logged again: the delete
+(`removeManyIfUnchanged`, used by `delete_transaction` and a run write's undo) also removes the
+`document` row no transaction points to any more, in the same database transaction, and offers
+its file for deletion; the file goes only if no thread or run write still references it
+([ARCHITECTURE.md](ARCHITECTURE.md#deleting-files)). The `document` table holds only provenance (`file_key`, `content_hash`, `mime_type`), never a reading, and isn't granted
 to `cameron_analytics`.
 
 Failures, all writing nothing: `file_unreadable`, `unsupported_type`, `already_logged`.

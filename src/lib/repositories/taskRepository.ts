@@ -437,6 +437,21 @@ export async function listRunThreadIds(taskName: string): Promise<string[]> {
   return rows.flatMap((r) => (r.threadId ? [r.threadId] : []));
 }
 
+/** The ids of a task's runs. */
+export async function listRunIds(taskName: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: taskRuns.id })
+    .from(taskRuns)
+    .where(and(isTask, eq(taskRuns.taskName, taskName)));
+  return rows.map((r) => r.id);
+}
+
+/** Every run's saved summary, emails' included, for the file reference check. */
+export async function listRunSummaries(): Promise<string[]> {
+  const rows = await db.select({ summary: taskRuns.summary }).from(taskRuns);
+  return rows.flatMap((r) => (r.summary ? [r.summary] : []));
+}
+
 /** How many runs each task has, by name. */
 export async function countRunsByTask(): Promise<Map<string, number>> {
   const rows = await db

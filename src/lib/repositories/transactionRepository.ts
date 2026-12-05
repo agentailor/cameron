@@ -1,4 +1,16 @@
-import { and, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  lte,
+  notExists,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import db from "@/lib/database/db";
 import { columnToDate } from "@/lib/database/timestamps";
 import { categories, documents, transactions } from "@/lib/database/schema";
@@ -398,7 +410,7 @@ export async function updateIfUnchanged(
 export async function removeManyIfUnchanged(
   expected: { id: string; version: string }[],
 ): Promise<GuardedDeleteResult> {
-  if (expected.length === 0) return { status: "deleted", rows: [] };
+  if (expected.length === 0) return { status: "deleted", rows: [], fileKeys: [] };
   return db.transaction(async (tx) => {
     const ids = expected.map((e) => e.id);
     const current = new Map((await lockSnapshots(tx, ids)).map((s) => [s.id, s]));
@@ -408,7 +420,54 @@ export async function removeManyIfUnchanged(
     const stale = expected.filter((e) => current.get(e.id)!.version !== e.version);
     if (stale.length > 0) return { status: "stale", ids: stale.map((e) => e.id) };
 
-    await tx.delete(transactions).where(inArray(transactions.id, ids));
-    return { status: "deleted", rows: ids.map((id) => current.get(id)!) };
+    const deleted = await tx
+      .delete(transactions)
+      .where(inArray(transactions.id, ids))
+      .returning({ source: transactions.source, externalId: transactions.externalId });
+    const fileKeys = await removeUnlinkedDocuments(
+      tx,
+      deleted.flatMap((d) => (d.source === DOCUMENT_SOURCE && d.externalId ? [d.externalId] : [])),
+    );
+    return { status: "deleted", rows: ids.map((id) => current.get(id)!), fileKeys };
   });
+}
+
+/**
+ * Drop the `document` rows no transaction points to any more, returning their file keys. Locked
+ * first, so a log of the same receipt running now either finishes before (and keeps its row) or
+ * after (and recreates it).
+ */
+async function removeUnlinkedDocuments(tx: Tx, documentIds: string[]): Promise<string[]> {
+  if (documentIds.length === 0) return [];
+  await tx
+    .select({ id: documents.id })
+    .from(documents)
+    .where(inArray(documents.id, documentIds))
+    .for("update");
+  const removed = await tx
+    .delete(documents)
+    .where(
+      and(
+        inArray(documents.id, documentIds),
+        notExists(
+          tx
+            .select({ id: transactions.id })
+            .from(transactions)
+            .where(
+              and(
+                eq(transactions.source, DOCUMENT_SOURCE),
+                eq(transactions.externalId, documents.id),
+              ),
+            ),
+        ),
+      ),
+    )
+    .returning({ fileKey: documents.fileKey });
+  return removed.map((r) => r.fileKey);
+}
+
+/** Every file a logged document came from: files a transaction still references. */
+export async function listDocumentFileKeys(): Promise<string[]> {
+  const rows = await db.select({ fileKey: documents.fileKey }).from(documents);
+  return rows.map((r) => r.fileKey);
 }

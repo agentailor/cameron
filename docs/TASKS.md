@@ -69,7 +69,9 @@ Delete (`src/components/tasks/OwnTaskEditor.tsx`).
   stays. Checkpoints go first (`deleteThreadCheckpoints`), as a chat's delete does, then one
   transaction (`ownTaskRepo.removeWithRuns`) that locks the task and re-checks for an open run.
   **A run still running or paused refuses the delete** (409 with the run's id; the page links to
-  it). The confirm names how many runs go (`deletionNote`). Built-in tasks can't be edited or
+  it). The confirm names how many runs go (`deletionNote`). The files those runs' threads and
+  writes named are read first and, once the delete is done, each is deleted if nothing else
+  references it ([ARCHITECTURE.md](ARCHITECTURE.md#deleting-files)). Built-in tasks can't be edited or
   deleted (400).
 
 ### Drafting one in chat
@@ -251,8 +253,9 @@ event), so its row says what happened and reversing it is the owner's job in tha
   `transactionRepository.removeManyIfUnchanged` with the versions recorded after the write. A row
   the owner edited since is `changed` and one already deleted is `already_deleted`, and nothing is
   deleted (409). A done undo sets `undone_at`; a second one is `already_undone`.
-- Undoing a logged expense leaves a category it created, and a document's row: a deleted
-  transaction frees its document, so the receipt can be logged again.
+- Undoing a logged expense leaves a category it created. A document's row goes with its last
+  transaction, so the receipt can be logged again; its file stays while the write record names it
+  ([ARCHITECTURE.md](ARCHITECTURE.md#deleting-files)).
 - Later: `import_transactions_csv` (its imported rows) and `update_transaction` (needs a
   before-snapshot). Not planned: `create_category`, `set_config`.
 
@@ -264,7 +267,9 @@ run's thread from both stores, checkpoints first (`deleteThreadCheckpoints`, the
 needs its thread. The run keeps its record and its writes; `thread_id` is cleared and
 `thread_deleted_at` set, so the page says the transcript was deleted rather than never written.
 The report goes with the thread, since it is read from it, and so does the summary Home shows
-(`task_run.summary`, cleared too).
+(`task_run.summary`, cleared too). The files the thread mentioned are then deleted unless
+something else references them, the run's own writes included
+([ARCHITECTURE.md](ARCHITECTURE.md#deleting-files)).
 
 ## Home
 

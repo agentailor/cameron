@@ -9,6 +9,8 @@ vi.mock("@/lib/repositories/transactionRepository", () => ({
   updateIfUnchanged: vi.fn(),
   removeManyIfUnchanged: vi.fn(),
 }));
+const releaseFiles = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/storage/fileCleanup", () => ({ releaseFiles }));
 vi.mock("@/lib/repositories/categoryRepository", () => ({
   getByName: vi.fn(),
 }));
@@ -334,11 +336,14 @@ describe("delete_transaction", () => {
     vi.mocked(transactionRepo.removeManyIfUnchanged).mockResolvedValue({
       status: "deleted",
       rows: [rowA, rowB],
+      fileKeys: ["doc.png"],
     });
 
     await callTool(validateTransactionDeleteTool, { ids: [a, b] });
     const result = await callTool(deleteTransactionTool, { ids: [b, a] });
 
+    // The files of documents no transaction links any more are offered for release.
+    expect(releaseFiles).toHaveBeenCalledWith(["doc.png"], "deleting transactions");
     expect(transactionRepo.removeManyIfUnchanged).toHaveBeenCalledWith([
       { id: a, version: rowA.version },
       { id: b, version: rowB.version },
