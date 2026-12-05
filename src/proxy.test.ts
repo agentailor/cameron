@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { proxy } from "./proxy";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import { config, proxy } from "./proxy";
 
 const TOKEN = "a".repeat(43);
 const SIGN_IN = {
@@ -94,5 +95,45 @@ describe("proxy", () => {
   it("lets development without sign-in through, for requireOwner to check the host", () => {
     withEnv({ NODE_ENV: "development" });
     expect(proxy(request("/api/home")).headers.get("x-middleware-next")).toBe("1");
+  });
+});
+
+// Next's own matcher compiler, so the pattern is checked the way the built app reads it.
+const runsOn = (url: string) => unstable_doesMiddlewareMatch({ config, url });
+const UPLOAD = "3f2b9c1e-8a4d-4f6e-9b2a-1c3d5e7f9a0b";
+
+describe("proxy matcher", () => {
+  it("runs on uploaded files, whatever their extension", () => {
+    for (const ext of ["png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "pdf"]) {
+      expect(runsOn(`/api/files/${UPLOAD}.${ext}`), ext).toBe(true);
+    }
+  });
+
+  it("answers an uploaded file without a session with 401", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    for (const [k, v] of Object.entries(SIGN_IN)) vi.stubEnv(k, v);
+    for (const ext of ["png", "pdf"]) {
+      const res = proxy(request(`/api/files/${UPLOAD}.${ext}`));
+      expect(res.status).toBe(401);
+      expect(await res.json()).toMatchObject({ error: "unauthorized" });
+    }
+  });
+
+  it("runs on pages and the API", () => {
+    for (const url of ["/", "/tasks", "/api/home", "/api-docs", "/sign-in"]) {
+      expect(runsOn(url), url).toBe(true);
+    }
+  });
+
+  it("skips build assets and public files", () => {
+    for (const url of [
+      "/_next/static/chunks/app.js",
+      "/_next/image?url=%2Fx.png&w=64&q=75",
+      "/favicon.ico",
+      "/google.svg",
+      "/images/logo.png",
+    ]) {
+      expect(runsOn(url), url).toBe(false);
+    }
   });
 });

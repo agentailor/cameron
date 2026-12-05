@@ -44,8 +44,9 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything but build assets and public files with an extension.
+  // Everything but build assets and public files with an extension. The extension rule skips
+  // /api/, so an uploaded /api/files/<key>.png still passes through this layer.
   matcher: [
-    "/((?!_next/static|_next/image|favicon\.ico|.*\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };
