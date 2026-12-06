@@ -101,8 +101,8 @@ upgrade-insecure-requests            (only when CAMERON_APP_URL is https)
   gets those two additions.
 
 Checked in a browser, in `next dev` and in a production build, with no violation reported on:
-Home, a chat with a chart and SQL tool cards, `/tasks`, a run page, `/connections`, `/settings`,
-`/email`, `/memory`, `/capabilities`, `/sign-in`, `/api-docs` and a 404.
+Home, a chat with a chart and SQL tool cards, `/tasks`, a run page, `/settings/connections`, `/settings`,
+`/settings/email`, `/settings/memory`, `/settings/capabilities`, `/sign-in`, `/api-docs` and a 404.
 
 ## Off on a hosted install
 
@@ -124,7 +124,7 @@ chose to run; on a server it is arbitrary code running next to your financial da
 web page. So in production, unless `CAMERON_ALLOW_STDIO=true`:
 
 - creating a stdio server, switching a server to stdio, and switching a stdio server on are
-  refused (`403`, `code: "stdio_disabled"`, with the reason) — `/connections` shows the message
+  refused (`403`, `code: "stdio_disabled"`, with the reason) — `/settings/connections` shows the message
   and a note at the top of the page;
 - stdio servers already saved **stay stored** but are never started: the agent isn't offered them
   (`loadDisclosureServers` leaves them out), and the connector refuses to spawn one

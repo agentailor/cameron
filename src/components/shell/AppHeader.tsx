@@ -5,7 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { PanelLeft, PanelLeftOpen } from "lucide-react";
 import { HOME_QUERY_KEY, fetchHome } from "@/lib/tasks/client";
 import { StatusDot } from "@/components/ui/panel";
-import { SETUP_PAGES, SetupMenu } from "./SetupMenu";
+import { sectionOfPath } from "@/lib/settings/sections";
+import { SettingsLink } from "./SettingsLink";
 
 export const isHomePath = (pathname: string) => pathname === "/" || pathname.startsWith("/thread/");
 export const isTasksPath = (pathname: string) =>
@@ -55,7 +56,7 @@ const Tab = ({ href, active, children }: { href: string; active: boolean; childr
   </Link>
 );
 
-/** The app header: mark, Home and Tasks, then what needs you, Setup and status. */
+/** The app header: mark, Home and Tasks, then what needs you, Settings and status. */
 export const AppHeader = ({
   toggleSidebar,
   isSidebarOpen,
@@ -66,7 +67,7 @@ export const AppHeader = ({
   canSignOut: boolean;
 }) => {
   const pathname = usePathname() ?? "/";
-  const setupPage = SETUP_PAGES.find((p) => pathname === p.href);
+  const settingsSection = sectionOfPath(pathname);
 
   return (
     <header className="border-border/70 bg-card/60 flex h-16 shrink-0 items-center gap-2 border-b px-3 sm:gap-2.5 md:px-5">
@@ -106,14 +107,14 @@ export const AppHeader = ({
           Tasks
         </Tab>
       </nav>
-      {setupPage && (
+      {settingsSection && (
         <span className="text-muted-foreground hidden min-w-0 truncate font-mono text-xs sm:inline">
-          / setup / {setupPage.label.toLowerCase()}
+          / settings / {settingsSection.id}
         </span>
       )}
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <NeedsYou />
-        <SetupMenu canSignOut={canSignOut} />
+        <SettingsLink canSignOut={canSignOut} />
         <span className="text-muted-foreground inline-flex items-center gap-1.5 pl-1 font-mono text-[11px]">
           <StatusDot tone="ok" />
           <span className="hidden sm:inline">local</span>

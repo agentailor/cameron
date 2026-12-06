@@ -9,6 +9,7 @@ import {
   fetchMemories,
   type MemoryRecord,
 } from "@/lib/memory/client";
+import { panelRow } from "@/components/ui/panel";
 
 const MemoryItem = ({ memory }: { memory: MemoryRecord }) => {
   const queryClient = useQueryClient();
@@ -22,7 +23,7 @@ const MemoryItem = ({ memory }: { memory: MemoryRecord }) => {
   }
 
   return (
-    <li className="border-border rounded-lg border bg-white p-4">
+    <li className={panelRow}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="text-foreground text-sm font-medium break-words">{memory.title}</div>
@@ -65,13 +66,13 @@ export const MemoryList = () => {
     queryFn: fetchMemories,
   });
 
-  if (isPending) return <p className="text-muted-foreground mt-8 text-sm">Loading…</p>;
+  if (isPending) return <p className="text-muted-foreground text-sm">Loading…</p>;
   if (isError) {
-    return <p className="text-destructive mt-8 text-sm">Couldn&apos;t load your memories.</p>;
+    return <p className="text-destructive text-sm">Couldn&apos;t load your memories.</p>;
   }
   if (data.length === 0) {
     return (
-      <p className="text-muted-foreground mt-8 text-sm leading-relaxed">
+      <p className="text-muted-foreground text-sm leading-relaxed">
         Nothing yet. Tell Cameron &ldquo;remember that…&rdquo; or correct it, and the preference
         shows up here.
       </p>
@@ -79,7 +80,7 @@ export const MemoryList = () => {
   }
 
   return (
-    <ul className="mt-8 space-y-3">
+    <ul className="-mx-3.5">
       {data.map((m) => (
         <MemoryItem key={m.id} memory={m} />
       ))}

@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { and, count as countRows, desc, eq, isNotNull } from "drizzle-orm";
 import db from "@/lib/database/db";
 import { columnToDate } from "@/lib/database/timestamps";
 import { mcpServers, toolGrants } from "@/lib/database/schema";
@@ -101,6 +101,12 @@ export interface UpdateMCPServerPatch {
 export async function list(): Promise<MCPServer[]> {
   const rows = await db.select().from(mcpServers).orderBy(desc(mcpServers.createdAt));
   return rows.map(toDomain);
+}
+
+/** How many servers are saved. Reads no credential column, so it works without the secret key. */
+export async function count(): Promise<number> {
+  const [row] = await db.select({ n: countRows() }).from(mcpServers);
+  return row?.n ?? 0;
 }
 
 export async function listEnabled(): Promise<MCPServer[]> {

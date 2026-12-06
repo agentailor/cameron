@@ -32,7 +32,7 @@ const Label = ({ children }: { children: string }) => (
 
 const ManageLink = () => (
   <Link
-    href="/memory"
+    href="/settings/memory"
     className="text-muted-foreground hover:text-foreground ml-auto font-mono text-[11px] underline-offset-2 hover:underline"
   >
     Manage memories

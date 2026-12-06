@@ -8,7 +8,7 @@ registry.registerPath({
   summary: "OAuth callback",
   description:
     "The single OAuth redirect URI for every MCP server; `state` identifies the server and is " +
-    "single-use. Exchanges the authorization code for tokens, then redirects to the app root " +
+    "single-use. Exchanges the authorization code for tokens, then redirects to the Connections section " +
     "with `?oauth_success=true&server=<name>` on success or `?oauth_error=<message>` on failure.",
   tags: ["OAuth"],
   request: {

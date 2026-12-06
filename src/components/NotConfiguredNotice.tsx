@@ -9,7 +9,7 @@ export const NotConfiguredNotice = () => (
       here to read.
     </p>
     <Link
-      href="/settings"
+      href="/settings/model"
       className="text-brand mt-3 inline-flex items-center gap-1.5 text-sm hover:underline"
     >
       <SlidersHorizontal className="h-3.5 w-3.5" />

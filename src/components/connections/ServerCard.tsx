@@ -78,7 +78,7 @@ export function ServerCard({
       const result = await checkOAuth(server.id);
       if (result.authorizationUrl) {
         // Read by OAuthToast when the provider redirects back.
-        sessionStorage.setItem("oauth_return_path", "/connections");
+        sessionStorage.setItem("oauth_return_path", "/settings/connections");
         window.location.href = result.authorizationUrl;
         return;
       }

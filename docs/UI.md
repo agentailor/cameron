@@ -10,7 +10,7 @@ place, and so new screens use one style instead of being restyled later.
 group only shares the layout; URLs are unchanged.
 
 - **The header carries app-level navigation**: the mark in an ink square, the **Home** and
-  **Tasks** tabs, the needs-you count, **Setup** and the status spot. Home is `/` and is active on
+  **Tasks** tabs, the needs-you count, **Settings** and the status spot. Home is `/` and is active on
   chat threads too; Tasks is `/tasks`.
 - **The sidebar is the chat list only.** The old footer of page links moved into the header. A
   task run's thread is not a chat and isn't listed (docs/TASKS.md).
@@ -19,8 +19,9 @@ group only shares the layout; URLs are unchanged.
   the count and Home's Needs you never disagree, and it always links to Home. The endpoint lists
   paused runs by status with no limit, unlike `/api/tasks`' latest 50. Chats left on an approval
   are not counted: nothing stores that per thread yet.
-- **Setup** is a menu linking to the existing pages (Model, Connections, Email, Memory, Capabilities).
-  Each stays its own page until they are merged; the header shows `/ setup / <page>` on them.
+- **Settings** is one link (a gear, active on `/settings/*`); the header shows
+  `/ settings / <section>` on those pages. **Sign out** sits beside it when there is a session to
+  end. The sections are listed under [Settings](#settings).
 - The shell persists across navigation, so the mobile sidebar overlay closes on every route
   change instead of on remount.
 
@@ -81,8 +82,40 @@ Contrast, measured from computed colours: `--decision-foreground` 5.5:1 on the t
 the cream surface, `--muted-foreground` 4.9:1 and 5.3:1, ink 17:1 and 19:1, ink on an amber
 button 9.2:1.
 
-`/tasks`, `/email`, Home and the run page are built this way. The chat thread and the Setup pages
-still use the older look.
+`/tasks`, `/settings/email`, Home and the run page are built this way. The chat thread and the parts of Settings
+that wrap older components (Connections, Email) still use the older look.
+
+## Settings
+
+One page, a section per URL, `/settings/<section>` (`src/app/(app)/settings/`). The layout puts the
+section list on the left and the section's page beside it; `/settings` goes to General.
+
+| Section             | URL                      | What it holds                                                                |
+| ------------------- | ------------------------ | ---------------------------------------------------------------------------- |
+| General             | `/settings/general`      | Currency and time zone, each marked set by you or a fallback                 |
+| Model               | `/settings/model`        | Provider and model, and what the provider sees                               |
+| Connections         | `/settings/connections`  | MCP servers                                                                  |
+| Email               | `/settings/email`        | Addresses, alerts, what a message may do                                     |
+| Memory              | `/settings/memory`       | What Cameron remembers                                                       |
+| What Cameron can do | `/settings/capabilities` | Advanced: the built-in tools and which need approval                         |
+| Task limits         | `/settings/limits`       | Advanced: runs at once, timeout and retries for every task                   |
+| Redaction           | `/settings/redaction`    | Advanced: where link and address redaction is set; it links, it sets nothing |
+
+- **The registry is `src/lib/settings/sections.ts`** (a zero-import leaf): ids, labels, the group,
+  the one-line summary and `LEGACY_REDIRECTS`. The nav, the header, `next.config.ts` and the
+  tests read it, so a section is added in one place. The Advanced group opens by itself when the
+  current section is in it.
+- **The old pages redirect** (`next.config.ts`, temporary): `/settings`, `/connections`, `/email`,
+  `/memory` and `/capabilities` go to their section; query strings carry over and the browser
+  keeps the hash. The MCP OAuth callback redirects to `/settings/connections` with its query.
+- **The nav** (`SettingsNav`) marks the current section with `aria-current="page"` and shows small
+  tags (the currency, the server count, email on or off, the memory count) from four cheap reads
+  (`src/lib/settings/tags.ts`; a failed read drops its tag), read again on each move between
+  sections through `GET /api/settings/tags`. Below 760px it is a select.
+- **General writes through `PUT /api/config`**, which applies the catalog `set_config` uses
+  (`src/lib/config/catalog.ts`): an unknown key or an invalid value is refused and nothing is
+  written. It differs from the tool only in needing no approval: the owner is typing it.
+- **Task limits** moved here from `/tasks`; a task's own limits stay on the task.
 
 ## Home
 

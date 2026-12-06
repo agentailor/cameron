@@ -44,7 +44,7 @@ instructions:
 4. **`CAMERON_APP_URL`** ([APP_URL.md](APP_URL.md)), the address you open Cameron at. Replies and alerts link to run
    pages through it. In production without it, alerts aren't sent at all (a link that goes nowhere
    is worse than none); replies still go, without the link.
-5. **On `/email`** (Setup → Email): your addresses and Cameron's, then **Check**, which confirms
+5. **On `/settings/email`** (Settings → Email): your addresses and Cameron's, then **Check**, which confirms
    the key reads the inbox and its agent is off. **Send test email** works whether email is on or
    off.
 6. **Turn email on.** It runs the check again and starts the clock: mail that arrived while email
@@ -83,7 +83,7 @@ thread of `kind = 'task'`, with its own run page and its writes recorded with an
 - **One conversation, one thread.** `channel_message.run_thread_id` maps the email conversation
   to the Cameron thread, so a reply continues it. If you deleted that transcript, it starts a new
   thread.
-- **Grants.** The run fixes the email grants when it starts (`/email`, "What a message may do
+- **Grants.** The run fixes the email grants when it starts (`/settings/email`, "What a message may do
   without asking"): Cameron's own writes only, never `delete_transaction`, never a server's tool.
   Nothing is granted by default, so every write waits for you. See [GRANTS.md](GRANTS.md).
 - **A conversation waiting on you takes no new message.** If its run is paused for your approval
@@ -106,7 +106,7 @@ The run's first message is built by `emailRunText` (`src/lib/channels/inboundMes
   (`[link]`, `[email address]`): a receipt's download link is a signed URL anyone can open, a
   forward carries your addresses, Cameron's and the vendor's, the agent needs none of them, and
   a useful one can't be told from the rest reliably. Both are on by default, each a switch on
-  `/email` ("What Cameron reads of your mail"); see [PRIVACY.md](PRIVACY.md).
+  `/settings/email` ("What Cameron reads of your mail"); see [PRIVACY.md](PRIVACY.md).
 - **A reply is shorter.** A message in a conversation already on its thread gets a one-line frame
   and loses the conversation it quotes (`stripQuotedReply`: `>` lines and the "On … wrote:"
   above them). A first email keeps its quotes, because a forward's quote can be the receipt.
@@ -128,7 +128,7 @@ it, and a restart loses nothing.
   say: you asked by email. A paused reply names each call it waits on with its plain arguments.
   The answer is the thread's last agent message while the run is still the thread's latest;
   after a later message's run, it is the summary saved on this one.
-- **Alerts for task runs**, each a switch on `/email`: a run needs you, a run failed, and a task's
+- **Alerts for task runs**, each a switch on `/settings/email`: a run needs you, a run failed, and a task's
   summary (per task, on `/tasks`). **Headline and link by default**: a run's error and summary
   can carry amounts, so they stay in the app unless "Include figures" is on.
 - **Notices**: mail Cameron didn't read (above).

@@ -21,7 +21,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const { searchParams } = new URL(request.url);
   const appUrl = getAppUrl();
   const fail = (message: string) =>
-    NextResponse.redirect(new URL(`/?oauth_error=${encodeURIComponent(message)}`, appUrl));
+    NextResponse.redirect(
+      new URL(`/settings/connections?oauth_error=${encodeURIComponent(message)}`, appUrl),
+    );
 
   const state = searchParams.get("state");
   const server = state ? await mcpServerRepo.getByOAuthState(state) : null;
@@ -60,7 +62,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     after(() => refreshCatalogQuietly(server.id));
 
     return NextResponse.redirect(
-      new URL(`/?oauth_success=true&server=${encodeURIComponent(server.name)}`, appUrl),
+      new URL(
+        `/settings/connections?oauth_success=true&server=${encodeURIComponent(server.name)}`,
+        appUrl,
+      ),
     );
   } catch (err) {
     console.error("OAuth callback error:", err);

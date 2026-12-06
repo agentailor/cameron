@@ -242,7 +242,7 @@ export function planUnverifiedNotice(input: {
       subject: "An email Cameron didn't read",
       text: [
         ...lines,
-        ...(input.appUrl ? [`Email settings: ${input.appUrl}/email`] : []),
+        ...(input.appUrl ? [`Email settings: ${input.appUrl}/settings/email`] : []),
         "",
         FOOTER,
       ].join("\n\n"),
@@ -286,7 +286,7 @@ export function planTestNotification(now: Date, appUrl: string): PlannedNotifica
       text: [
         "This is a test. When a task needs you, fails, or finishes with its summary turned on, " +
           "Cameron writes to this address.",
-        `Email settings: ${appUrl}/email`,
+        `Email settings: ${appUrl}/settings/email`,
         "",
         FOOTER,
       ].join("\n\n"),

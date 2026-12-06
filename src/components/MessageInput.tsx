@@ -259,7 +259,10 @@ export const MessageInput = ({
                       save
                     </button>
                   </div>
-                  <a href="/settings" className="text-muted-foreground mt-2 block text-[11px]">
+                  <a
+                    href="/settings/model"
+                    className="text-muted-foreground mt-2 block text-[11px]"
+                  >
                     Change provider in Settings →
                   </a>
                 </div>

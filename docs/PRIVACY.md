@@ -15,10 +15,10 @@ numbers and shape (a string holding JSON stays valid JSON).
 
 Each surface has its own two switches, kept with what they apply to:
 
-| Surface                      | Where it's set                                                | Default  | Stored                                       |
-| ---------------------------- | ------------------------------------------------------------- | -------- | -------------------------------------------- |
-| Email sent to Cameron        | `/email`, "What Cameron reads of your mail"                   | both on  | `channel_setting.redact_links/redact_emails` |
-| A connected server's results | its card on `/connections`, "remove: links / email addresses" | both off | `mcp_server.redact_links/redact_emails`      |
+| Surface                      | Where it's set                                                         | Default  | Stored                                       |
+| ---------------------------- | ---------------------------------------------------------------------- | -------- | -------------------------------------------- |
+| Email sent to Cameron        | `/settings/email`, "What Cameron reads of your mail"                   | both on  | `channel_setting.redact_links/redact_emails` |
+| A connected server's results | its card on `/settings/connections`, "remove: links / email addresses" | both off | `mcp_server.redact_links/redact_emails`      |
 
 - **Email**: the subject and body in the run's message (`emailRunText`). The message tells the
   agent what was removed, so it doesn't take `[link]` for the email's own text. Attachments are

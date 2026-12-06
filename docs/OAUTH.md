@@ -41,7 +41,7 @@ separate mode flag.
 
 ```
 ┌─────────────────┐     ┌──────────────────┐     ┌─────────────────────┐
-│  /connections   │────►│  /api/mcp/oauth/ │────►│  Authorization      │
+│  /settings/connections   │────►│  /api/mcp/oauth/ │────►│  Authorization      │
 │  "Connect" btn  │     │  check/[serverId]│     │  Server             │
 └─────────────────┘     └──────────────────┘     └─────────────────────┘
                                │                          │
@@ -175,7 +175,7 @@ All OAuth helpers and types come from `@modelcontextprotocol/client` (MCP SDK v2
 
 Every server uses the same redirect URI: `{CAMERON_APP_URL}/api/mcp/oauth/callback`
 ([APP_URL.md](APP_URL.md)). It is shown,
-with a copy button, at the top of `/connections` and in the form's "OAuth client" section, as the
+with a copy button, at the top of `/settings/connections` and in the form's "OAuth client" section, as the
 server will send it — so it can be pasted into an OAuth client before the server exists in
 Cameron.
 
@@ -226,7 +226,7 @@ edit that leaves the field empty keeps it (`clientSecret: null` in the API remov
 Setting one up:
 
 1. Create an OAuth client on the authorization server, following the MCP server's own docs.
-2. Add Cameron's callback URL (copy it from `/connections`) as an allowed redirect URI.
+2. Add Cameron's callback URL (copy it from `/settings/connections`) as an allowed redirect URI.
 3. Add the server in Cameron with the client ID, the secret and the scopes you want. Empty scope
    lets the server choose, which can mean every scope it offers.
 4. Add any authorization parameters the server's docs require — some issue a refresh token only
@@ -306,7 +306,7 @@ under the server's **OAuth client** ([Pre-registered clients](#pre-registered-cl
 ### `redirect_uri_mismatch`
 
 The redirect URI on the OAuth client doesn't match Cameron's callback URL exactly (scheme, host,
-port, path). Copy it from `/connections`.
+port, path). Copy it from `/settings/connections`.
 
 ### "This sign-in is unknown or already used"
 
