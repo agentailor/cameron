@@ -19,6 +19,10 @@ vi.mock("@/lib/auth/requireOwner", () => ({
       : { ok: false, response: Response.json({ error: "unauthorized" }, { status: 401 }) },
 }));
 vi.mock("@/lib/repositories/sessionRepository", () => ({ revokeAllActive: h.revokeAllActive }));
+vi.mock("@/lib/auth/config", () => ({
+  readSignInConfig: () => ({ owners: ["o@example.com", "second@example.com"] }),
+  trustsProxy: () => false,
+}));
 vi.mock("@/lib/auth/signInLog", () => ({ logSignIn: h.log }));
 vi.mock("@/lib/config/app-url", () => ({ getAppUrl: () => "http://localhost:3100" }));
 
@@ -49,7 +53,10 @@ describe("POST /api/auth/sign-out-all", () => {
     const res = await post();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, count: 3 });
-    expect(h.revokeAllActive).toHaveBeenCalledWith("o@example.com", expect.any(Date));
+    expect(h.revokeAllActive).toHaveBeenCalledWith(
+      ["o@example.com", "second@example.com"],
+      expect.any(Date),
+    );
     expect(h.log).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "sessions_revoked_all",

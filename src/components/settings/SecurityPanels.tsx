@@ -7,6 +7,7 @@ import { activeAgo, formatWhen } from "@/lib/security/formatTime";
 
 export interface SessionView {
   id: string;
+  email: string;
   device: string;
   /** Stored only when Cameron trusts a proxy to say who connected. */
   ip: string | null;
@@ -67,6 +68,7 @@ const SessionsPanel = ({
   timezone: string;
 }) => {
   const router = useRouter();
+  const severalAddresses = new Set(sessions.map((s) => s.email)).size > 1;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -113,6 +115,7 @@ const SessionsPanel = ({
             </div>
             <div className="text-muted-foreground mt-0.5 text-xs">
               Signed in {formatWhen(s.createdAt, timezone)} · {activeAgo(s.lastSeenAt, now)}
+              {severalAddresses ? ` · ${s.email}` : ""}
               {s.ip ? ` · ${s.ip}` : ""}
             </div>
           </div>

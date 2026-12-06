@@ -82,19 +82,19 @@ by the callback, whatever its outcome. A callback whose `state` doesn't match it
 
 ### Managing sessions
 
-**Settings → Security** (`/settings/security`) lists the owner's active sessions: not revoked, not
+**Settings → Security** (`/settings/security`) lists the active sessions of every address in `CAMERON_OWNERS` (a session of an address since removed from the list no longer works, so it isn't shown): not revoked, not
 expired, not idle (the same `sessionState` rule the sign-in check uses). Each row shows a short
 device label from the stored user agent ("Firefox on Windows", else "Unknown device"), when it
-signed in, when it was last active, and the stored IP address when there is one (it is only stored
+signed in, when it was last active, the session's address when more than one address has a session, and the stored IP address when there is one (it is only stored
 behind a trusted proxy, see below; it helps tell two sessions of the same browser apart). Token
 hashes never leave the server.
 
 - **Sign out** on another session: `DELETE /api/auth/sessions/{id}` revokes it and records
   `session_revoked`. It refuses this session (`current_session`: use Sign out) and any id that is
-  not an active session of this owner (`not_found`, the same answer for unknown, ended and foreign).
+  not an active session of a listed owner address (`not_found`, the same answer for unknown, ended and foreign).
 - **Sign out** (this session): the same form POST as before, `/api/auth/sign-out`.
 - **Sign out everywhere**: after a confirmation in the page, `POST /api/auth/sign-out-all` revokes
-  every active session in one transaction (`revokeAllActive`), records `sessions_revoked_all` with
+  every active session of every listed address in one transaction (`revokeAllActive`), records `sessions_revoked_all` with
   the count and `keptCurrent: false`, clears this browser's cookie, and the page goes to `/sign-in`.
   Scheduled tasks and email are not sessions: they keep running, and anything waiting stays waiting.
 - Without sign-in configured (development, the local owner) there are no sessions: the page says

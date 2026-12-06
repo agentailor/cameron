@@ -1,5 +1,6 @@
 import { SecurityPanels, type SessionView } from "@/components/settings/SecurityPanels";
 import { SettingsSection } from "@/components/settings/SettingsSection";
+import { readSignInConfig } from "@/lib/auth/config";
 import { requireOwnerPage } from "@/lib/auth/requireOwner";
 import { ownerTimezone } from "@/lib/config/timezone";
 import * as securityLog from "@/lib/repositories/securityEventRepository";
@@ -17,11 +18,14 @@ export default async function SecurityPage() {
   const [{ timezone }, page, active] = await Promise.all([
     ownerTimezone(),
     securityLog.list({ limit: LOG_PAGE }),
-    owner.email ? sessionRepo.listActive(owner.email, now) : Promise.resolve([]),
+    owner.email
+      ? sessionRepo.listActive(readSignInConfig(process.env)?.owners ?? [owner.email], now)
+      : Promise.resolve([]),
   ]);
 
   const sessions: SessionView[] = active.map((s) => ({
     id: s.id,
+    email: s.ownerEmail,
     device: deviceLabel(s.userAgent),
     ip: s.ip,
     createdAt: s.createdAt.toISOString(),

@@ -1,5 +1,6 @@
 /** Session tokens and the rules that end a session. Pure. docs/SIGN_IN.md ("Sessions"). */
 import { createHash, randomBytes } from "node:crypto";
+import { isOwner } from "./owner";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -42,4 +43,13 @@ export function expiresAtFor(createdAt: Date): Date {
 
 export function shouldTouch(lastSeenAt: Date, now: Date): boolean {
   return now.getTime() - lastSeenAt.getTime() >= LAST_SEEN_THROTTLE_MS;
+}
+
+/** A session that works now: active, and signed in with an address still listed as an owner. */
+export function isLiveOwnerSession(
+  session: SessionTimes & { ownerEmail: string },
+  owners: readonly string[],
+  now: Date,
+): boolean {
+  return isOwner(session.ownerEmail, owners) && sessionState(session, now) === "active";
 }

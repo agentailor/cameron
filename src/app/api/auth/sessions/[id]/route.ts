@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { clientIp, userAgent } from "@/lib/auth/clientInfo";
-import { trustsProxy } from "@/lib/auth/config";
+import { readSignInConfig, trustsProxy } from "@/lib/auth/config";
+import { isOwner } from "@/lib/auth/owner";
 import { requireOwner } from "@/lib/auth/requireOwner";
 import { sessionState } from "@/lib/auth/session";
 import { logSignIn } from "@/lib/auth/signInLog";
@@ -34,9 +35,10 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       { status: 400 },
     );
   }
+  const owners = readSignInConfig(process.env)?.owners ?? [];
   const now = new Date();
   const session = await sessionRepo.findById(id);
-  if (!session || session.ownerEmail !== owner.email || sessionState(session, now) !== "active") {
+  if (!session || !isOwner(session.ownerEmail, owners) || sessionState(session, now) !== "active") {
     return notFound();
   }
   if (!(await sessionRepo.revoke(id, now))) return notFound();

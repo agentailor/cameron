@@ -2,7 +2,7 @@ import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import db from "@/lib/database/db";
 import { ownerSessions } from "@/lib/database/schema";
 import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
-import { sessionState } from "@/lib/auth/session";
+import { isLiveOwnerSession } from "@/lib/auth/session";
 import { MAX_USER_AGENT_CHARS } from "@/lib/security/events";
 import type { OwnerSession } from "@/types/ownerSession";
 
@@ -80,33 +80,30 @@ export async function findById(id: string): Promise<OwnerSession | null> {
   return row ? toDomain(row) : null;
 }
 
-/** The owner's sessions that still work, newest sign-in first. Uses `sessionState`, the one rule. */
-export async function listActive(ownerEmail: string, now: Date): Promise<OwnerSession[]> {
+const countsFor = (owners: readonly string[], now: Date) => (s: OwnerSession) =>
+  isLiveOwnerSession(s, owners, now);
+
+/** Sessions of any listed owner address that still work, newest sign-in first. */
+export async function listActive(owners: readonly string[], now: Date): Promise<OwnerSession[]> {
   const rows = await db
     .select()
     .from(ownerSessions)
-    .where(
-      and(
-        eq(ownerSessions.ownerEmail, ownerEmail),
-        isNull(ownerSessions.revokedAt),
-        gt(ownerSessions.expiresAt, column(now)),
-      ),
-    )
+    .where(and(isNull(ownerSessions.revokedAt), gt(ownerSessions.expiresAt, column(now))))
     .orderBy(desc(ownerSessions.createdAt));
-  return rows.map(toDomain).filter((s) => sessionState(s, now) === "active");
+  return rows.map(toDomain).filter(countsFor(owners, now));
 }
 
-/** Ends every active session of the owner in one transaction. Returns how many it ended. */
-export async function revokeAllActive(ownerEmail: string, now: Date): Promise<number> {
+/** Ends every active session of any listed owner address, in one transaction. Returns how many. */
+export async function revokeAllActive(owners: readonly string[], now: Date): Promise<number> {
   return db.transaction(async (tx) => {
     const rows = await tx
       .select()
       .from(ownerSessions)
-      .where(and(eq(ownerSessions.ownerEmail, ownerEmail), isNull(ownerSessions.revokedAt)))
+      .where(isNull(ownerSessions.revokedAt))
       .for("update");
     const ids = rows
       .map(toDomain)
-      .filter((s) => sessionState(s, now) === "active")
+      .filter(countsFor(owners, now))
       .map((s) => s.id);
     if (ids.length === 0) return 0;
     const ended = await tx

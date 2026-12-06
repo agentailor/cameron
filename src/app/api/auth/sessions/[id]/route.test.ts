@@ -24,6 +24,10 @@ vi.mock("@/lib/repositories/sessionRepository", () => ({
   findById: h.findById,
   revoke: h.revoke,
 }));
+vi.mock("@/lib/auth/config", () => ({
+  readSignInConfig: () => ({ owners: ["o@example.com", "second@example.com"] }),
+  trustsProxy: () => false,
+}));
 vi.mock("@/lib/auth/signInLog", () => ({ logSignIn: h.log }));
 
 const { DELETE } = await import("./route");
@@ -81,10 +85,16 @@ describe("DELETE /api/auth/sessions/[id]", () => {
     expect(h.revoke).not.toHaveBeenCalled();
   });
 
-  it("refuses another owner's session", async () => {
+  it("refuses a session whose address isn't listed", async () => {
     h.findById.mockResolvedValue(session({ ownerEmail: "someone@example.com" }));
     expect((await del("other")).status).toBe(404);
     expect(h.revoke).not.toHaveBeenCalled();
+  });
+
+  it("ends a session of another listed address", async () => {
+    h.findById.mockResolvedValue(session({ ownerEmail: "Second@Example.com" }));
+    expect((await del("other")).status).toBe(200);
+    expect(h.revoke).toHaveBeenCalledWith("other", expect.any(Date));
   });
 
   it.each([

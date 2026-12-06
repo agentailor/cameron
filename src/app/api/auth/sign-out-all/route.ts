@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAppUrl } from "@/lib/config/app-url";
 import { clientIp, userAgent } from "@/lib/auth/clientInfo";
-import { trustsProxy } from "@/lib/auth/config";
+import { readSignInConfig, trustsProxy } from "@/lib/auth/config";
 import { isSecureAppUrl, sessionCookieName } from "@/lib/auth/cookies";
 import { requireOwner } from "@/lib/auth/requireOwner";
 import { clearCookie } from "@/lib/auth/responses";
@@ -23,7 +23,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const count = await sessionRepo.revokeAllActive(owner.email, new Date());
+  const count = await sessionRepo.revokeAllActive(
+    readSignInConfig(process.env)?.owners ?? [owner.email],
+    new Date(),
+  );
   await logSignIn({
     kind: "sessions_revoked_all",
     detail: { count, keptCurrent: false },
