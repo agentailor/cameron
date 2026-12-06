@@ -63,6 +63,7 @@ export const HumanMessage = ({ message }: HumanMessageProps) => {
                   {attachment.type.startsWith("image/") ? (
                     <>
                       <ImageIcon className="h-3.5 w-3.5" />
+                      {/* eslint-disable-next-line @next/next/no-img-element -- next/image's optimizer fetches without the session cookie */}
                       <img
                         src={fileUrl(attachment.key)}
                         alt={attachment.name}

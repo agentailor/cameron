@@ -30,7 +30,6 @@ class ScriptedModel extends BaseChatModel {
     return "scripted";
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   bindTools(tools: any[]): any {
     this.bound = tools.map((t) => t.name);
     return this;
