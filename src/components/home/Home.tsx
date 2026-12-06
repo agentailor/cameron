@@ -15,7 +15,9 @@ import { Panel, RUN_STATUS, StatusDot, panelRow } from "@/components/ui/panel";
 import { runHref } from "@/components/tasks/runNotice";
 import { runTitle } from "@/lib/tasks/runSource";
 import type { HomeAmount, HomeHeader, HomeRun, HomeTask } from "@/types/home";
+import { fetchFirstRun } from "@/lib/firstRun/client";
 import { ChatHero, ExamplePrompts } from "./ChatHero";
+import { FIRST_RUN_QUERY_KEY, FirstRun, GetStarted } from "./FirstRun";
 import { needsYouTag, pauseLine, plainSummary, showsTasks, writesLine } from "./homeView";
 
 /**
@@ -239,9 +241,29 @@ export const Home = ({ onSend, isSending, isConfigured, starter }: EmptyThreadPr
     refetchInterval: 30_000,
   });
 
+  // Nothing cached (`gcTime: 0`), so a return to `/` never shows a stale step for a moment.
+  const firstRun = useQuery({
+    queryKey: FIRST_RUN_QUERY_KEY,
+    queryFn: fetchFirstRun,
+    gcTime: 0,
+    retry: false,
+  });
+
   // Blank while loading rather than flashing the hero; on an error, the hero.
-  if (isPending) return <div className="flex-1" />;
+  if (isPending || firstRun.isPending) return <div className="flex-1" />;
   if (!showsTasks(data)) {
+    const state = firstRun.data;
+    if (state && state.step !== "done") return <FirstRun step={state.step} />;
+    if (state && !state.hasData) {
+      return (
+        <GetStarted
+          greeting={data?.header.greeting ?? "Welcome"}
+          onSend={onSend}
+          isSending={isSending}
+          starter={starter}
+        />
+      );
+    }
     return (
       <ChatHero
         onSend={onSend}

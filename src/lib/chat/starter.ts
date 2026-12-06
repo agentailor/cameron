@@ -23,3 +23,9 @@ export function withoutStarter(pathname: string, search: string, hash = ""): str
   const rest = params.toString();
   return `${pathname}${rest ? `?${rest}` : ""}${hash}`;
 }
+
+/**
+ * The first message of "Get started with Cameron" on an empty Home. Unlike a starter above it is
+ * sent, not filled in. The `cameron-onboarding` skill's description must match it.
+ */
+export const GET_STARTED_MESSAGE = "Help me get started with Cameron.";

@@ -14,6 +14,7 @@ import "@/app/api/mcp-servers/[id]/catalog/schema";
 import "@/app/api/mcp/oauth/check/[serverId]/schema";
 import "@/app/api/mcp/oauth/callback/schema";
 import "@/app/api/home/schema";
+import "@/app/api/first-run/schema";
 import "@/app/api/tasks/schema";
 import "@/app/api/tasks/[name]/schema";
 import "@/app/api/tasks/[name]/run/schema";

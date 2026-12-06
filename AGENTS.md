@@ -464,9 +464,19 @@ LangChain.
   (first **Review** in amber, the rest **Open**) with an amount only when `pendingAmountOf` can
   derive it from the pending expense calls' own `amount` + `currency` (income never counts), "Since you were away"
   (the latest runs, **All activity →** `/activity`), Coming up, and the message box; with no
-  run and no task on, it is the chat hero. The model is a chip on the composer linking to
+  run and no task on, it is the first-run steps, then the chat hero (below). The model is a chip on the composer linking to
   `/settings/model` (no switcher, nothing in the sidebar). A run's summary there is `task_run.summary` (migration `0017_task_run_summary`), saved
   where the run settles, so Home reads no checkpoint.
+- **First run is Home's empty state, derived from data** (v11, `src/lib/firstRun/`,
+  `GET /api/first-run`, [docs/UI.md](docs/UI.md#first-run)): no wizard route, no "onboarded" flag,
+  nothing stored. `nextStep` says **model** (`readModelSettings()` null), then **settings**
+  (`currency` or `timezone` not `isSet`), then **done**, so a refresh resumes and a stack with all
+  three lands on Home. Step 1 saves through `useModelSettings` (the `/settings/model` route, no
+  key check: the first message is the test); step 2 through `PUT /api/config`, prefilled from the
+  browser (`browserDefaults.ts`). Once done and with no transaction and no chat (`hasData`), Home
+  shows one tile, "Get started with Cameron", that **sends** `GET_STARTED_MESSAGE`
+  (`src/lib/chat/starter.ts`, beside the fill-only starters; the `cameron-onboarding` skill's
+  description must match it). Cameron never speaks first: nothing calls a model on load.
 - `task_setting` / `task_run` / `write_record` are not granted to `cameron_analytics`.
 
 ### Channels (`packages/agent-channels`, v9)
