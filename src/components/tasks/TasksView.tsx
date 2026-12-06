@@ -3,15 +3,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Mail, Pencil, Play, SlidersHorizontal, Trash2 } from "lucide-react";
-import {
-  TASKS_QUERY_KEY,
-  fetchTasks,
-  runTaskNow,
-  saveTaskLimits,
-  updateTask,
-} from "@/lib/tasks/client";
+import { TASKS_QUERY_KEY, fetchTasks, runTaskNow, updateTask } from "@/lib/tasks/client";
 import { linkButton, secondaryButton } from "@/components/connections/styles";
-import { primaryButton } from "@/components/ui/formStyles";
 import {
   DecisionTile,
   WaitingHeading,
@@ -24,7 +17,6 @@ import {
   Status,
   StatusDot,
   columnLabel,
-  panelBlock,
   panelRow,
   tagClass,
 } from "@/components/ui/panel";
