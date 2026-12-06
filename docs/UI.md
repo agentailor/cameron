@@ -152,7 +152,8 @@ adopted with `replaceState`, and the same `Thread` shows the conversation with n
   and its summary, or a failed run's error. They link to the run page.
 - **Coming up** (with **Tasks →**): enabled tasks, soonest first, a date box and their next run; the number of tasks turned
   off is a footnote.
-- **The message box** is pinned at the bottom with the example prompts. Its toolbar carries the
+- **The message box** is pinned at the bottom, with no example prompts (a new owner has **Get
+  started** instead). Its toolbar carries the
   **model chip** (`MessageInput`, here and in every thread): the selected model's name, or
   "Choose a model" when none is set, linking to `/settings/model`. It is a link, not a switcher,
   and shows nothing until the settings have loaded. The sidebar has no model row.
