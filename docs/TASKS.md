@@ -243,40 +243,68 @@ A follow-up conversation about a run ("Ask about this run", a new chat linked to
 
 ## What a run wrote
 
-The agent's report can't be relied on to say what a run wrote while the owner was away, so the
-run keeps its own record: **`task_run_write`** (migration `0016_task_run_writes`), one row per
-gated call that ran, shown on the run page as **Written by this run**.
+The agent's report can't be relied on to say what a run wrote while the owner was away, so Cameron
+keeps its own record: **`write_record`** (migration `0016` as `task_run_write`; `0027` made it the
+record of every source), one row per write, shown on the run page as **Written by this run**.
 
-- **Written where the call returns.** `runWritesMiddleware` (`src/lib/agent/runWrites.ts`) is
-  installed only for a task run (`recordWritesFor: run.id`, by the scheduler and the server-owned
-  resume) and sits outermost, so it records the result the model saw, a `tool_failed` one
-  included. It records a call only if `requiresApproval(name)`: built-in writes and every MCP tool,
-  never a read.
-- **Granted or approved.** `source` is `granted` when the run's grants let it through
-  (`pausesFor` says no pause, the gate's own rule) and `approved` when the owner approved it on the
-  run page. A denied call never runs, so it is never recorded. Chat writes aren't recorded.
-- **Each row keeps** the tool, its arguments, its result (parsed JSON, else the text), the time,
-  and for a write with an undo the rows it created with their `version` (`updated_at`) read right
-  after the write. A failure to record is logged, not thrown: the write already happened, and
-  failing the run would retry it.
+- **One table, every source.** A row has `origin` (`chat`, `task`, `email`), `run_id` (the task or
+  email run; null for a chat write), `thread_id`, `allowance`, the tool, its arguments and result,
+  the time, `targets` and `before` (below). It generalizes the old table instead of adding a second
+  one, so the run page's query and its `ON DELETE CASCADE` stay as they were, existing rows keep
+  their ids and show on their run page unchanged, and an Activity page reads one table: indexes on
+  `(created_at, id)` and `(origin, created_at, id)` make "by day, filtered by source" a scan, not a
+  union. Migration `0027` renames (`source` becomes `allowance`) and backfills `origin` and
+  `thread_id` from each row's run; it drops nothing.
+- **Written where the call returns.** `writeRecorderMiddleware` (`src/lib/agent/writeRecorder.ts`)
+  is installed for every agent built with `recordWrites` (the chat, the scheduler, the
+  server-owned resume, the inbox; never the eval harness) and sits outermost, so it records the
+  result the model saw, a `tool_failed` one included. It records a call if `requiresApproval(name)`
+  (built-in writes and every MCP tool, never a read) or it is `remember` / `forget`.
+- **Allowance.** `granted` when the run's grants let it through (`pausesFor` says no pause, the
+  gate's own rule), `approved` when the owner approved it (always, in chat: chat has no grants),
+  `ungated` for the memory tools. A denied call never runs, so it is never recorded.
+- **Memory writes** are recorded only when they changed something: a `duplicate_title`,
+  `not_found`, `memory_full` or `invalid_input` result writes no record. The middleware reads the
+  memories a call is about to change before it runs: `forget` records each deleted memory as it
+  was in `before` (id, title, content, source thread, created and updated), `remember` of a new
+  memory records its id and `updated_at` as a target, and `remember` with `replaces` records the
+  replaced memory in `before` (no undo for it). The tools and their results are unchanged.
+  Home's and the emails' write counts leave memory writes out; the run page lists them.
+- **Each row keeps** the result as parsed JSON, else the text; a write with an undo also keeps the
+  rows it created with their `version` (`updated_at`) read right after the write. A failure to
+  record is logged, not thrown: the write already happened, and failing the run would retry it.
 - A call interrupted mid-way (a server's question, an abort) is recorded only if and when it
   returns.
+- **A deleted chat keeps its records** (`thread_id` has no foreign key), like a run keeps its
+  record when its transcript is deleted: they are the owner's audit trail of what Cameron did.
+  A file a record names stays while it does ([ARCHITECTURE.md](ARCHITECTURE.md#deleting-files)).
+  Deleting a task or an email run deletes its records with it (the foreign key cascades).
 
 ### Undo
 
 **Undo is a closed catalog**, `UNDO_CATALOG` in `src/lib/tasks/undo.ts` (a zero-import leaf,
 keyed by tool name like the tool renderers): a tool not listed has no undo. It holds
-`log_expense` and `log_from_document`, each one transaction row, undone by deleting that row. An
-MCP tool never gets one: it may write where Cameron can't see or reverse it (send mail, create an
-event), so its row says what happened and reversing it is the owner's job in that service.
-`undo.test.ts` pins the catalog to registered built-in writes.
+`log_expense` and `log_from_document` (each one transaction row, undone by deleting that row),
+`forget` (puts the memories back from the record's snapshot) and `remember` (deletes the memory it
+created, if unchanged; a `remember` that replaced one has no undo). An MCP tool never gets one: it
+may write where Cameron can't see or reverse it (send mail, create an event), so its row says what
+happened and reversing it is the owner's job in that service. `undo.test.ts` pins the catalog to
+registered tools.
 
 - **The owner's action only**: a button on the run page, `POST
-/api/tasks/runs/{id}/writes/{writeId}/undo`. No tool calls it and no grant covers it.
+/api/tasks/runs/{id}/writes/{writeId}/undo`, and `POST /api/writes/{id}/undo` by write id for
+  any origin (chat writes have no screen yet). Both call one function (`undoResponse`,
+  `src/lib/tasks/undoRoute.ts`) after `requireOwner()`, and the proxy refuses a cross-origin POST.
+  No tool calls it and no grant covers it (`writes.test.ts` pins that no agent tool imports it).
 - **Guarded**: `undoWrite` (`src/lib/tasks/writes.ts`, pure) goes through
   `transactionRepository.removeManyIfUnchanged` with the versions recorded after the write. A row
   the owner edited since is `changed` and one already deleted is `already_deleted`, and nothing is
   deleted (409). A done undo sets `undone_at`; a second one is `already_undone`.
+- **Restoring a forgotten memory** (`memoryRepository.restoreMany`, one transaction, all or
+  none) refuses with `title_taken` when a memory holds the title now (ignoring case), naming it,
+  `already_exists` when the id is back, and `memory_full` at the memory limit. It restores the
+  id, text and dates as they were. Deleting a remembered one goes through
+  `memoryRepository.removeIfUnchanged` at the recorded `updated_at`.
 - Undoing a logged expense leaves a category it created. A document's row goes with its last
   transaction, so the receipt can be logged again; its file stays while the write record names it
   ([ARCHITECTURE.md](ARCHITECTURE.md#deleting-files)).

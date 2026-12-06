@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Loader2, Undo2 } from "lucide-react";
 import { undoRunWrite } from "@/lib/tasks/client";
-import type { RunWriteView } from "@/types/runWrite";
+import type { WriteRecordView } from "@/types/writeRecord";
 import { Panel, StatusDot, panelRow, tagClass } from "@/components/ui/panel";
 
 /** "Written by this run": every gated call the run made, with Undo where Cameron has one. */
@@ -10,10 +10,16 @@ import { Panel, StatusDot, panelRow, tagClass } from "@/components/ui/panel";
 const time = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+const ALLOWANCE_TEXT = {
+  granted: "ran without asking",
+  approved: "approved by you",
+  ungated: "never asks",
+} as const;
+
 const secondaryButton =
   "border-border hover:bg-accent text-foreground inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 font-mono text-[11px] disabled:cursor-default disabled:opacity-50";
 
-function countLine(writes: RunWriteView[]): string {
+function countLine(writes: WriteRecordView[]): string {
   const ok = writes.filter((w) => w.ok).length;
   const undone = writes.filter((w) => w.undo === "undone").length;
   const failed = writes.length - ok;
@@ -30,7 +36,7 @@ function WriteRow({
   onChanged,
 }: {
   runId: string;
-  write: RunWriteView;
+  write: WriteRecordView;
   onChanged: () => Promise<unknown>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -61,7 +67,7 @@ function WriteRow({
           </p>
           <p className="text-muted-foreground m-0 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             <span className="font-mono break-all">{write.tool}</span>
-            <span>{write.source === "granted" ? "ran without asking" : "approved by you"}</span>
+            <span>{ALLOWANCE_TEXT[write.allowance]}</span>
             <span>{time(write.at)}</span>
           </p>
           {!write.ok && write.error && (
@@ -89,7 +95,9 @@ function WriteRow({
         <p className="text-muted-foreground m-0 pl-4 text-xs">
           {write.external
             ? "No undo: this went to a connected server. Reverse it there if you need to."
-            : "No undo for this tool yet: change it by hand if you need to."}
+            : write.tool === "remember"
+              ? "No undo: it replaced a memory. Edit it under Memory if you need to."
+              : "No undo for this tool yet: change it by hand if you need to."}
         </p>
       )}
       {refusal && (
@@ -115,7 +123,7 @@ export function RunWrites({
   onChanged,
 }: {
   runId: string;
-  writes: RunWriteView[];
+  writes: WriteRecordView[];
   onChanged: () => Promise<unknown>;
 }) {
   return (
@@ -123,7 +131,7 @@ export function RunWrites({
       id="writes"
       label="Written by this run"
       aside={writes.length > 0 ? countLine(writes) : undefined}
-      note="Undo deletes what the run added, unless you changed it since."
+      note="Undo removes what the run added, or puts back a memory it forgot, unless it changed since."
     >
       {writes.length > 0 ? (
         <ul className="m-0 list-none p-0">
@@ -133,7 +141,7 @@ export function RunWrites({
         </ul>
       ) : (
         <p className="text-muted-foreground m-0 px-3.5 py-3 text-[13px]">
-          Nothing yet. Writes appear here as they run, granted or approved.
+          Nothing yet. Writes and memory changes appear here as they run.
         </p>
       )}
     </Panel>

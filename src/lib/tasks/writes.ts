@@ -1,6 +1,6 @@
-import { isGatedTool } from "@/lib/agent/gatedTools";
+import { ANNOUNCED_TOOL_NAMES, isGatedTool } from "@/lib/agent/gatedTools";
 import { undoFor } from "./undo";
-import type { RunWrite, RunWriteView, UndoTarget } from "@/types/runWrite";
+import type { MemorySnapshot, UndoTarget, WriteRecord, WriteRecordView } from "@/types/writeRecord";
 
 /** Pure: what a recorded write did, and the owner's undo of one. See docs/TASKS.md. */
 
@@ -13,6 +13,15 @@ export function failureOf(result: unknown): string | null {
   const r = obj(result);
   if (r.ok !== false && typeof r.error !== "string") return null;
   return str(r.message) ?? str(r.error) ?? "the tool reported a failure";
+}
+
+const result_replaced = (result: unknown) => obj(result).replaced === true;
+
+function forgottenTitles(result: unknown): string[] {
+  const list = obj(result).forgotten;
+  return Array.isArray(list)
+    ? list.map((m) => str(obj(m).title)).filter((t): t is string => t !== null)
+    : [];
 }
 
 function money(r: Obj): string {
@@ -55,6 +64,20 @@ export function describeWrite(tool: string, args: unknown, result: unknown): str
           typeof n === "number" ? `${n} transactions from a CSV` : "a CSV",
         ];
       }
+      case "remember":
+        return [
+          result_replaced(result) ? "Updated the memory" : "Remembered",
+          "Tried to remember",
+          `"${str(obj(obj(result).memory).title) ?? str(a.title) ?? "?"}"`,
+        ];
+      case "forget": {
+        const titles = forgottenTitles(result);
+        return [
+          "Forgot",
+          "Tried to forget",
+          titles.length > 0 ? titles.map((t) => `"${t}"`).join(", ") : "a memory",
+        ];
+      }
       default:
         return ["Called", "Tried to call", `${tool} on a connected server`];
     }
@@ -62,19 +85,29 @@ export function describeWrite(tool: string, args: unknown, result: unknown): str
   return `${failed ? tried : done} ${what}`;
 }
 
-export function toRunWriteView(write: RunWrite): RunWriteView {
+/** Whether the catalog has an undo for this record, with what it needs recorded. */
+function hasUndo(write: WriteRecord): boolean {
+  const entry = undoFor(write.tool);
+  if (!entry) return false;
+  return entry.kind === "restore_memories"
+    ? (write.before?.memories.length ?? 0) > 0
+    : (write.targets?.length ?? 0) > 0;
+}
+
+export function toWriteRecordView(write: WriteRecord): WriteRecordView {
   const error = failureOf(write.result);
-  const undoable = undoFor(write.tool) !== null && (write.targets?.length ?? 0) > 0;
   return {
     id: write.id,
     tool: write.tool,
-    source: write.source,
-    external: !isGatedTool(write.tool),
+    origin: write.origin,
+    allowance: write.allowance,
+    external:
+      !isGatedTool(write.tool) && !(ANNOUNCED_TOOL_NAMES as readonly string[]).includes(write.tool),
     summary: describeWrite(write.tool, write.args, write.result),
     ok: error === null,
     error,
     at: write.createdAt.toISOString(),
-    undo: write.undoneAt ? "undone" : undoable ? "available" : "none",
+    undo: write.undoneAt ? "undone" : hasUndo(write) ? "available" : "none",
     undoneAt: write.undoneAt?.toISOString() ?? null,
     args: write.args,
     result: write.result,
@@ -86,52 +119,120 @@ export type UndoRefusal =
   | "not_undoable"
   | "already_undone"
   | "changed"
-  | "already_deleted";
+  | "already_deleted"
+  | "title_taken"
+  | "already_exists"
+  | "memory_full";
 
 export type UndoResult =
-  | { ok: true; write: RunWrite }
+  | { ok: true; write: WriteRecord }
   | { ok: false; error: UndoRefusal; message: string };
 
 export interface UndoDeps {
-  getWrite(id: string): Promise<RunWrite | null>;
+  getWrite(id: string): Promise<WriteRecord | null>;
   /** The guarded delete: all rows at their versions, or none. */
   removeIfUnchanged(
     targets: UndoTarget[],
   ): Promise<{ status: "deleted" } | { status: "not_found" } | { status: "stale" }>;
   markUndone(id: string): Promise<boolean>;
+  /** Puts deleted memories back, all or none. */
+  restoreMemories(
+    snapshots: MemorySnapshot[],
+  ): Promise<
+    { status: "restored" } | { status: "title_taken"; title: string } | { status: "already_exists" }
+  >;
+  /** True when this many more memories fit under the limit. */
+  memoriesFit(more: number): Promise<boolean>;
+  /** Deletes a memory only if it is still at the recorded version. */
+  removeMemoryIfUnchanged(id: string, version: string): Promise<"deleted" | "not_found" | "stale">;
 }
 
 const refuse = (error: UndoRefusal, message: string): UndoResult => ({ ok: false, error, message });
 
 /**
- * The owner's undo of one write: deletes what it created only if nobody changed it since. Never
- * reachable from the agent: a route calls it on the owner's click.
+ * The owner's undo of one write: removes what it created, or puts back what it deleted, only if
+ * nobody changed it since. Never reachable from the agent: a route calls it on the owner's click.
+ * `runId` limits it to one run's writes (the run page); omit it to undo any write by id.
  */
 export async function undoWrite(
   deps: UndoDeps,
-  runId: string,
   writeId: string,
+  scope: { runId?: string } = {},
 ): Promise<UndoResult> {
   const write = await deps.getWrite(writeId);
-  if (!write || write.runId !== runId) return refuse("not_found", "This run has no such write.");
+  if (!write || (scope.runId !== undefined && write.runId !== scope.runId)) {
+    return refuse("not_found", "There is no such write.");
+  }
   if (write.undoneAt) return refuse("already_undone", "This write was already undone.");
-  if (!undoFor(write.tool) || !write.targets?.length) {
+  const entry = undoFor(write.tool);
+  if (!entry || !hasUndo(write)) {
     return refuse("not_undoable", "Cameron can't undo this write. Change it where it was made.");
   }
 
-  const removed = await deps.removeIfUnchanged(write.targets);
+  const done = async (): Promise<UndoResult> => {
+    await deps.markUndone(writeId);
+    return { ok: true, write: (await deps.getWrite(writeId)) ?? write };
+  };
+  const alreadyUndone = async () =>
+    (await deps.getWrite(writeId))?.undoneAt ? refuse("already_undone", "Already undone.") : null;
+
+  if (entry.kind === "restore_memories") {
+    const memories = write.before?.memories ?? [];
+    if (!(await deps.memoriesFit(memories.length))) {
+      return refuse(
+        "memory_full",
+        "Cameron is at its memory limit, so these can't come back. Forget one that no longer applies first.",
+      );
+    }
+    const restored = await deps.restoreMemories(memories);
+    if (restored.status === "title_taken") {
+      return refuse(
+        "title_taken",
+        `A memory titled "${restored.title}" exists now, so this one wasn't restored. ` +
+          "Forget or rename that one first.",
+      );
+    }
+    if (restored.status === "already_exists") {
+      return (
+        (await alreadyUndone()) ??
+        refuse("already_exists", "A memory with this id is already back. Nothing to restore.")
+      );
+    }
+    return done();
+  }
+
+  if (entry.kind === "delete_memory") {
+    const target = write.targets![0];
+    const removed = await deps.removeMemoryIfUnchanged(target.id, target.version);
+    if (removed === "stale") {
+      return refuse(
+        "changed",
+        "This memory was changed after it was saved, so undo would delete that change. " +
+          "Nothing was deleted; forget it yourself if you meant to.",
+      );
+    }
+    if (removed === "not_found") {
+      return (
+        (await alreadyUndone()) ??
+        refuse("already_deleted", "This memory was already deleted. Nothing to undo.")
+      );
+    }
+    return done();
+  }
+
+  const removed = await deps.removeIfUnchanged(write.targets!);
   if (removed.status === "stale") {
     return refuse(
       "changed",
-      "You changed this transaction after the run wrote it, so undo would delete your edit. " +
+      "You changed this transaction after it was written, so undo would delete your edit. " +
         "Nothing was deleted; delete it yourself if you meant to.",
     );
   }
   if (removed.status === "not_found") {
-    const again = await deps.getWrite(writeId);
-    if (again?.undoneAt) return refuse("already_undone", "This write was already undone.");
-    return refuse("already_deleted", "This transaction was already deleted. Nothing to undo.");
+    return (
+      (await alreadyUndone()) ??
+      refuse("already_deleted", "This transaction was already deleted. Nothing to undo.")
+    );
   }
-  await deps.markUndone(writeId);
-  return { ok: true, write: (await deps.getWrite(writeId)) ?? write };
+  return done();
 }

@@ -104,7 +104,7 @@ async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
   const granted = await grantsForRun({ kind: "task", id: task.name }, run.id);
   const agent = await ensureAgent({
     preApprovedTools: granted,
-    recordWritesFor: run.id,
+    recordWrites: { origin: "task", runId: run.id },
     askOwner: true,
   });
   const { threadId, continuing } = await threadFor(task, run, ctx);

@@ -29,8 +29,8 @@ import { elicitationNoteMiddleware } from "./elicitationNotes";
 import { loadDisclosureServers } from "@/lib/mcp/catalog";
 import { createToolResolver } from "@/lib/mcp/pool";
 import { approvalGateMiddleware } from "./approvalGate";
-import { runWritesMiddleware } from "./runWrites";
-import * as runWriteRepo from "@/lib/repositories/runWriteRepository";
+import { snapshotOf, writeRecorderMiddleware } from "./writeRecorder";
+import * as writeRecordRepo from "@/lib/repositories/writeRecordRepository";
 import * as transactionRepo from "@/lib/repositories/transactionRepository";
 import { AGENT_RECURSION_LIMIT } from "./recursion";
 
@@ -111,25 +111,29 @@ async function buildAgent(cfg?: AgentConfigOptions) {
   // Context editing is innermost, so retries are trimmed too; it never touches the saved thread.
   // Tool failures is outermost, so it catches a throw from any tool or middleware below it.
   // Elicitation notes mark a result whose server request the owner declined.
-  // A task run's writes are recorded where they return; outermost, so it sees the final result.
-  const runWrites =
-    cfg?.recordWritesFor && !cfg.bypassApprovalForEval
+  // Every write is recorded where it returns (chat, task and email runs, memory writes too);
+  // outermost, so it sees the final result.
+  const recorder =
+    cfg?.recordWrites && !cfg.bypassApprovalForEval
       ? [
-          runWritesMiddleware({
-            runId: cfg.recordWritesFor,
+          writeRecorderMiddleware({
+            origin: cfg.recordWrites.origin,
+            runId: cfg.recordWrites.runId ?? null,
+            threadId: cfg.recordWrites.threadId ?? null,
             preApproved: cfg.preApprovedTools ?? [],
             approvedCallIds: cfg.approvedCallIds,
-            record: runWriteRepo.record,
+            record: writeRecordRepo.record,
             versionsOf: async (ids) =>
               (await transactionRepo.getManyByIds(ids)).map((r) => ({
                 id: r.id,
                 version: r.version,
               })),
+            memoriesOf: async (ids) => (await memoryRepo.getMany(ids)).map(snapshotOf),
           }),
         ]
       : [];
   const middleware = [
-    ...runWrites,
+    ...recorder,
     toolFailureMiddleware(),
     elicitationNoteMiddleware(),
     disclosure,

@@ -431,14 +431,20 @@ LangChain.
   from its checkpoint (`continuationOf`); the executor **returns** (so the package
   never retries) running out of steps and a missing model; anything it throws is retried. The Docker image sets `NEXT_MANUAL_SIG_HANDLE` so SIGTERM stops runs
   gracefully.
-- **What a run wrote is recorded** in `task_run_write` (`runWritesMiddleware`, outermost, only
-  for task runs): every gated call that returned, `granted` or `approved`, MCP included, with its
-  arguments and result; the run page shows it as "Written by this run". **Undo is a closed
-  catalog** (`src/lib/tasks/undo.ts`: `log_expense`, `log_from_document`; MCP tools never), the
-  owner's click only (`POST …/writes/{writeId}/undo`), through `removeManyIfUnchanged` at the
-  version recorded after the write, so a row edited since is refused. A finished run's transcript
-  can be deleted from its page (`DELETE …/thread`, both stores; the run keeps its record and
-  `thread_deleted_at`). See [docs/TASKS.md](docs/TASKS.md#what-a-run-wrote).
+- **Every write is recorded, whatever started it** (v11, `write_record`, was `task_run_write`;
+  `writeRecorderMiddleware`, outermost): every gated call that returned, in chat, task runs and
+  email runs, MCP included, plus every `remember` / `forget` that changed something. A row has its
+  `origin` (`chat` / `task` / `email`), its `run_id` (null in chat) and `thread_id`, its
+  `allowance` (`approved`, `granted`, or `ungated` for the memory tools), arguments, result and time. Memory writes also
+  keep what they replaced or deleted (`before`) and never record a refusal. The run page shows
+  them as "Written by this run". **Undo is a closed catalog** (`src/lib/tasks/undo.ts`:
+  `log_expense`, `log_from_document`, `forget` restores, `remember` of a new memory deletes it;
+  MCP tools never), the owner's click only (`POST /api/writes/{id}/undo`, or the run page's
+  `…/writes/{writeId}/undo`: one implementation, `lib/tasks/undoRoute.ts`), guarded by the version
+  recorded after the write. A chat's write has no screen yet. Deleting a chat or a transcript keeps
+  its records (no FK on `thread_id`). A finished run's transcript can be deleted from its page
+  (`DELETE …/thread`, both stores; the run keeps its record and `thread_deleted_at`). See
+  [docs/TASKS.md](docs/TASKS.md#what-a-run-wrote).
 - **Home (`/`) leads with what needs the owner** (`src/components/home/`, `GET /api/home`,
   [docs/UI.md](docs/UI.md#home)): a greeting and date line computed server-side in the owner's
   zone (`homeHeaderOf`; the response's `timezone` formats every time), every paused run as a tile
@@ -448,7 +454,7 @@ LangChain.
   run and no task on, it is the chat hero. The model is a chip on the composer linking to
   `/settings/model` (no switcher, nothing in the sidebar). A run's summary there is `task_run.summary` (migration `0017_task_run_summary`), saved
   where the run settles, so Home reads no checkpoint.
-- `task_setting` / `task_run` / `task_run_write` are not granted to `cameron_analytics`.
+- `task_setting` / `task_run` / `write_record` are not granted to `cameron_analytics`.
 
 ### Channels (`packages/agent-channels`, v9)
 
@@ -683,7 +689,7 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   `drizzle.config.ts`.
 - **Repository seam**: application code NEVER imports Drizzle directly. All DB access goes through
   the `src/lib/repositories/` files (`threadRepository`, `mcpServerRepository`, `transactionRepository`,
-  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `runWriteRepository`, `channelSettingRepository`, `channelMessageRepository`, `channelNotificationRepository`, `securityEventRepository`, `sessionRepository`), which return **plain domain objects**
+  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `writeRecordRepository`, `channelSettingRepository`, `channelMessageRepository`, `channelNotificationRepository`, `securityEventRepository`, `sessionRepository`), which return **plain domain objects**
   (`ThreadRecord`, `MCPServer` in `src/types/mcp.ts`; `Transaction`, `Category` in
   `src/types/finance.ts`; `ConfigEntry` in `src/types/config.ts`; `Memory` in `src/types/memory.ts`), not Drizzle row types. This keeps the persistence layer swappable — replacing the ORM touches only these files.
   Add new DB access as repository functions, not inline queries.
@@ -1047,7 +1053,7 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   pure `fileRefs.ts`; the reference map is in
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#deleting-files)). References: every thread's latest
   checkpoint (read with `threadStateText()` in `agent/memory.ts`), `document.file_key`,
-  `task_run_write` args/results, `task_run.summary`, memories; a key counts as referenced when its
+  `write_record` args/results/`before` (every origin), `task_run.summary`, memories; a key counts as referenced when its
   UUID appears anywhere in them. Each deletion path (a chat, a run's transcript, a task,
   `delete_transaction`, a run write's undo) reads the keys of what it deletes **before**, deletes
   from the database, then calls `releaseFiles(keys)`: detached, one at a time, best effort, never

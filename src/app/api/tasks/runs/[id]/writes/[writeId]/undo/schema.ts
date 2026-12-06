@@ -7,8 +7,11 @@ export const RunWriteResponse = z
   .object({
     id: z.string(),
     tool: z.string(),
-    source: z.enum(["granted", "approved"]).openapi({
-      description: "`granted`: ran without asking. `approved`: approved on the run page",
+    origin: z.enum(["chat", "task", "email"]).openapi({ description: "What started the write" }),
+    allowance: z.enum(["granted", "approved", "ungated"]).openapi({
+      description:
+        "`granted`: ran without asking. `approved`: the owner approved it. " +
+        "`ungated`: a tool that never asks (remember, forget)",
     }),
     external: z.boolean().openapi({ description: "A connected server's tool" }),
     summary: z.string().openapi({ description: "What the write did, in plain words" }),
@@ -22,11 +25,20 @@ export const RunWriteResponse = z
     args: z.unknown(),
     result: z.unknown(),
   })
-  .openapi("RunWrite");
+  .openapi("WriteRecord");
 
-const UndoRefusal = z
+export const UndoRefusal = z
   .object({
-    error: z.enum(["not_found", "not_undoable", "already_undone", "changed", "already_deleted"]),
+    error: z.enum([
+      "not_found",
+      "not_undoable",
+      "already_undone",
+      "changed",
+      "already_deleted",
+      "title_taken",
+      "already_exists",
+      "memory_full",
+    ]),
     message: z.string(),
   })
   .openapi("UndoRefusal");
@@ -37,9 +49,9 @@ registry.registerPath({
   operationId: "undoTaskRunWrite",
   summary: "Undo one write a task run made",
   description:
-    "Deletes the row the write created, only if it is unchanged since. Refused, deleting " +
-    "nothing, when the row was edited or deleted, the write was already undone, or the tool " +
-    "has no undo.",
+    "Deletes the row the write created, or puts back the memory a forget deleted, only if " +
+    "nothing changed since. Refused, changing nothing, when the row was edited or deleted, " +
+    "a memory holds the title now, the write was already undone, or the tool has no undo.",
   tags: ["Tasks"],
   request: { params: z.object({ id: z.string(), writeId: z.string() }) },
   responses: {

@@ -1,6 +1,6 @@
 /** The `/api/tasks` wire shapes. Type imports only, so client components can use them. */
 import type { MessageResponse } from "./message";
-import type { RunWriteView } from "./runWrite";
+import type { WriteRecordView } from "./writeRecord";
 
 export interface TaskView {
   name: string;
@@ -104,7 +104,7 @@ export interface TaskRunDetail {
   /** The thread, as the chat would load it (pending calls and questions marked). */
   messages: MessageResponse[];
   /** Every gated call the run made, granted or approved, in the order they ran. */
-  writes: RunWriteView[];
+  writes: WriteRecordView[];
   /** When the owner deleted the transcript; null while it has one. */
   threadDeletedAt: string | null;
 }

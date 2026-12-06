@@ -102,7 +102,7 @@ describe("handleEmail", () => {
     expect(h.grantsForRun).toHaveBeenCalledWith({ kind: "channel", id: "email" }, "run-1");
     expect(h.ensureAgent).toHaveBeenCalledWith({
       preApprovedTools: ["log_expense"],
-      recordWritesFor: "run-1",
+      recordWrites: { origin: "email", runId: "run-1", threadId },
     });
     expect(sentContent()).toContain("Coffee $4");
     // Today's date rides on the message, as in chat.

@@ -323,31 +323,41 @@ export const toolGrants = pgTable(
 );
 
 /**
- * A write a task run made: a gated tool that ran because the run was granted it, or because the
- * owner approved it on the run page. Written where the call returns (`runWritesMiddleware`), so
- * the record never depends on the agent's report. Not granted to `cameron_analytics`.
- * See docs/TASKS.md.
+ * One record of every write Cameron made, whatever started it: a gated call that returned (chat,
+ * task run or email run) and every `remember` / `forget`. Written where the call returns
+ * (`writeRecorderMiddleware`), so the record never depends on the agent's report. Was
+ * `task_run_write` before v11. Not granted to `cameron_analytics`. See docs/TASKS.md.
  */
-export const taskRunWrites = pgTable(
-  "task_run_write",
+export const writeRecords = pgTable(
+  "write_record",
   {
     id: text("id").primaryKey().notNull(),
-    runId: text("run_id")
-      .notNull()
-      .references(() => taskRuns.id, { onDelete: "cascade" }),
+    // What started it: `chat`, `task` or `email`.
+    origin: text("origin").notNull(),
+    // The run (task or email) it belongs to; NULL for a chat write. Deleting the run deletes it.
+    runId: text("run_id").references(() => taskRuns.id, { onDelete: "cascade" }),
+    // The conversation it ran on. No FK: deleting a chat or a transcript keeps the record.
+    threadId: text("thread_id"),
     toolCallId: text("tool_call_id").notNull(),
     tool: text("tool").notNull(),
-    // `granted`: ran without asking. `approved`: the owner approved it on the run page.
-    source: text("source").notNull(),
+    // `granted`: ran without asking. `approved`: the owner approved it. `ungated`: a tool that
+    // never asks (the memory tools).
+    allowance: text("allowance").notNull(),
     args: jsonb("args").notNull(),
     result: jsonb("result"),
     // What an undo removes: `{ id, version }[]`, the rows as they were right after the write.
     // NULL for a tool with no undo.
     targets: jsonb("targets"),
+    // What the write replaced or deleted, for an undo that puts it back: `{ memories: [...] }`.
+    before: jsonb("before"),
     createdAt: timestamp("created_at", { precision: 3, mode: "string" }).notNull(),
     undoneAt: timestamp("undone_at", { precision: 3, mode: "string" }),
   },
-  (table) => [index("task_run_write_run_id_idx").on(table.runId)],
+  (table) => [
+    index("write_record_run_id_idx").on(table.runId),
+    index("write_record_created_at_idx").on(table.createdAt, table.id),
+    index("write_record_origin_created_at_idx").on(table.origin, table.createdAt, table.id),
+  ],
 );
 
 // --- Channels (v9) ---

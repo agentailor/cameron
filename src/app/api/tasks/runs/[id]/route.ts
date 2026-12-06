@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import * as taskRepo from "@/lib/repositories/taskRepository";
 import * as threadRepo from "@/lib/repositories/threadRepository";
 import { getTask } from "@/lib/tasks/registry";
-import * as runWriteRepo from "@/lib/repositories/runWriteRepository";
+import * as writeRecordRepo from "@/lib/repositories/writeRecordRepository";
 import { runSummaryOf, toRunView } from "@/lib/tasks/view";
 import { alwaysAllowable, toGrantsView } from "@/lib/tasks/grantsView";
 import { listServerTools } from "@/lib/tasks/toolInfo";
-import { toRunWriteView } from "@/lib/tasks/writes";
+import { toWriteRecordView } from "@/lib/tasks/writes";
 import { fetchThreadHistory } from "@/services/agentService";
 import type { TaskRunDetail } from "@/types/task";
 import { requireOwner } from "@/lib/auth/requireOwner";
@@ -27,7 +27,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       run.ref ? fetchThreadHistory(run.ref) : Promise.resolve([]),
       run.ref ? threadRepo.getRunError(run.ref) : Promise.resolve(null),
       taskRepo.getRunGrants(run.id),
-      runWriteRepo.listForRun(run.id),
+      writeRecordRepo.listForRun(run.id),
       taskRepo.getThreadDeletedAt(run.id),
     ]);
     // The failure is its own field here, not the chat's trailing error message.
@@ -53,7 +53,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       summary: runSummaryOf(messages),
       lastError,
       messages,
-      writes: writes.map(toRunWriteView),
+      writes: writes.map(toWriteRecordView),
       threadDeletedAt: threadDeletedAt?.toISOString() ?? null,
     };
     return NextResponse.json(detail);

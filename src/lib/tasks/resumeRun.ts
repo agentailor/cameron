@@ -40,7 +40,11 @@ const deps: ResumeDeps = {
     const alwaysAllow = "decisions" in input ? [...new Set(input.alwaysAllow ?? [])] : [];
     const agent = await ensureAgent({
       preApprovedTools: [...new Set([...runGrants, ...alwaysAllow])],
-      recordWritesFor: run.id,
+      recordWrites: {
+        origin: sourced.sourceKind === "channel" ? "email" : "task",
+        runId: run.id,
+        threadId,
+      },
       // Only read for a tool just granted; a forged id matches no call and changes nothing.
       ...("decisions" in input && {
         approvedCallIds: Object.keys(input.decisions).filter(

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import * as taskRepo from "@/lib/repositories/taskRepository";
-import * as runWriteRepo from "@/lib/repositories/runWriteRepository";
+import * as writeRecordRepo from "@/lib/repositories/writeRecordRepository";
 import { defaultTimezone, listTasks } from "@/lib/tasks/registry";
 import {
   RECENT_RUNS,
@@ -34,7 +34,7 @@ export async function GET() {
       taskRepo.listSettings(),
     ]);
     const counts = countWrites(
-      await runWriteRepo.outlinesForRuns([...paused, ...recent].map((r) => r.run.id)),
+      await writeRecordRepo.outlinesForRuns([...paused, ...recent].map((r) => r.run.id)),
     );
     const byName = new Map(settings.map((s) => [s.taskName, s]));
     const now = new Date();

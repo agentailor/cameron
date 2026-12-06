@@ -6,11 +6,11 @@ import { comingUpOf, countWrites, homeHeaderOf, pendingAmountOf, toHomeRun } fro
 describe("countWrites", () => {
   it("counts successes, granted successes and failures per run", () => {
     const counts = countWrites([
-      { runId: "a", source: "granted", result: { ok: true } },
-      { runId: "a", source: "approved", result: {} },
-      { runId: "a", source: "granted", result: { ok: false } },
-      { runId: "a", source: "granted", result: { error: "tool_failed" } },
-      { runId: "b", source: "granted", result: {} },
+      { runId: "a", allowance: "granted", result: { ok: true } },
+      { runId: "a", allowance: "approved", result: {} },
+      { runId: "a", allowance: "granted", result: { ok: false } },
+      { runId: "a", allowance: "granted", result: { error: "tool_failed" } },
+      { runId: "b", allowance: "granted", result: {} },
     ]);
     expect(counts.get("a")).toEqual({ written: 2, granted: 1, failed: 2 });
     expect(counts.get("b")).toEqual({ written: 1, granted: 1, failed: 0 });

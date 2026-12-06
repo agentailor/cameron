@@ -1,4 +1,5 @@
 import { DynamicStructuredTool } from "@langchain/core/tools";
+import type { WriteOrigin } from "@/types/writeRecord";
 import type { DisclosureServer, ResolveMcpTool } from "@agentailor/mcp-disclosure";
 
 export interface AgentConfigOptions {
@@ -22,8 +23,11 @@ export interface AgentConfigOptions {
    * (docs/TASKS.md). Built-in writes pause anyway. Never set from a request's own input.
    */
   preApprovedTools?: readonly string[];
-  /** The task run whose gated calls are recorded (docs/TASKS.md). Never from a request's input. */
-  recordWritesFor?: string;
+  /**
+   * Record this agent's writes (docs/TASKS.md): who started them, and the run and thread they
+   * belong to. Never from a request's input; unset in the eval harness.
+   */
+  recordWrites?: { origin: WriteOrigin; runId?: string | null; threadId?: string | null };
   /**
    * Calls the owner approved in this resume: recorded as approved even when their tool was
    * just granted ("always allow"). Checked against the pause first; never from a request as is.
