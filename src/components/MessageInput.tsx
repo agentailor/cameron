@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "./ui/button";
-import { ArrowUp, Loader2, Paperclip, X, ChevronDown } from "lucide-react";
+import Link from "next/link";
+import { ArrowUp, Loader2, Paperclip, X } from "lucide-react";
 import { MessageOptions, FileAttachment } from "@/types/message";
 import { useModelSettings } from "@/hooks/useModelSettings";
 import { MAX_ATTACHMENTS } from "@/lib/storage/validation";
@@ -18,19 +19,15 @@ export const MessageInput = ({
 }: MessageInputProps) => {
   const [message, setMessage] = useState("");
   const [isFocused, setIsFocused] = useState(false);
-  const [modelOpen, setModelOpen] = useState(false);
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
 
-  const { settings, save, isSaving } = useModelSettings();
-  const model = settings?.model ?? "";
-  const [modelDraft, setModelDraft] = useState("");
-
-  useEffect(() => setModelDraft(model), [model]);
+  // A link to Settings, not a switcher; nothing until the settings have loaded.
+  const { settings } = useModelSettings();
+  const model = settings?.configured === false ? "" : (settings?.model ?? "");
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const modelRef = useRef<HTMLDivElement | null>(null);
 
   // Auto-resize textarea based on content
   useEffect(() => {
@@ -40,18 +37,6 @@ export const MessageInput = ({
       textarea.style.height = textarea.scrollHeight + "px";
     }
   }, [message]);
-
-  // Close the model popover on an outside click
-  useEffect(() => {
-    if (!modelOpen) return;
-    function handler(e: MouseEvent) {
-      if (modelRef.current && !modelRef.current.contains(e.target as Node)) {
-        setModelOpen(false);
-      }
-    }
-    window.addEventListener("mousedown", handler);
-    return () => window.removeEventListener("mousedown", handler);
-  }, [modelOpen]);
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -113,16 +98,6 @@ export const MessageInput = ({
 
   const removeAttachment = (key: string) => {
     setAttachments((prev) => prev.filter((att) => att.key !== key));
-  };
-
-  const saveModel = async () => {
-    if (!settings?.provider || !modelDraft.trim() || modelDraft === model) return;
-    await save({
-      provider: settings.provider,
-      model: modelDraft.trim(),
-      baseUrl: settings.baseUrl,
-    });
-    setModelOpen(false);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -211,63 +186,20 @@ export const MessageInput = ({
 
         {/* Toolbar */}
         <div className="border-border bg-background flex items-center justify-between gap-3 rounded-b-xl border-t px-3 py-2">
-          <div className="flex items-center gap-1.5">
-            {/* Model chip + popover */}
-            <div className="relative" ref={modelRef}>
-              <button
-                type="button"
-                onClick={() => setModelOpen((o) => !o)}
-                aria-expanded={modelOpen}
-                aria-label="Model settings"
-                className="border-border hover:bg-accent flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors"
+          <div className="flex min-w-0 items-center gap-1.5">
+            {settings && (
+              <Link
+                href="/settings/model"
+                title="Model settings"
+                className="text-muted-foreground hover:bg-accent hover:text-foreground flex max-w-28 min-w-0 items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] transition-colors sm:max-w-48"
               >
-                <span className="bg-brand h-2 w-2 rounded-full" />
-                {model}
-                <ChevronDown className="h-3 w-3" />
-              </button>
-              {modelOpen && (
-                <div className="border-border bg-popover absolute bottom-full left-0 z-50 mb-2 w-72 rounded-lg border p-3 shadow-lg">
-                  <label
-                    htmlFor="model-draft"
-                    className="text-muted-foreground block font-mono text-[10px] tracking-[0.12em]"
-                  >
-                    MODEL
-                  </label>
-                  <input
-                    id="model-draft"
-                    value={modelDraft}
-                    onChange={(e) => setModelDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        void saveModel();
-                      }
-                    }}
-                    placeholder="Enter model name"
-                    className="border-border bg-background focus:border-brand focus:ring-brand mt-1.5 w-full rounded-md border px-3 py-1.5 font-mono text-sm focus:ring-1 focus:outline-none"
-                  />
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground font-mono text-[10px]">
-                      {settings?.provider ?? "no provider"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void saveModel()}
-                      disabled={isSaving || !modelDraft.trim() || modelDraft === model}
-                      className="text-brand cursor-pointer text-xs disabled:opacity-50"
-                    >
-                      save
-                    </button>
-                  </div>
-                  <a
-                    href="/settings/model"
-                    className="text-muted-foreground mt-2 block text-[11px]"
-                  >
-                    Change provider in Settings →
-                  </a>
-                </div>
-              )}
-            </div>
+                <span
+                  aria-hidden
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${model ? "bg-muted-foreground" : "border-muted-foreground border"}`}
+                />
+                <span className="truncate">{model || "Choose a model"}</span>
+              </Link>
+            )}
 
             <Button
               type="button"

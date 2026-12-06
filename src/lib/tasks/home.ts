@@ -1,5 +1,5 @@
 import type { AppRun, RunWithSummary } from "@/lib/repositories/taskRepository";
-import type { HomeRun, HomeTask, WriteCounts } from "@/types/home";
+import type { HomeAmount, HomeHeader, HomeRun, HomeTask, WriteCounts } from "@/types/home";
 import type { RunWriteOutline } from "@/types/runWrite";
 import type { TaskView } from "@/types/task";
 import { failureOf } from "./writes";
@@ -26,7 +26,75 @@ export function countWrites(outlines: RunWriteOutline[]): Map<string, WriteCount
   return counts;
 }
 
-function runOf(run: AppRun): Omit<HomeRun, "summary" | "writes"> {
+/** Tools whose own `amount` + `currency` arguments are the sum a tile may show. */
+const AMOUNT_TOOLS = new Set(["log_expense", "log_from_document"]);
+
+/**
+ * The sum of the amounts a paused run's pending calls would log, from the calls' own arguments.
+ * Never guessed: null unless every pending call is an amount tool with a positive amount and an
+ * explicit currency, and all share it (a missing currency would only be the app's fallback).
+ */
+export function pendingAmountOf(
+  calls: { name: string; args: Record<string, unknown> }[],
+): HomeAmount | null {
+  if (calls.length === 0) return null;
+  let cents = 0;
+  let currency: string | null = null;
+  for (const call of calls) {
+    const { amount, currency: code } = call.args;
+    if (!AMOUNT_TOOLS.has(call.name)) return null;
+    if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) return null;
+    if (typeof code !== "string" || !/^[A-Za-z]{3}$/.test(code)) return null;
+    const upper = code.toUpperCase();
+    if (currency !== null && currency !== upper) return null;
+    currency = upper;
+    cents += Math.round(amount * 100);
+  }
+  return currency ? { value: cents / 100, currency } : null;
+}
+
+const part = (parts: Intl.DateTimeFormatPart[], type: string) =>
+  parts.find((p) => p.type === type)?.value ?? "";
+
+/** "Sat 09:00", in the zone. */
+function shortWhen(at: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(at);
+  return `${part(parts, "weekday")} ${part(parts, "hour")}:${part(parts, "minute")}`;
+}
+
+/** The greeting, the date and the next run, all read in the owner's zone, not the browser's. */
+export function homeHeaderOf(now: Date, timeZone: string, nextRunAt: string | null): HomeHeader {
+  const hour = Number(
+    part(
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone,
+        hour: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(now),
+      "hour",
+    ),
+  );
+  const greeting = hour < 5 || hour >= 18 ? "evening" : hour < 12 ? "morning" : "afternoon";
+  const day = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).formatToParts(now);
+  return {
+    greeting: `Good ${greeting}`,
+    date: `${part(day, "weekday")} ${part(day, "day")} ${part(day, "month")}`,
+    nextRun: nextRunAt ? shortWhen(new Date(nextRunAt), timeZone) : null,
+  };
+}
+
+function runOf(run: AppRun): Omit<HomeRun, "summary" | "writes" | "amount"> {
   return {
     id: run.id,
     taskName: run.taskName,
@@ -43,8 +111,9 @@ function runOf(run: AppRun): Omit<HomeRun, "summary" | "writes"> {
 export function toHomeRun(
   { run, summary }: RunWithSummary,
   counts: Map<string, WriteCounts>,
+  amount: HomeAmount | null = null,
 ): HomeRun {
-  return { ...runOf(run), summary, writes: counts.get(run.id) ?? NONE };
+  return { ...runOf(run), summary, writes: counts.get(run.id) ?? NONE, amount };
 }
 
 /** Enabled tasks soonest first, and how many are off. */

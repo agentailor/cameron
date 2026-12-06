@@ -14,7 +14,7 @@ import {
 import { Panel, RUN_STATUS, StatusDot, panelRow } from "@/components/ui/panel";
 import { runHref } from "@/components/tasks/runNotice";
 import { runTitle } from "@/lib/tasks/runSource";
-import type { HomeResponse, HomeRun, HomeTask } from "@/types/home";
+import type { HomeAmount, HomeHeader, HomeRun, HomeTask } from "@/types/home";
 import { ChatHero, ExamplePrompts } from "./ChatHero";
 import { needsYouTag, pauseLine, plainSummary, showsTasks, writesLine } from "./homeView";
 
@@ -23,8 +23,10 @@ import { needsYouTag, pauseLine, plainSummary, showsTasks, writesLine } from "./
  * starts a chat. With nothing about tasks to show it is the chat hero. See docs/UI.md.
  */
 
-const when = (iso: string) =>
+// Every time on Home is shown in the owner's zone, not the browser's.
+const when = (iso: string, timeZone: string) =>
   new Date(iso).toLocaleString(undefined, {
+    timeZone,
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -32,11 +34,19 @@ const when = (iso: string) =>
     minute: "2-digit",
   });
 
+const money = ({ value, currency }: HomeAmount) => {
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(value);
+  } catch {
+    return `${value.toFixed(2)} ${currency}`;
+  }
+};
+
 const rowLink = panelRow;
 
 const KIND = { APPROVE: "approve", ANSWER: "answer", REVIEW: "review" } as const;
 
-const NeedsYou = ({ runs }: { runs: HomeRun[] }) => {
+const NeedsYou = ({ runs, timeZone }: { runs: HomeRun[]; timeZone: string }) => {
   if (runs.length === 0) {
     return (
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -55,7 +65,7 @@ const NeedsYou = ({ runs }: { runs: HomeRun[] }) => {
         {runs.map((run, i) => {
           const tag = needsYouTag(run.pauseReason);
           const { written, failed } = run.writes;
-          const action = tag === "ANSWER" ? "Answer" : "Review";
+          const verb = tag === "ANSWER" ? "Answer" : "Review";
           return (
             <DecisionTile
               key={run.id}
@@ -63,18 +73,25 @@ const NeedsYou = ({ runs }: { runs: HomeRun[] }) => {
               title={runTitle(run)}
               meta={
                 <>
-                  {pauseLine(run.pauseReason)} · started {when(run.startedAt)}
+                  {pauseLine(run.pauseReason)} · started {when(run.startedAt, timeZone)}
                   {written + failed > 0 && ` · so far ${writesLine(run.writes)}`}
                 </>
               }
               action={
-                <Link
-                  href={runHref(run.id)}
-                  aria-label={`${action}: ${runTitle(run)}`}
-                  className={i === 0 ? decisionButton : quietDecisionButton}
-                >
-                  {action}
-                </Link>
+                <span className="flex items-center gap-3.5">
+                  {run.amount && (
+                    <span className="text-foreground font-mono text-[15px] font-semibold tabular-nums">
+                      {money(run.amount)}
+                    </span>
+                  )}
+                  <Link
+                    href={runHref(run.id)}
+                    aria-label={`${verb}: ${runTitle(run)}`}
+                    className={i === 0 ? decisionButton : quietDecisionButton}
+                  >
+                    {i === 0 ? "Review" : "Open"}
+                  </Link>
+                </span>
               }
             >
               {run.summary && (
@@ -90,7 +107,7 @@ const NeedsYou = ({ runs }: { runs: HomeRun[] }) => {
   );
 };
 
-const RecentRun = ({ run }: { run: HomeRun }) => {
+const RecentRun = ({ run, timeZone }: { run: HomeRun; timeZone: string }) => {
   const { tone, label } = RUN_STATUS[run.status];
   const at = run.finishedAt ?? run.startedAt;
   return (
@@ -104,7 +121,7 @@ const RecentRun = ({ run }: { run: HomeRun }) => {
           <span
             className={`text-xs ${run.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
           >
-            {label} · {when(at)}
+            {label} · {when(at, timeZone)}
             {run.status !== "running" && ` · ${writesLine(run.writes)}`}
           </span>
         </span>
@@ -124,18 +141,19 @@ const RecentRun = ({ run }: { run: HomeRun }) => {
   );
 };
 
-const RecentRuns = ({ runs }: { runs: HomeRun[] }) => (
+const RecentRuns = ({ runs, timeZone }: { runs: HomeRun[]; timeZone: string }) => (
   <Panel
     id="recent-runs"
-    label="Recent runs"
+    label="Since you were away"
     aside={
+      // Until the Activity page exists, the runs list is the whole record.
       <Link href="/tasks#runs" className="hover:text-foreground">
-        All runs →
+        All activity →
       </Link>
     }
   >
     {runs.length > 0 ? (
-      runs.map((run) => <RecentRun key={run.id} run={run} />)
+      runs.map((run) => <RecentRun key={run.id} run={run} timeZone={timeZone} />)
     ) : (
       <p className="border-border text-muted-foreground m-0 border-t px-3.5 py-3 text-[13px]">
         No runs have finished yet.
@@ -144,8 +162,9 @@ const RecentRuns = ({ runs }: { runs: HomeRun[] }) => (
   </Panel>
 );
 
-const DateTile = ({ iso, first }: { iso: string; first: boolean }) => {
+const DateTile = ({ iso, first, timeZone }: { iso: string; first: boolean; timeZone: string }) => {
   const d = new Date(iso);
+  const day = d.toLocaleString(undefined, { timeZone, day: "numeric" });
   return (
     <span
       aria-hidden
@@ -153,17 +172,25 @@ const DateTile = ({ iso, first }: { iso: string; first: boolean }) => {
         first ? "bg-foreground text-background" : "bg-surface-warm"
       }`}
     >
-      <span className="font-mono text-sm font-semibold">{d.getDate()}</span>
+      <span className="font-mono text-sm font-semibold">{day}</span>
       <span
         className={`mt-0.5 text-[8px] tracking-[0.12em] uppercase ${first ? "opacity-75" : "text-muted-foreground"}`}
       >
-        {d.toLocaleString(undefined, { month: "short" })}
+        {d.toLocaleString(undefined, { timeZone, month: "short" })}
       </span>
     </span>
   );
 };
 
-const ComingUp = ({ tasks, off }: { tasks: HomeTask[]; off: number }) => (
+const ComingUp = ({
+  tasks,
+  off,
+  timeZone,
+}: {
+  tasks: HomeTask[];
+  off: number;
+  timeZone: string;
+}) => (
   <Panel
     id="coming-up"
     label="Coming up"
@@ -177,11 +204,11 @@ const ComingUp = ({ tasks, off }: { tasks: HomeTask[]; off: number }) => (
     {tasks.length > 0 ? (
       tasks.map((task, i) => (
         <Link key={task.name} href="/tasks" className={`${rowLink} flex items-center gap-3`}>
-          <DateTile iso={task.nextRunAt} first={i === 0} />
+          <DateTile iso={task.nextRunAt} first={i === 0} timeZone={timeZone} />
           <span className="min-w-0">
             <span className="text-foreground block text-sm">{task.name}</span>
             <span className="text-muted-foreground mt-0.5 block text-xs">
-              {when(task.nextRunAt)}
+              {when(task.nextRunAt, timeZone)}
             </span>
           </span>
         </Link>
@@ -194,33 +221,16 @@ const ComingUp = ({ tasks, off }: { tasks: HomeTask[]; off: number }) => (
   </Panel>
 );
 
-const greeting = (hour: number) =>
-  hour < 5
-    ? "Good evening"
-    : hour < 12
-      ? "Good morning"
-      : hour < 18
-        ? "Good afternoon"
-        : "Good evening";
-
-const DateLine = ({ home }: { home: HomeResponse }) => {
-  const next = home.comingUp[0];
-  const waiting = home.needsYou.length;
-  const now = new Date();
-  const parts = [
-    now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }),
-    ...(waiting > 0 ? [`${waiting} ${waiting === 1 ? "run waits" : "runs wait"} for you`] : []),
-    ...(next ? [`next run ${when(next.nextRunAt)}`] : []),
-  ];
-  return (
-    <header>
-      <h1 className="text-foreground m-0 text-[22px] leading-tight font-semibold tracking-[-0.01em]">
-        {greeting(now.getHours())}
-      </h1>
-      <p className="text-muted-foreground m-0 mt-1.5 text-[13px]">{parts.join(" · ")}</p>
-    </header>
-  );
-};
+const DateLine = ({ header }: { header: HomeHeader }) => (
+  <header>
+    <h1 className="text-foreground m-0 text-[22px] leading-tight font-semibold tracking-[-0.01em]">
+      {header.greeting}
+    </h1>
+    <p className="text-muted-foreground m-0 mt-1.5 text-[13px]">
+      {[header.date, ...(header.nextRun ? [`next run ${header.nextRun}`] : [])].join(" · ")}
+    </p>
+  </header>
+);
 
 export const Home = ({ onSend, isSending, isConfigured }: EmptyThreadProps) => {
   // Same query as the header's count, so the two never disagree.
@@ -242,14 +252,14 @@ export const Home = ({ onSend, isSending, isConfigured }: EmptyThreadProps) => {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="px-4 pt-7 pb-4 md:px-8">
           <div className="mx-auto flex max-w-[1040px] flex-col gap-9">
-            <DateLine home={home} />
-            <NeedsYou runs={home.needsYou} />
+            <DateLine header={home.header} />
+            <NeedsYou runs={home.needsYou} timeZone={home.timezone} />
             <div className="flex flex-wrap items-start gap-x-12 gap-y-8">
               <div className="min-w-0 flex-[2_1_440px]">
-                <RecentRuns runs={home.recent} />
+                <RecentRuns runs={home.recent} timeZone={home.timezone} />
               </div>
               <div className="min-w-0 flex-[1_1_260px]">
-                <ComingUp tasks={home.comingUp} off={home.tasksOff} />
+                <ComingUp tasks={home.comingUp} off={home.tasksOff} timeZone={home.timezone} />
               </div>
             </div>
           </div>

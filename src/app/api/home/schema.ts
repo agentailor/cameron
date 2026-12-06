@@ -26,11 +26,25 @@ export const HomeRunResponse = z
       granted: z.number().int().openapi({ description: "Succeeded writes that ran under a grant" }),
       failed: z.number().int(),
     }),
+    amount: z
+      .object({ value: z.number(), currency: z.string() })
+      .nullable()
+      .openapi({
+        description:
+          "For a paused run: the sum of its pending calls' own amount arguments, only when every " +
+          "pending call is an expense write with an explicit currency, all the same",
+      }),
   })
   .openapi("HomeRun");
 
 export const HomeResponse = z
   .object({
+    header: z.object({
+      greeting: z.string().openapi({ example: "Good morning" }),
+      date: z.string().openapi({ example: "Friday 4 December" }),
+      nextRun: z.string().nullable().openapi({ example: "Sat 09:00" }),
+    }),
+    timezone: z.string().openapi({ description: "The owner's zone; times are shown in it" }),
     needsYou: z.array(HomeRunResponse).openapi({ description: "Every paused run, newest first" }),
     recent: z
       .array(HomeRunResponse)

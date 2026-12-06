@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { HomeResponse } from "@/types/home";
 import { needsYouTag, pauseLine, plainSummary, showsTasks, writesLine } from "./homeView";
 
-const EMPTY: HomeResponse = { needsYou: [], recent: [], comingUp: [], tasksOff: 0 };
+const EMPTY: HomeResponse = {
+  header: { greeting: "Good morning", date: "Friday 4 December", nextRun: null },
+  timezone: "UTC",
+  needsYou: [],
+  recent: [],
+  comingUp: [],
+  tasksOff: 0,
+};
 const run = { id: "r" } as HomeResponse["needsYou"][number];
 
 describe("needsYouTag", () => {

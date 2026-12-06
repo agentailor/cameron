@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TaskView } from "@/types/task";
 import type { AppRun } from "@/lib/repositories/taskRepository";
-import { comingUpOf, countWrites, toHomeRun } from "./home";
+import { comingUpOf, countWrites, homeHeaderOf, pendingAmountOf, toHomeRun } from "./home";
 
 describe("countWrites", () => {
   it("counts successes, granted successes and failures per run", () => {
@@ -56,5 +56,82 @@ describe("toHomeRun", () => {
     };
     const home = toHomeRun({ run, summary: null }, new Map());
     expect(home).toMatchObject({ source: "channel", trigger: "message", taskName: "email" });
+  });
+});
+
+const call = (name: string, args: Record<string, unknown>) => ({ name, args });
+
+describe("pendingAmountOf", () => {
+  it("reads one call's own amount and currency", () => {
+    expect(
+      pendingAmountOf([call("log_expense", { amount: 12.5, currency: "eur", label: "x" })]),
+    ).toEqual({ value: 12.5, currency: "EUR" });
+  });
+
+  it("sums several calls of the same currency exactly", () => {
+    expect(
+      pendingAmountOf([
+        call("log_expense", { amount: 0.1, currency: "USD" }),
+        call("log_from_document", { amount: 0.2, currency: "USD" }),
+      ]),
+    ).toEqual({ value: 0.3, currency: "USD" });
+  });
+
+  it("shows nothing when the currency is missing, mixed or invalid", () => {
+    expect(pendingAmountOf([call("log_expense", { amount: 5 })])).toBeNull();
+    expect(pendingAmountOf([call("log_expense", { amount: 5, currency: "euro" })])).toBeNull();
+    expect(
+      pendingAmountOf([
+        call("log_expense", { amount: 5, currency: "EUR" }),
+        call("log_expense", { amount: 5, currency: "USD" }),
+      ]),
+    ).toBeNull();
+  });
+
+  it("shows nothing when any pending call isn't an expense write or has no usable amount", () => {
+    expect(pendingAmountOf([])).toBeNull();
+    expect(pendingAmountOf([call("create_category", { amount: 5, currency: "EUR" })])).toBeNull();
+    expect(
+      pendingAmountOf([
+        call("log_expense", { amount: 5, currency: "EUR" }),
+        call("set_config", { key: "currency" }),
+      ]),
+    ).toBeNull();
+    expect(pendingAmountOf([call("log_expense", { amount: "5", currency: "EUR" })])).toBeNull();
+    expect(pendingAmountOf([call("log_expense", { amount: -5, currency: "EUR" })])).toBeNull();
+  });
+});
+
+describe("homeHeaderOf", () => {
+  // 2026-12-04 23:30 UTC is already Saturday 12:30 in Auckland.
+  const now = new Date("2026-12-04T23:30:00.000Z");
+
+  it("reads the greeting and date in the owner's zone, not the server's", () => {
+    expect(homeHeaderOf(now, "UTC", null)).toEqual({
+      greeting: "Good evening",
+      date: "Friday 4 December",
+      nextRun: null,
+    });
+    expect(homeHeaderOf(now, "Pacific/Auckland", null)).toMatchObject({
+      greeting: "Good afternoon",
+      date: "Saturday 5 December",
+    });
+  });
+
+  it("splits the day at 5, 12 and 18 o'clock", () => {
+    const at = (h: number) =>
+      homeHeaderOf(new Date(Date.UTC(2026, 11, 4, h)), "UTC", null).greeting;
+    expect([at(4), at(5), at(11), at(12), at(17), at(18)]).toEqual([
+      "Good evening",
+      "Good morning",
+      "Good morning",
+      "Good afternoon",
+      "Good afternoon",
+      "Good evening",
+    ]);
+  });
+
+  it("names the next run in the zone", () => {
+    expect(homeHeaderOf(now, "Europe/Paris", "2026-12-05T08:00:00.000Z").nextRun).toBe("Sat 09:00");
   });
 });

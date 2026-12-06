@@ -128,16 +128,32 @@ adopted with `replaceState`, and the same `Thread` shows the conversation with n
 - **Needs you** (the only amber block): a heading with an amber dot and an ink count, then every
   paused run as its own tile, with a lock for an approval or a ? for a question (a connected
   server's or Cameron's; an answer is never an approval), the task, what it waits on, when the
-  run started, what it wrote so far, its summary, and **Review** / **Answer** to the run page. A
-  pause of any other kind gets an hourglass, so a tile never claims an approval it isn't. There is
-  no paused-at time yet: the line says when the run (or its latest resume) started.
-- **The header**: a greeting by the hour, then the date, how many runs wait and the next run.
-- **Recent runs**: the latest five runs that aren't paused, each with its status, time, what it
+  run started, what it wrote so far, its summary, and a button to the run page: the first tile's
+  is the amber **Review**, the others' the quiet **Open** (the link's label still says approve or
+  answer). A pause of any other kind gets an hourglass, so a tile never claims an approval it
+  isn't. There is no paused-at time yet: the line says when the run (or its latest resume) started.
+- **A tile's amount** is shown only where the server can derive it honestly (`pendingAmountOf`,
+  `src/lib/tasks/home.ts`): the run is paused on an approval and every pending call is
+  `log_expense` or `log_from_document` with a positive `amount` and an explicit `currency`, all
+  the same; the amount is their sum. A missing or mixed currency, any other tool, or a thread
+  that can't be read shows no amount. Cameron never fills in a currency. This reads each paused
+  run's thread on every poll (usually one or two).
+- **The header** (`homeHeaderOf`): "Good morning / afternoon / evening" and a line like
+  `Friday 4 December · next run Sat 09:00`, computed on the server in the owner's time zone
+  (`ownerTimezone()`), not the browser's. The response also carries `timezone`, and every time on
+  Home is shown in it. There is no "N things happened since your last visit": a session's
+  last-seen time is written at most every five minutes and is per device, so any count would be
+  a guess.
+- **Since you were away**: the latest five runs that aren't paused (not filtered by time), with
+  **All activity →** to `/tasks#runs` until an Activity page exists. Each shows its status, time, what it
   wrote (`writesLine`: "wrote nothing", "3 written · 2 without asking", failures always named)
   and its summary, or a failed run's error. They link to the run page.
-- **Coming up**: enabled tasks, soonest first, with their next run; the number of tasks turned
+- **Coming up** (with **Tasks →**): enabled tasks, soonest first, a date box and their next run; the number of tasks turned
   off is a footnote.
-- **The message box** is pinned at the bottom with the example prompts.
+- **The message box** is pinned at the bottom with the example prompts. Its toolbar carries the
+  **model chip** (`MessageInput`, here and in every thread): the selected model's name, or
+  "Choose a model" when none is set, linking to `/settings/model`. It is a link, not a switcher,
+  and shows nothing until the settings have loaded. The sidebar has no model row.
 - **The fallback** (`showsTasks`): with no paused run, no run at all and no task turned on, Home
   is today's chat hero (`ChatHero`), so a new owner sees what they always saw. Tasks that exist
   but are all off don't count. While the data loads Home is blank, not the hero, so it doesn't
