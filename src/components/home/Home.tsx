@@ -16,7 +16,7 @@ import { runHref } from "@/components/tasks/runNotice";
 import { runTitle } from "@/lib/tasks/runSource";
 import type { HomeAmount, HomeHeader, HomeRun, HomeTask } from "@/types/home";
 import { fetchFirstRun } from "@/lib/firstRun/client";
-import { ChatHero, ExamplePrompts } from "./ChatHero";
+import { ChatHero } from "./ChatHero";
 import { FIRST_RUN_QUERY_KEY, FirstRun, GetStarted } from "./FirstRun";
 import { needsYouTag, pauseLine, plainSummary, showsTasks, writesLine } from "./homeView";
 
@@ -304,13 +304,7 @@ export const Home = ({ onSend, isSending, isConfigured, starter }: EmptyThreadPr
       <div className="shrink-0 px-4 pt-3 pb-6 md:px-8">
         <div className="mx-auto max-w-[1040px]">
           {isConfigured ? (
-            <>
-              <MessageInput onSendMessage={onSend} isLoading={isSending} initialText={starter} />
-              {/* Off on phones: the panels need the height. */}
-              <div className="mt-3 hidden sm:block">
-                <ExamplePrompts onSend={onSend} />
-              </div>
-            </>
+            <MessageInput onSendMessage={onSend} isLoading={isSending} initialText={starter} />
           ) : (
             <NotConfiguredNotice />
           )}
