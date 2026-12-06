@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { CheckCircle2, XCircle, X } from "lucide-react";
 
 interface ToastState {
@@ -12,35 +12,31 @@ interface ToastState {
 export function OAuthToast() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const pathname = usePathname();
   const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
     const oauthSuccess = searchParams.get("oauth_success");
     const oauthError = searchParams.get("oauth_error");
     const serverName = searchParams.get("server");
+    if (oauthSuccess !== "true" && !oauthError) return;
 
-    if (oauthSuccess === "true") {
-      setToast({
-        type: "success",
-        message: serverName
-          ? `Successfully connected to "${serverName}"`
-          : "OAuth connection successful",
-      });
-      // Clean up URL params and redirect to original path
-      const returnPath = sessionStorage.getItem("oauth_return_path") || "/";
-      sessionStorage.removeItem("oauth_return_path");
-      router.replace(returnPath, { scroll: false });
-    } else if (oauthError) {
-      setToast({
-        type: "error",
-        message: `OAuth error: ${oauthError}`,
-      });
-      // Clean up URL params and redirect to original path
-      const returnPath = sessionStorage.getItem("oauth_return_path") || "/";
-      sessionStorage.removeItem("oauth_return_path");
-      router.replace(returnPath, { scroll: false });
-    }
-  }, [searchParams, router]);
+    setToast(
+      oauthSuccess === "true"
+        ? {
+            type: "success",
+            message: serverName
+              ? `Successfully connected to "${serverName}"`
+              : "OAuth connection successful",
+          }
+        : { type: "error", message: `OAuth error: ${oauthError}` },
+    );
+    // Drop the callback's parameters and stay on this page. Idempotent: effects run twice in dev.
+    const rest = new URLSearchParams(searchParams.toString());
+    for (const key of ["oauth_success", "oauth_error", "server"]) rest.delete(key);
+    const query = rest.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [searchParams, pathname, router]);
 
   // Auto-dismiss after 5 seconds
   useEffect(() => {
