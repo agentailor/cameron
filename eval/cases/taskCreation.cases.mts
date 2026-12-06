@@ -3,7 +3,6 @@ import { GATED_TOOL_NAMES } from "../../src/lib/agent/gatedTools.ts";
 import { nextSlot } from "../../packages/agent-tasks/src/schedule.ts";
 import { ownTaskRows, type OwnTaskRow } from "../db.mts";
 import {
-  anyToolCalled,
   createdTask,
   storedTask,
   taskCount,
