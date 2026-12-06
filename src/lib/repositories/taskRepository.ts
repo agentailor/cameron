@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type {
   NewRun,
   RunStatus,
@@ -11,6 +11,7 @@ import type {
 } from "@agentailor/agent-tasks";
 import db from "@/lib/database/db";
 import { taskRuns, taskSettings } from "@/lib/database/schema";
+import type { Bound } from "@/lib/activity/cursor";
 import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
 
 /**
@@ -212,6 +213,38 @@ export async function listRunsWithSummary(options: {
     .where(inArray(taskRuns.status, [...options.status]))
     .orderBy(desc(taskRuns.startedAt), desc(taskRuns.id));
   const rows = options.limit === undefined ? await query : await query.limit(options.limit);
+  return rows.map((row) => ({ run: toDomain(row), summary: row.summary ?? null }));
+}
+
+/**
+ * The Activity page's runs, any status, newest first by (started_at, id), after the bound, of
+ * these source kinds. Uses the (started_at, id) index.
+ */
+export async function listActivity(options: {
+  sourceKinds: RunSourceKind[];
+  bound: Bound | null;
+  limit: number;
+}): Promise<RunWithSummary[]> {
+  if (options.sourceKinds.length === 0) return [];
+  let bound: SQL | undefined;
+  if (options.bound) {
+    const at = toColumnTimestamp(options.bound.at)!;
+    bound =
+      options.bound.mode === "lt"
+        ? lt(taskRuns.startedAt, at)
+        : options.bound.mode === "lte"
+          ? lte(taskRuns.startedAt, at)
+          : or(
+              lt(taskRuns.startedAt, at),
+              and(eq(taskRuns.startedAt, at), lt(taskRuns.id, options.bound.id)),
+            );
+  }
+  const rows = await db
+    .select()
+    .from(taskRuns)
+    .where(and(inArray(taskRuns.sourceKind, options.sourceKinds), bound))
+    .orderBy(desc(taskRuns.startedAt), desc(taskRuns.id))
+    .limit(options.limit);
   return rows.map((row) => ({ run: toDomain(row), summary: row.summary ?? null }));
 }
 

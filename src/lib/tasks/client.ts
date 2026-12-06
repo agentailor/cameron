@@ -184,3 +184,13 @@ export async function deleteTask(name: string): Promise<TaskDeleteResult> {
     return { ok: false, error: "Couldn't reach Cameron.", openRunId: null };
   }
 }
+
+/** The owner's undo of any recorded write, by id (Activity). Refused with a message, deleting nothing. */
+export function undoWriteById(writeId: string) {
+  return send<WriteRecordView>(`/api/writes/${encodeURIComponent(writeId)}/undo`, "POST");
+}
+
+/** Remove one record from Activity. Only the record: what it wrote stays. */
+export function removeWriteRecord(writeId: string) {
+  return send<{ success: true }>(`/api/writes/${encodeURIComponent(writeId)}`, "DELETE");
+}

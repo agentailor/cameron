@@ -4,11 +4,12 @@ import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { PanelLeft, PanelLeftOpen } from "lucide-react";
 import { HOME_QUERY_KEY, fetchHome } from "@/lib/tasks/client";
-import { StatusDot } from "@/components/ui/panel";
 import { sectionOfPath } from "@/lib/settings/sections";
 import { SettingsLink } from "./SettingsLink";
 
 export const isHomePath = (pathname: string) => pathname === "/" || pathname.startsWith("/thread/");
+export const isActivityPath = (pathname: string) =>
+  pathname === "/activity" || pathname.startsWith("/activity/");
 export const isTasksPath = (pathname: string) =>
   pathname === "/tasks" || pathname.startsWith("/tasks/");
 
@@ -46,7 +47,7 @@ const Tab = ({ href, active, children }: { href: string; active: boolean; childr
   <Link
     href={href}
     aria-current={active ? "page" : undefined}
-    className={`inline-flex h-[34px] items-center rounded-md px-3 text-sm transition-colors ${
+    className={`inline-flex h-[34px] items-center rounded-md px-2 text-sm transition-colors sm:px-3 ${
       active
         ? "bg-accent text-foreground font-medium"
         : "text-muted-foreground hover:text-foreground"
@@ -56,7 +57,7 @@ const Tab = ({ href, active, children }: { href: string; active: boolean; childr
   </Link>
 );
 
-/** The app header: mark, Home and Tasks, then what needs you, Settings and status. */
+/** The app header: mark, Home, Activity and Tasks, then what needs you and Settings. */
 export const AppHeader = ({
   toggleSidebar,
   isSidebarOpen,
@@ -101,6 +102,9 @@ export const AppHeader = ({
         <Tab href="/" active={isHomePath(pathname)}>
           Home
         </Tab>
+        <Tab href="/activity" active={isActivityPath(pathname)}>
+          Activity
+        </Tab>
         <Tab href="/tasks" active={isTasksPath(pathname)}>
           Tasks
         </Tab>
@@ -113,10 +117,6 @@ export const AppHeader = ({
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <NeedsYou />
         <SettingsLink />
-        <span className="text-muted-foreground inline-flex items-center gap-1.5 pl-1 font-mono text-[11px]">
-          <StatusDot tone="ok" />
-          <span className="hidden sm:inline">local</span>
-        </span>
       </div>
     </header>
   );

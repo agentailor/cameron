@@ -623,6 +623,25 @@ run's message ("its contents don't match its type"), like the other skips. What 
 served is the verified type, so a key's extension, `read_document`'s type check and the file
 route's `Content-Type` all follow the bytes, never the claim.
 
+### Activity
+
+The Activity list is two tables merged: `write_record` (only writes that succeeded) and `task_run`
+(any status). Both are read newest first by `(time, id)` from their own index
+(`write_record_created_at_idx` / `write_record_origin_created_at_idx`, `task_run_started_at_idx`
+from migration `0028`), each asked for `limit + 1` rows after the cursor, and `mergePage`
+(`src/lib/activity/merge.ts`) takes the first `limit` of the union under one order: `(time, kind,
+id)` descending, with `run` below `write` at the same instant.
+
+The cursor is that tuple (`<iso>~<kind>~<id>`). `boundFor(kind, cursor)` gives each source its own
+bound: the cursor's own kind compares `(time, id)`; a kind that sorts below it keeps the same
+instant (`<=`), one above drops it (`<`). Without that, a write and a run with the same
+millisecond would be skipped or repeated at a page boundary. It is a cursor and not an offset for
+the reason threads use one: new entries arrive at the top while the owner pages.
+
+A write counts as succeeded unless its result has `ok: false` or an `error` string
+(`succeeded()`, mirrored in SQL by `writeRecordRepository.listActivity`; a record with no result
+counts, as `failureOf` does).
+
 ### Deleting files
 
 A file is deleted once nothing references it. **The database delete comes first; the storage
@@ -631,13 +650,13 @@ doubt a file is kept: an orphan is acceptable, a dangling reference is not.
 
 **Where a file key is referenced:**
 
-| Where                                       | What holds the key                                                                                                                 |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| A thread's checkpoint (chat, task, email)   | the attachment reference and `file_metadata.key` on the owner's message, every tool call's `fileKey` argument and result           |
-| `document.file_key`                         | the file a `log_from_document` transaction came from (`transaction.source = 'document'`, `external_id = document.id`)              |
-| `write_record.args` / `.result` / `.before` | any recorded `log_from_document` call (chat, task or email); a run's page shows its receipt, and a chat's record outlives the chat |
-| `task_run.summary`                          | a run's saved last message, if it quotes a key                                                                                     |
-| `memory.title` / `.content`                 | a key the agent remembered                                                                                                         |
+| Where                                       | What holds the key                                                                                                                                                          |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A thread's checkpoint (chat, task, email)   | the attachment reference and `file_metadata.key` on the owner's message, every tool call's `fileKey` argument and result                                                    |
+| `document.file_key`                         | the file a `log_from_document` transaction came from (`transaction.source = 'document'`, `external_id = document.id`)                                                       |
+| `write_record.args` / `.result` / `.before` | any recorded `log_from_document` call (chat, task or email); a run's page shows its receipt, and a chat's record outlives the chat until the owner removes it from Activity |
+| `task_run.summary`                          | a run's saved last message, if it quotes a key                                                                                                                              |
+| `memory.title` / `.content`                 | a key the agent remembered                                                                                                                                                  |
 
 Not references: `channel_message` (ids only), `channel_notification` (the alert builder leaves
 `fileKey` out), `security_event`, `thread.last_error`.
@@ -653,12 +672,13 @@ pasted without its extension still counts. Only `<uuid>.<ext>` keys are ever del
 **Each deletion path** reads the keys of what it deletes first, deletes, then calls
 `releaseFiles(keys)`, which checks and deletes in the background, one release at a time:
 
-| Path                                                      | Keys it offers                                         | Notes                                                              |
-| --------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------ |
-| Deleting a chat (`DELETE /api/agent/threads`)             | every key its conversation mentions                    |                                                                    |
-| Deleting a run's transcript (`DELETE …/runs/{id}/thread`) | the same, for the run's thread                         | the run's recorded writes stay, and keep their files               |
-| Deleting a task (`DELETE /api/tasks/{name}`)              | its runs' conversations and recorded writes            | read before the rows go                                            |
-| `delete_transaction`, undoing a run's write               | files of `document` rows no transaction links any more | `removeManyIfUnchanged` deletes those rows in the same transaction |
+| Path                                                        | Keys it offers                                         | Notes                                                                        |
+| ----------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Deleting a chat (`DELETE /api/agent/threads`)               | every key its conversation mentions                    |                                                                              |
+| Deleting a run's transcript (`DELETE …/runs/{id}/thread`)   | the same, for the run's thread                         | the run's recorded writes stay, and keep their files                         |
+| Deleting a task (`DELETE /api/tasks/{name}`)                | its runs' conversations and recorded writes            | read before the rows go                                                      |
+| Removing a record from Activity (`DELETE /api/writes/{id}`) | the keys its arguments, result and snapshot name       | the record only; what it wrote stays, a file another reference names is kept |
+| `delete_transaction`, undoing a run's write                 | files of `document` rows no transaction links any more | `removeManyIfUnchanged` deletes those rows in the same transaction           |
 
 A `document` row with no transaction only kept the file's hash; deleting it changes nothing, as
 `createFromDocument` recreates it if the same receipt is logged again. An undo keeps the file
