@@ -134,8 +134,9 @@ adopted with `replaceState`, and the same `Thread` shows the conversation with n
   isn't. There is no paused-at time yet: the line says when the run (or its latest resume) started.
 - **A tile's amount** is shown only where the server can derive it honestly (`pendingAmountOf`,
   `src/lib/tasks/home.ts`): the run is paused on an approval and every pending call is
-  `log_expense` or `log_from_document` with a positive `amount` and an explicit `currency`, all
-  the same; the amount is their sum. A missing or mixed currency, any other tool, or a thread
+  `log_expense` with `type: "expense"` or `log_from_document` (always an expense), with an
+  `amount` (its absolute value, as stored) and an explicit `currency`, all the same; the amount
+  is their sum. Income never counts: any income call, or none typed, shows no amount. A missing or mixed currency, any other tool, or a thread
   that can't be read shows no amount. Cameron never fills in a currency. This reads each paused
   run's thread on every poll (usually one or two).
 - **The header** (`homeHeaderOf`): "Good morning / afternoon / evening" and a line like

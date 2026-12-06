@@ -43,12 +43,14 @@ export function pendingAmountOf(
   for (const call of calls) {
     const { amount, currency: code } = call.args;
     if (!AMOUNT_TOOLS.has(call.name)) return null;
-    if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) return null;
+    // `log_from_document` is always an expense; `log_expense` also takes income, never summed here.
+    if (call.name === "log_expense" && call.args.type !== "expense") return null;
+    if (typeof amount !== "number" || !Number.isFinite(amount) || amount === 0) return null;
     if (typeof code !== "string" || !/^[A-Za-z]{3}$/.test(code)) return null;
     const upper = code.toUpperCase();
     if (currency !== null && currency !== upper) return null;
     currency = upper;
-    cents += Math.round(amount * 100);
+    cents += Math.round(Math.abs(amount) * 100); // as stored
   }
   return currency ? { value: cents / 100, currency } : null;
 }

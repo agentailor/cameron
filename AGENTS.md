@@ -433,7 +433,7 @@ LangChain.
   [docs/UI.md](docs/UI.md#home)): a greeting and date line computed server-side in the owner's
   zone (`homeHeaderOf`; the response's `timezone` formats every time), every paused run as a tile
   (first **Review** in amber, the rest **Open**) with an amount only when `pendingAmountOf` can
-  derive it from the pending expense calls' own `amount` + `currency`, "Since you were away"
+  derive it from the pending expense calls' own `amount` + `currency` (income never counts), "Since you were away"
   (the latest runs, **All activity →** `/tasks#runs`), Coming up, and the message box; with no
   run and no task on, it is the chat hero. The model is a chip on the composer linking to
   `/settings/model` (no switcher, nothing in the sidebar). A run's summary there is `task_run.summary` (migration `0017_task_run_summary`), saved

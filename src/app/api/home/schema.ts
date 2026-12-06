@@ -32,7 +32,7 @@ export const HomeRunResponse = z
       .openapi({
         description:
           "For a paused run: the sum of its pending calls' own amount arguments, only when every " +
-          "pending call is an expense write with an explicit currency, all the same",
+          "pending call is an expense write (never income) with an explicit currency, all the same",
       }),
   })
   .openapi("HomeRun");

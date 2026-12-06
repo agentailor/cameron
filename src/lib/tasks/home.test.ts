@@ -64,26 +64,28 @@ const call = (name: string, args: Record<string, unknown>) => ({ name, args });
 describe("pendingAmountOf", () => {
   it("reads one call's own amount and currency", () => {
     expect(
-      pendingAmountOf([call("log_expense", { amount: 12.5, currency: "eur", label: "x" })]),
+      pendingAmountOf([call("log_expense", { amount: 12.5, currency: "eur", type: "expense" })]),
     ).toEqual({ value: 12.5, currency: "EUR" });
   });
 
   it("sums several calls of the same currency exactly", () => {
     expect(
       pendingAmountOf([
-        call("log_expense", { amount: 0.1, currency: "USD" }),
+        call("log_expense", { amount: 0.1, currency: "USD", type: "expense" }),
         call("log_from_document", { amount: 0.2, currency: "USD" }),
       ]),
     ).toEqual({ value: 0.3, currency: "USD" });
   });
 
   it("shows nothing when the currency is missing, mixed or invalid", () => {
-    expect(pendingAmountOf([call("log_expense", { amount: 5 })])).toBeNull();
-    expect(pendingAmountOf([call("log_expense", { amount: 5, currency: "euro" })])).toBeNull();
+    expect(pendingAmountOf([call("log_expense", { amount: 5, type: "expense" })])).toBeNull();
+    expect(
+      pendingAmountOf([call("log_expense", { amount: 5, currency: "euro", type: "expense" })]),
+    ).toBeNull();
     expect(
       pendingAmountOf([
-        call("log_expense", { amount: 5, currency: "EUR" }),
-        call("log_expense", { amount: 5, currency: "USD" }),
+        call("log_expense", { amount: 5, currency: "EUR", type: "expense" }),
+        call("log_expense", { amount: 5, currency: "USD", type: "expense" }),
       ]),
     ).toBeNull();
   });
@@ -93,12 +95,37 @@ describe("pendingAmountOf", () => {
     expect(pendingAmountOf([call("create_category", { amount: 5, currency: "EUR" })])).toBeNull();
     expect(
       pendingAmountOf([
-        call("log_expense", { amount: 5, currency: "EUR" }),
+        call("log_expense", { amount: 5, currency: "EUR", type: "expense" }),
         call("set_config", { key: "currency" }),
       ]),
     ).toBeNull();
-    expect(pendingAmountOf([call("log_expense", { amount: "5", currency: "EUR" })])).toBeNull();
+    expect(
+      pendingAmountOf([call("log_expense", { amount: "5", currency: "EUR", type: "expense" })]),
+    ).toBeNull();
     expect(pendingAmountOf([call("log_expense", { amount: -5, currency: "EUR" })])).toBeNull();
+  });
+});
+
+describe("pendingAmountOf, income and sign", () => {
+  it("never counts income, alone, mixed with an expense, or with no type", () => {
+    const income = call("log_expense", { amount: 2000, currency: "EUR", type: "income" });
+    const expense = call("log_expense", { amount: 50, currency: "EUR", type: "expense" });
+    expect(pendingAmountOf([income])).toBeNull();
+    expect(pendingAmountOf([expense, income])).toBeNull();
+    expect(pendingAmountOf([call("log_expense", { amount: 50, currency: "EUR" })])).toBeNull();
+  });
+
+  it("sums the absolute amount, as the tool stores it", () => {
+    expect(
+      pendingAmountOf([call("log_expense", { amount: -5, currency: "EUR", type: "expense" })]),
+    ).toEqual({ value: 5, currency: "EUR" });
+  });
+
+  it("takes a document's amount as an expense", () => {
+    expect(pendingAmountOf([call("log_from_document", { amount: 9, currency: "EUR" })])).toEqual({
+      value: 9,
+      currency: "EUR",
+    });
   });
 });
 
