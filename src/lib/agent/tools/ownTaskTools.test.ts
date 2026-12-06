@@ -42,16 +42,24 @@ beforeEach(() => {
 });
 
 describe("list_tasks", () => {
-  it("lists tasks without their briefs, with the next run and whether each is on", async () => {
+  it("lists tasks without their briefs, with whether each is on", async () => {
     const res = await callTool(listTasksTool);
     expect(res.tasks[0]).toMatchObject({
       name: "monthly-dining",
       origin: "own",
       enabled: false,
       timezone: "Europe/Paris",
-      nextRun: expect.stringMatching(/, 09:00$/),
+      nextRun: null,
     });
     expect(res.tasks[0]).not.toHaveProperty("brief");
+  });
+
+  it("reports on with its next run, and off with none: off never runs by itself", async () => {
+    h.listSettings.mockResolvedValue([{ taskName: "monthly-dining", enabled: true }]);
+    h.listTasks.mockResolvedValue([task, { ...task, name: "other" }]);
+    const { tasks } = await callTool(listTasksTool);
+    expect(tasks[0]).toMatchObject({ enabled: true, nextRun: expect.stringMatching(/, 09:00$/) });
+    expect(tasks[1]).toMatchObject({ enabled: false, nextRun: null });
   });
 });
 

@@ -23,13 +23,25 @@ export const columnLabel = "text-muted-foreground px-3.5 pb-2 text-left text-xs 
 const COLUMN = "mx-auto w-full max-w-[1040px]";
 
 /** A page's title and one line about it, on the paper. */
-export const PageBar = ({ title, meta }: { title: ReactNode; meta?: ReactNode }) => (
+export const PageBar = ({
+  title,
+  meta,
+  action,
+}: {
+  title: ReactNode;
+  meta?: ReactNode;
+  /** The page's one primary button, right of the title. */
+  action?: ReactNode;
+}) => (
   <header className="px-4 pt-7 md:px-8">
-    <div className={COLUMN}>
-      <h1 className="text-foreground m-0 text-[22px] leading-tight font-semibold tracking-[-0.01em]">
-        {title}
-      </h1>
-      {meta && <div className="text-muted-foreground mt-1.5 text-[13px]">{meta}</div>}
+    <div className={`${COLUMN} flex flex-wrap items-start gap-x-6 gap-y-3`}>
+      <div className="min-w-0 flex-1">
+        <h1 className="text-foreground m-0 text-[22px] leading-tight font-semibold tracking-[-0.01em]">
+          {title}
+        </h1>
+        {meta && <div className="text-muted-foreground mt-1.5 text-[13px]">{meta}</div>}
+      </div>
+      {action}
     </div>
   </header>
 );

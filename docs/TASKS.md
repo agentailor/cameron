@@ -52,9 +52,32 @@ drafted in chat, with the agent's task tools (below), and edited or deleted on `
 
 ### On the tasks page
 
-`/tasks` lists **Your tasks** first (`origin: "own"`, "N of 20"), then **Built-in tasks**. Both
-have Run now, the switch, limits, the summary email and grants; your own also have Edit and
-Delete (`src/components/tasks/OwnTaskEditor.tsx`).
+`/tasks` has **Your tasks** (rows, with All / On / Off filters that show their counts) and
+**Recommended** (tiles). Every row has Run now, the switch, limits, the summary email and grants;
+the owner's own also have Edit and Delete (`src/components/tasks/OwnTaskEditor.tsx`). The
+primary button, **New task in a chat**, opens `/?starter=new-task`: the new-chat screen reads the
+param once, fills the message box with "I'd like a new task: " (never sent: no model call and no
+thread until the owner sends), then removes the param with `replaceState`
+(`src/lib/chat/starter.ts`, a closed list of starters).
+
+- **Recommended** are the files in `tasks/` (`origin: "built-in"` in code). A tile has the
+  title, description, schedule in words and **Turn on**. **A task is joined once it has a
+  `task_setting` row**, which only turning it on creates (the page offers no limit or summary
+  controls on a tile), so there is no new table. A joined task is listed in Your tasks with a
+  "· recommended" tag and stays there when switched off; the tile is gone.
+- **Needs** (`TaskView.needs`): a tile whose declared `tools` aren't available says "Needs …"
+  (a server off or signed out, or no connected server with that tool), from the saved catalogs
+  and sign-in state (`checkDraftTools`, `needsOf`); nothing connects. **Turn on stays allowed**:
+  the v8 rule is that a run pauses or stops when its tools are missing, and turning on only
+  schedules it. The check knows only declared `tools`: what a brief finds through `load_tools`
+  is not seen.
+- **A row's meta line** is the schedule in words (`scheduleInWords`, common cron shapes, else the
+  cron as written; the cron and zone are in its tooltip), the next run or "off, only Run now",
+  and what it may do unasked (`mayDoLine`, `src/components/tasks/taskList.ts`): "reads only" when
+  nothing it declares or is granted pauses, "asks before each write" (or "action" with a
+  connected server's tools), "asks before some …", or "… without asking" once every one is
+  granted. It reads the declared tools and the grants, so a write the brief never declared still
+  pauses for approval.
 
 - **Creating, and changing the schedule, time zone or tools, happen in chat.** They are the
   fields with syntax and catalog checks, which Cameron explains, validates and previews (next
@@ -71,8 +94,8 @@ Delete (`src/components/tasks/OwnTaskEditor.tsx`).
   **A run still running or paused refuses the delete** (409 with the run's id; the page links to
   it). The confirm names how many runs go (`deletionNote`). The files those runs' threads and
   writes named are read first and, once the delete is done, each is deleted if nothing else
-  references it ([ARCHITECTURE.md](ARCHITECTURE.md#deleting-files)). Built-in tasks can't be edited or
-  deleted (400).
+  references it ([ARCHITECTURE.md](ARCHITECTURE.md#deleting-files)). Recommended (built-in) tasks can't
+  be edited or deleted (400).
 
 ### Drafting one in chat
 
@@ -80,7 +103,8 @@ Five tools, offered in chat only (`ownerTasks`; a task or email run never create
 tasks), in
 `src/lib/agent/tools/ownTaskTools.ts`:
 
-- `list_tasks` and `load_task` read what exists: every task with its next run, whether it's on and
+- `list_tasks` and `load_task` read what exists: every task with whether it's on (`enabled`: it
+  runs on its schedule; off, only Run now starts it, and `nextRun` is null) and, when on, its next run, and
   its origin, then one in full.
 - `validate_task` checks a draft and shows what it would do, saving nothing: every problem
   (`checkNewTask`, plus each listed tool against the saved catalog and sign-in state: built-in or

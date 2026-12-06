@@ -31,10 +31,12 @@ export const ChatHero = ({
   onSend,
   isSending,
   isConfigured,
+  starter,
 }: {
   onSend: SendMessage;
   isSending: boolean;
   isConfigured: boolean;
+  starter?: string;
 }) => (
   <div className="flex flex-1 items-center justify-center">
     <div className="w-full max-w-3xl px-4">
@@ -52,7 +54,7 @@ export const ChatHero = ({
       </div>
       {isConfigured ? (
         <>
-          <MessageInput onSendMessage={onSend} isLoading={isSending} />
+          <MessageInput onSendMessage={onSend} isLoading={isSending} initialText={starter} />
           <div className="mt-4">
             <ExamplePrompts onSend={onSend} />
           </div>

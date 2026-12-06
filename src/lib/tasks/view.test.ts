@@ -5,6 +5,25 @@ import { runSummaryOf, toRunView, toTaskView } from "./view";
 const NOW = new Date("2026-11-25T12:00:00Z");
 
 describe("toTaskView", () => {
+  it("joins the owner's tasks once a setting exists, and carries what it needs", () => {
+    const setting = {
+      taskName: "x",
+      enabled: false,
+      enabledAt: null,
+      limits: {},
+      emailSummary: false,
+    };
+    expect(toTaskView(makeTask(), undefined, "UTC", NOW)).toMatchObject({
+      joined: false,
+      needs: [],
+    });
+    expect(toTaskView(makeTask(), setting, "UTC", NOW, [], 0, ["gmail signed in"])).toMatchObject({
+      joined: true,
+      enabled: false,
+      needs: ["gmail signed in"],
+    });
+  });
+
   it("is off, with no next run, when the owner never enabled it", () => {
     expect(toTaskView(makeTask(), undefined, "UTC", NOW)).toMatchObject({
       enabled: false,

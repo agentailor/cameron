@@ -10,14 +10,17 @@ interface MessageInputProps {
   onSendMessage: (message: string, opts?: MessageOptions) => Promise<void>;
   isLoading?: boolean;
   maxLength?: number;
+  /** What the box starts with (never sent): a link's starter. */
+  initialText?: string;
 }
 
 export const MessageInput = ({
   onSendMessage,
   isLoading = false,
   maxLength = 2000,
+  initialText,
 }: MessageInputProps) => {
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialText ?? "");
   const [isFocused, setIsFocused] = useState(false);
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
@@ -28,6 +31,14 @@ export const MessageInput = ({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // A link's starter: focus with the caret after it. Nothing is sent.
+  useEffect(() => {
+    if (!initialText) return;
+    const textarea = textareaRef.current;
+    textarea?.focus();
+    textarea?.setSelectionRange(initialText.length, initialText.length);
+  }, [initialText]);
 
   // Auto-resize textarea based on content
   useEffect(() => {

@@ -69,13 +69,15 @@ export const listTasksTool = tool(
     return JSON.stringify({
       tasks: tasks.map((t) => {
         const timezone = t.timezone ?? zone;
+        // On: it runs on its schedule. Off: only the owner's Run now starts it.
+        const isOn = enabled.get(t.name) ?? false;
         return {
           name: t.name,
           description: t.description,
           schedule: t.schedule,
-          nextRun: nextRuns(t.schedule, timezone, now, 1)[0],
+          nextRun: isOn ? nextRuns(t.schedule, timezone, now, 1)[0] : null,
           timezone,
-          enabled: enabled.get(t.name) ?? false,
+          enabled: isOn,
           origin: t.origin,
           tools: t.tools ?? [],
         };
@@ -85,10 +87,12 @@ export const listTasksTool = tool(
   {
     name: "list_tasks",
     description:
-      "List every scheduled task: the built-in ones and the owner's own. Each comes with its " +
-      "name, description, schedule (cron) with its next run in plain words and its time zone, " +
-      "whether it's on, where it comes from (built-in or own) and the tools it declares. Briefs " +
-      "aren't included: read one with `load_task`.",
+      "List every scheduled task: the ones that ship with Cameron (origin `built-in`, shown to " +
+      "the owner as recommended) and the owner's own. Each comes with its name, description, " +
+      "schedule (cron), its time zone, whether it's on, where it comes from and the tools it " +
+      "declares. `enabled` true means it runs on its schedule, and `nextRun` (plain words) is " +
+      "when; false means it never runs by itself, only when the owner presses Run now, and " +
+      "`nextRun` is null. Briefs aren't included: read one with `load_task`.",
     schema: z.object({}),
   },
 );

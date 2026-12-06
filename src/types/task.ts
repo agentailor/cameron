@@ -19,10 +19,14 @@ export interface TaskView {
   suggestedGrants: string[];
   /** Email the run's summary when it finishes (if email is on). */
   emailSummary: boolean;
-  /** A file shipped with Cameron, or one of the owner's own (editable on the page). */
+  /** A file shipped with Cameron (shown as Recommended), or one of the owner's own. */
   origin: "built-in" | "own";
   /** How many runs the task has: what deleting it removes. */
   runCount: number;
+  /** A shipped task the owner has turned on at some point: it lists with their own. */
+  joined: boolean;
+  /** What a shipped task's declared tools still need (a server off, signed out, missing). */
+  needs: string[];
 }
 
 /** `GET /api/tasks/{name}/grants`: every tool the task could be granted. */

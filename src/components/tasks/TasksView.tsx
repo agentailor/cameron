@@ -26,6 +26,15 @@ import { LimitInputs, toRequest, useDrafts } from "./LimitInputs";
 import { TaskGrants } from "./TaskGrants";
 import { DeleteOwnTask, OwnTaskEditor } from "./OwnTaskEditor";
 import { runHref, runNotice } from "./runNotice";
+import {
+  filterCounts,
+  filterTasks,
+  metaLine,
+  scheduleInWords,
+  splitTasks,
+  taskTitle,
+  type TaskFilter,
+} from "./taskList";
 
 /** The global value, else the default: what a task inherits when it sets nothing. */
 function inheritedOf(limits: TaskLimitsView, field: "timeoutMinutes" | "maxRetries"): number {
@@ -214,7 +223,10 @@ const TaskItem = ({
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2.5">
         <div className="min-w-0 flex-[999_1_380px]">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="text-foreground text-sm font-medium">{task.name}</span>
+            <span className="text-foreground text-sm font-medium">{taskTitle(task.name)}</span>
+            {task.origin === "built-in" && (
+              <span className="text-muted-foreground text-xs">· recommended</span>
+            )}
             {firstWaiting && (
               <Link href={runHref(firstWaiting.id)} className={tagClass("waiting")}>
                 <StatusDot tone="waiting" />
@@ -224,9 +236,9 @@ const TaskItem = ({
           </div>
           <p className="text-foreground/80 mt-1 text-[13px] leading-relaxed">{task.description}</p>
           <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs">
-            <span className={`${tagClass()} font-mono`}>{task.schedule}</span>
-            <span>{task.timezone}</span>
-            <span>{task.nextRunAt ? `next ${when(task.nextRunAt)}` : "off: only Run now"}</span>
+            <span title={`${task.schedule} · ${task.timezone}`}>
+              {metaLine(task, task.nextRunAt ? when(task.nextRunAt) : null)}
+            </span>
             {lastRun && (
               <span className="inline-flex items-center gap-1.5">
                 last
@@ -306,7 +318,7 @@ const TaskItem = ({
             type="button"
             role="switch"
             aria-checked={task.enabled}
-            aria-label={`${task.enabled ? "Turn off" : "Turn on"} ${task.name}`}
+            aria-label={`${task.enabled ? "Turn off" : "Turn on"} ${taskTitle(task.name)}`}
             onClick={() => act("toggle")}
             disabled={busy !== null}
             className={`focus-visible:ring-brand relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60 ${
@@ -319,9 +331,6 @@ const TaskItem = ({
               }`}
             />
           </button>
-          <span className="text-muted-foreground w-5 font-mono text-[11px]">
-            {task.enabled ? "on" : "off"}
-          </span>
         </div>
       </div>
       {failed && <p className="text-destructive mt-2 text-xs">{failed}</p>}
@@ -394,7 +403,55 @@ const AllRuns = ({ runs }: { runs: TaskRunView[] }) => {
   );
 };
 
+const FILTERS: { id: TaskFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "on", label: "On" },
+  { id: "off", label: "Off" },
+];
+
+/** A shipped task not yet turned on: a tile; turning it on moves it into Your tasks. */
+const RecommendedTile = ({ task }: { task: TaskView }) => {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  async function turnOn() {
+    setBusy(true);
+    setFailed(null);
+    const result = await updateTask(task.name, { enabled: true });
+    if (!result.ok) setFailed(result.error);
+    await queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+    setBusy(false);
+  }
+
+  return (
+    <li className="bg-surface-warm flex flex-col gap-2 rounded-lg p-4">
+      <span className="text-foreground text-sm font-medium">{taskTitle(task.name)}</span>
+      <p className="text-foreground/80 m-0 flex-1 text-[13px] leading-relaxed">
+        {task.description}
+      </p>
+      <span className="text-muted-foreground text-xs">{scheduleInWords(task.schedule)}</span>
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <button
+          type="button"
+          onClick={turnOn}
+          disabled={busy}
+          aria-label={`Turn on ${taskTitle(task.name)}`}
+          className={smallButton}
+        >
+          {busy ? "Turning on…" : "Turn on"}
+        </button>
+        {task.needs.length > 0 && (
+          <span className="text-muted-foreground text-xs">Needs {task.needs.join(" and ")}</span>
+        )}
+      </div>
+      {failed && <p className="text-destructive text-xs">{failed}</p>}
+    </li>
+  );
+};
+
 export const TasksView = () => {
+  const [filter, setFilter] = useState<TaskFilter>("all");
   const { data, isPending, isError } = useQuery({
     queryKey: TASKS_QUERY_KEY,
     queryFn: fetchTasks,
@@ -411,17 +468,9 @@ export const TasksView = () => {
   const taskRuns = data.runs.filter((r) => r.source === "task");
   for (const run of taskRuns) if (!lastRun.has(run.taskName)) lastRun.set(run.taskName, run);
   const paused = data.runs.filter((r) => r.status === "paused");
-  const yours = data.tasks.filter((t) => t.origin === "own");
-  const builtIn = data.tasks.filter((t) => t.origin === "built-in");
-  const item = (t: TaskView) => (
-    <TaskItem
-      key={t.name}
-      task={t}
-      lastRun={lastRun.get(t.name)}
-      waiting={paused.filter((r) => r.source === "task" && r.taskName === t.name)}
-      limits={data.limits}
-    />
-  );
+  const { yours, recommended } = splitTasks(data.tasks);
+  const counts = filterCounts(yours);
+  const shown = filterTasks(yours, filter);
 
   return (
     <>
@@ -429,47 +478,65 @@ export const TasksView = () => {
       <Panel
         id="your-tasks"
         label="Your tasks"
-        aside={`${yours.length} of ${data.maxOwnTasks}`}
+        aside={
+          <Link href="#runs" className="hover:text-foreground">
+            All runs →
+          </Link>
+        }
         note={
           <>
-            To create a task, or change its schedule, time zone or tools,{" "}
-            <Link href="/" className="text-foreground underline underline-offset-2">
-              ask Cameron in chat
-            </Link>
-            : it checks them and shows the next runs. The description and the brief can be edited
-            here.
+            Schedule, time zone and tools change in chat; the description and brief can be edited on
+            the task. Up to {data.maxOwnTasks} tasks of your own.
           </>
         }
       >
-        {yours.length === 0 ? (
-          <p className="text-muted-foreground px-3.5 py-3 text-sm leading-relaxed">
-            No tasks of your own yet. Ask Cameron in chat to create one: say what it should do and
-            when.
+        <div role="group" aria-label="Show tasks" className="flex flex-wrap gap-1.5 px-3.5 pb-2.5">
+          {FILTERS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={filter === id}
+              onClick={() => setFilter(id)}
+              className={`${tagClass()} cursor-pointer transition-colors ${
+                filter === id ? "!bg-foreground !text-background" : "hover:bg-border"
+              }`}
+            >
+              {label}
+              <span className="font-mono text-[11px] opacity-70">{counts[id]}</span>
+            </button>
+          ))}
+        </div>
+        {shown.length === 0 ? (
+          <p className="text-muted-foreground border-border border-t px-3.5 py-3 text-sm leading-relaxed">
+            No tasks here. Turn on a recommended one below, or describe one in a chat.
           </p>
         ) : (
-          <ul>{yours.map(item)}</ul>
+          <ul>
+            {shown.map((t) => (
+              <TaskItem
+                key={t.name}
+                task={t}
+                lastRun={lastRun.get(t.name)}
+                waiting={paused.filter((r) => r.source === "task" && r.taskName === t.name)}
+                limits={data.limits}
+              />
+            ))}
+          </ul>
         )}
       </Panel>
-      <Panel
-        id="tasks"
-        label="Built-in tasks"
-        aside={`${builtIn.length} built-in`}
-        note={
-          <>
-            A built-in task is a file, <code className="font-mono">tasks/&lt;name&gt;/TASK.md</code>
-            , read when Cameron starts. Each run gets its own conversation.
-          </>
-        }
-      >
-        {builtIn.length === 0 ? (
-          <p className="text-muted-foreground px-3.5 py-3 text-sm leading-relaxed">
-            No built-in tasks. Add a <code className="font-mono">tasks/&lt;name&gt;/TASK.md</code>{" "}
-            file and restart Cameron.
-          </p>
-        ) : (
-          <ul>{builtIn.map(item)}</ul>
-        )}
-      </Panel>
+      {recommended.length > 0 && (
+        <Panel
+          id="recommended"
+          label="Recommended"
+          aside="ship with Cameron, off until you turn them on"
+        >
+          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3 px-3.5 pt-1">
+            {recommended.map((t) => (
+              <RecommendedTile key={t.name} task={t} />
+            ))}
+          </ul>
+        </Panel>
+      )}
       <AllRuns runs={data.runs} />
     </>
   );
