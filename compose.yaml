@@ -82,10 +82,12 @@ services:
   # OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:6006 (see docs/OBSERVABILITY.md).
   phoenix:
     profiles: [tracing]
-    image: arizephoenix/phoenix:version-20.23.0-nonroot
+    image: arizephoenix/phoenix:version-22.1.0-nonroot
     container_name: cameron-ai-phoenix
     environment:
       PHOENIX_TELEMETRY_ENABLED: "false"
+      # Phoenix 21+ turns on login in Docker; off keeps the exporter key-free (loopback only).
+      PHOENIX_ENABLE_AUTH: "false"
     ports:
       # Loopback only: Phoenix has no login, and traces describe your finances.
       - "127.0.0.1:${PHOENIX_PORT:-6006}:6006"
@@ -199,10 +201,12 @@ services:
   # Production traces: the same split as the database, so a dev teardown cannot reach them.
   phoenix-prod:
     profiles: [full]
-    image: arizephoenix/phoenix:version-20.23.0-nonroot
+    image: arizephoenix/phoenix:version-22.1.0-nonroot
     container_name: cameron-ai-phoenix-prod
     environment:
       PHOENIX_TELEMETRY_ENABLED: "false"
+      # Phoenix 21+ turns on login in Docker; off keeps the exporter key-free (loopback only).
+      PHOENIX_ENABLE_AUTH: "false"
     ports:
       - "127.0.0.1:${PHOENIX_PROD_PORT:-6016}:6006"
     volumes:
