@@ -97,7 +97,7 @@ export function mayDoLine(task: Pick<TaskView, "suggestedGrants" | "grantedTools
   const pausing = [...new Set([...task.suggestedGrants, ...task.grantedTools])].filter(
     requiresApproval,
   );
-  if (pausing.length === 0) return "reads only";
+  if (pausing.length === 0) return "never writes without asking";
   const free = pausing.filter((t) => granted.has(t)).length;
   const noun = pausing.every(isGatedTool) ? "write" : "action";
   if (free === pausing.length) return `${noun}s without asking`;

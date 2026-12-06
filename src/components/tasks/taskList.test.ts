@@ -73,9 +73,13 @@ describe("scheduleInWords", () => {
 });
 
 describe("mayDoLine", () => {
-  it("reads only when nothing declared or granted pauses", () => {
-    expect(mayDoLine({ suggestedGrants: [], grantedTools: [] })).toBe("reads only");
-    expect(mayDoLine({ suggestedGrants: ["run_sql"], grantedTools: [] })).toBe("reads only");
+  it("never writes without asking when nothing declared or granted pauses", () => {
+    expect(mayDoLine({ suggestedGrants: [], grantedTools: [] })).toBe(
+      "never writes without asking",
+    );
+    expect(mayDoLine({ suggestedGrants: ["run_sql"], grantedTools: [] })).toBe(
+      "never writes without asking",
+    );
   });
   it("asks before each write when none is granted", () => {
     expect(mayDoLine({ suggestedGrants: ["log_expense"], grantedTools: [] })).toBe(
@@ -105,10 +109,10 @@ describe("mayDoLine", () => {
 describe("metaLine", () => {
   it("shows the next run when on, and only Run now when off", () => {
     expect(metaLine(task({ enabled: true }), "Mon 7 Dec")).toBe(
-      "the 1st of the month at 09:00 · next Mon 7 Dec · reads only",
+      "the 1st of the month at 09:00 · next Mon 7 Dec · never writes without asking",
     );
     expect(metaLine(task(), null)).toBe(
-      "the 1st of the month at 09:00 · off, only Run now · reads only",
+      "the 1st of the month at 09:00 · off, only Run now · never writes without asking",
     );
   });
 });

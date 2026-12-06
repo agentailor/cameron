@@ -73,7 +73,7 @@ thread until the owner sends), then removes the param with `replaceState`
   is not seen.
 - **A row's meta line** is the schedule in words (`scheduleInWords`, common cron shapes, else the
   cron as written; the cron and zone are in its tooltip), the next run or "off, only Run now",
-  and what it may do unasked (`mayDoLine`, `src/components/tasks/taskList.ts`): "reads only" when
+  and what it may do unasked (`mayDoLine`, `src/components/tasks/taskList.ts`): "never writes without asking" when
   nothing it declares or is granted pauses, "asks before each write" (or "action" with a
   connected server's tools), "asks before some …", or "… without asking" once every one is
   granted. It reads the declared tools and the grants, so a write the brief never declared still
