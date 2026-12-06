@@ -5,7 +5,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock, Loader2, Mail, MessageCircle, Undo2 } from "lucide-react";
 import { ACTIVITY_QUERY_KEY, fetchActivity } from "@/lib/activity/client";
 import { groupByDay, timeLabel } from "@/lib/activity/days";
-import { ALLOWANCE_WORDS } from "@/lib/activity/view";
+import { ALLOWANCE_WORDS, type ActivityFilter } from "@/lib/activity/view";
 import { TASKS_QUERY_KEY, removeWriteRecord, undoWriteById } from "@/lib/tasks/client";
 import { plainSummary } from "@/components/home/homeView";
 import { RUN_STATUS, Status, monoLabel, panelRow } from "@/components/ui/panel";
@@ -218,9 +218,26 @@ function RunRow({ run, timeZone }: { run: ActivityRun; timeZone: string }) {
   );
 }
 
-export function ActivityView() {
-  const [source, setSource] = useState<ActivitySource>("all");
-  const [changesOnly, setChangesOnly] = useState(false);
+/** Keeps the address in step with the filter, so a link or a reload opens the same view. */
+function showFilter(source: ActivitySource, changesOnly: boolean) {
+  const params = new URLSearchParams();
+  if (source !== "all") params.set("source", source);
+  if (changesOnly) params.set("changes", "true");
+  const query = params.toString();
+  window.history.replaceState(null, "", query ? `/activity?${query}` : "/activity");
+}
+
+export function ActivityView({ initial }: { initial: ActivityFilter }) {
+  const [source, setSourceState] = useState<ActivitySource>(initial.source);
+  const [changesOnly, setChangesOnlyState] = useState(initial.changesOnly);
+  const setSource = (next: ActivitySource) => {
+    setSourceState(next);
+    showFilter(next, changesOnly);
+  };
+  const setChangesOnly = (next: boolean) => {
+    setChangesOnlyState(next);
+    showFilter(source, next);
+  };
   const { data, isLoading, isError, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useInfiniteQuery({
       queryKey: [...ACTIVITY_QUERY_KEY, source, changesOnly],
