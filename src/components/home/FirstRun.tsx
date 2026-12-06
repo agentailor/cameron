@@ -10,7 +10,7 @@ import { DEFAULT_CURRENCY } from "@/lib/config/catalog";
 import { currencyFromLocale, zoneFromBrowser } from "@/lib/firstRun/browserDefaults";
 import { GET_STARTED_MESSAGE } from "@/lib/chat/starter";
 import type { ProviderInfo } from "@/services/chatService";
-import type { FirstRunStep } from "@/lib/firstRun/steps";
+import { settingsFraming, type FirstRunStep, type SettingsFraming } from "@/lib/firstRun/steps";
 import type { SendMessage } from "./ChatHero";
 
 /** What a new install needs before it can chat, one step at a time. See docs/UI.md. */
@@ -185,7 +185,13 @@ const FromBrowser = () => (
 const zones = () =>
   typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
 
-const SettingsStep = () => {
+const SettingsStep = ({
+  framing,
+  storedCurrency,
+}: {
+  framing: SettingsFraming;
+  storedCurrency: string | null;
+}) => {
   const queryClient = useQueryClient();
   // Read in the browser, after Home's data loaded, so server and client never disagree.
   const [guess] = useState(() => {
@@ -195,7 +201,7 @@ const SettingsStep = () => {
       timezone: zoneFromBrowser(opts.timeZone),
     };
   });
-  const [currency, setCurrency] = useState(guess.currency);
+  const [currency, setCurrency] = useState(storedCurrency ?? guess.currency);
   const [timezone, setTimezone] = useState(guess.timezone);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -228,11 +234,8 @@ const SettingsStep = () => {
 
   return (
     <>
-      <Progress index={1} />
-      <Heading title="Currency and time zone">
-        Cameron uses them for amounts that don&apos;t name a currency, today&apos;s date and when
-        your tasks run. You can change both later in Settings.
-      </Heading>
+      {framing.progress && <Progress index={1} />}
+      <Heading title={framing.title}>{framing.intro}</Heading>
       <form onSubmit={submit} className="space-y-5">
         <div className="space-y-1.5">
           <label htmlFor="first-run-currency" className={fieldLabel}>
@@ -248,7 +251,9 @@ const SettingsStep = () => {
               spellCheck={false}
               className={`${field} max-w-[200px] font-mono`}
             />
-            {currency.trim().toUpperCase() === guess.currency && <FromBrowser />}
+            {storedCurrency === null && currency.trim().toUpperCase() === guess.currency && (
+              <FromBrowser />
+            )}
           </div>
           <p className="text-muted-foreground m-0 text-xs">A three-letter code, like EUR.</p>
         </div>
@@ -297,10 +302,27 @@ const SettingsStep = () => {
 };
 
 /** The next missing step, centred where the chat hero would be. */
-export const FirstRun = ({ step }: { step: Exclude<FirstRunStep, "done"> }) => (
+export const FirstRun = ({
+  step,
+  hasData,
+  timezoneSet,
+  currency,
+}: {
+  step: Exclude<FirstRunStep, "done">;
+  hasData: boolean;
+  timezoneSet: boolean;
+  currency: string | null;
+}) => (
   <div className="flex flex-1 items-center justify-center overflow-y-auto">
     <div className="w-full max-w-xl px-4 py-8">
-      {step === "model" ? <ModelStep /> : <SettingsStep />}
+      {step === "model" ? (
+        <ModelStep />
+      ) : (
+        <SettingsStep
+          framing={settingsFraming({ hasData, timezoneSet })}
+          storedCurrency={currency}
+        />
+      )}
     </div>
   </div>
 );

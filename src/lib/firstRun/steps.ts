@@ -25,4 +25,37 @@ export function hasData(counts: { transactions: number; chats: number }): boolea
 export interface FirstRunState {
   step: FirstRunStep;
   hasData: boolean;
+  /** Whether the owner chose a time zone (else the server's zone is in use). */
+  timezoneSet: boolean;
+  /** The owner's own currency, or null while unset (so a form never overwrites it with a guess). */
+  currency: string | null;
+}
+
+export interface SettingsFraming {
+  /** The "Step 2 of 2" bar: only for an install with nothing in it yet. */
+  progress: boolean;
+  title: string;
+  intro: string;
+}
+
+/** An install with data is confirming two settings, not setting up: no progress, no step count. */
+export function settingsFraming(state: {
+  hasData: boolean;
+  timezoneSet: boolean;
+}): SettingsFraming {
+  if (!state.hasData) {
+    return {
+      progress: true,
+      title: "Currency and time zone",
+      intro:
+        "Cameron uses them for amounts that don't name a currency, today's date and when your tasks run. You can change both later in Settings.",
+    };
+  }
+  return {
+    progress: false,
+    title: "Confirm your currency and time zone",
+    intro:
+      "Cameron needs them for amounts and dates." +
+      (state.timezoneSet ? "" : " Until now it has used the server's time zone."),
+  };
 }

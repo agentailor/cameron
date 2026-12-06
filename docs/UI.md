@@ -195,7 +195,11 @@ and settings lands straight on Home. A run, a paused run or an enabled task skip
   prefilled value carries a "from your browser" pill, placed outside its `<label>` so the label
   stays the field's name; it goes away when the value is edited. Each value is written through
   `PUT /api/config` (`writeOwnerSetting`), so an invalid value is refused and nothing is written,
-  and the owner's choice shows as set on `/settings/general`.
+  and the owner's choice shows as set on `/settings/general`. The currency is written first, so if
+  the time zone is then refused the currency stays saved. **With data** (`hasData`, e.g. an install
+  from before time zones existed) the same form has no progress bar and no step count, is prefilled with the currency already chosen (never overwritten by the browser's guess), is titled
+  "Confirm your currency and time zone", and says the server's zone was used until now only when
+  the zone is unset (`settingsFraming`, pure).
 - **Amber** is the primary button, a two-segment progress bar (the current step and those before
   it) and the chosen provider card. Nothing else.
 - **"No data yet"** is no transaction and no chat thread (`hasData`). Task runs, memories and

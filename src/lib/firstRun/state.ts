@@ -13,12 +13,15 @@ export async function readFirstRun(): Promise<FirstRunState> {
     threadRepo.list({ limit: 1 }),
   ]);
   const isSet = (key: string) => settings.some((s) => s.key === key && s.isSet);
+  const timezoneSet = isSet("timezone");
   return {
     step: nextStep({
       modelConfigured: model !== null,
       currencySet: isSet("currency"),
-      timezoneSet: isSet("timezone"),
+      timezoneSet,
     }),
+    timezoneSet,
+    currency: settings.find((s) => s.key === "currency" && s.isSet)?.value ?? null,
     hasData: hasData({ transactions: transactions.rows.length, chats: chats.rows.length }),
   };
 }

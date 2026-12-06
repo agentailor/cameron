@@ -253,7 +253,15 @@ export const Home = ({ onSend, isSending, isConfigured, starter }: EmptyThreadPr
   if (isPending || firstRun.isPending) return <div className="flex-1" />;
   if (!showsTasks(data)) {
     const state = firstRun.data;
-    if (state && state.step !== "done") return <FirstRun step={state.step} />;
+    if (state && state.step !== "done")
+      return (
+        <FirstRun
+          step={state.step}
+          hasData={state.hasData}
+          timezoneSet={state.timezoneSet}
+          currency={state.currency}
+        />
+      );
     if (state && !state.hasData) {
       return (
         <GetStarted

@@ -11,6 +11,12 @@ export const FirstRunResponse = z
     hasData: z.boolean().openapi({
       description: "Whether there is any transaction or chat yet",
     }),
+    currency: z.string().nullable().openapi({
+      description: "The currency the owner chose, or null while it is a fallback",
+    }),
+    timezoneSet: z.boolean().openapi({
+      description: "Whether the owner chose a time zone, not the server's fallback",
+    }),
   })
   .openapi("FirstRun");
 
