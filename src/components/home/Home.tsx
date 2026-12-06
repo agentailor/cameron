@@ -232,7 +232,7 @@ const DateLine = ({ header }: { header: HomeHeader }) => (
   </header>
 );
 
-export const Home = ({ onSend, isSending, isConfigured }: EmptyThreadProps) => {
+export const Home = ({ onSend, isSending, isConfigured, starter }: EmptyThreadProps) => {
   // Same query as the header's count, so the two never disagree.
   const { data, isPending } = useQuery({
     queryKey: HOME_QUERY_KEY,
@@ -243,7 +243,14 @@ export const Home = ({ onSend, isSending, isConfigured }: EmptyThreadProps) => {
   // Blank while loading rather than flashing the hero; on an error, the hero.
   if (isPending) return <div className="flex-1" />;
   if (!showsTasks(data)) {
-    return <ChatHero onSend={onSend} isSending={isSending} isConfigured={isConfigured} />;
+    return (
+      <ChatHero
+        onSend={onSend}
+        isSending={isSending}
+        isConfigured={isConfigured}
+        starter={starter}
+      />
+    );
   }
   const home = data!;
 
@@ -269,7 +276,7 @@ export const Home = ({ onSend, isSending, isConfigured }: EmptyThreadProps) => {
         <div className="mx-auto max-w-[1040px]">
           {isConfigured ? (
             <>
-              <MessageInput onSendMessage={onSend} isLoading={isSending} />
+              <MessageInput onSendMessage={onSend} isLoading={isSending} initialText={starter} />
               {/* Off on phones: the panels need the height. */}
               <div className="mt-3 hidden sm:block">
                 <ExamplePrompts onSend={onSend} />

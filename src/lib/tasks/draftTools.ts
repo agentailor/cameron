@@ -31,6 +31,10 @@ export interface DraftTool {
 export interface ToolProblem {
   field: "tools";
   message: string;
+  /** What is wrong, structured, for a page that words it itself. */
+  tool: string;
+  reason: "unknown" | "off" | "signed_out";
+  server?: string;
 }
 
 const BUILT_IN = new Set<string>([...GATED_TOOL_NAMES, ...UNGATED_TOOL_NAMES]);
@@ -54,6 +58,8 @@ export function checkDraftTools(
       problems.push({
         field: "tools",
         message: `"${name}" isn't a tool Cameron or a connected server has. Use the exact name load_tools gives.`,
+        tool: name,
+        reason: "unknown",
       });
       continue;
     }
@@ -62,11 +68,17 @@ export function checkDraftTools(
       problems.push({
         field: "tools",
         message: `"${name}" is on ${server.name}, which is turned off. The owner can turn it on in Connections.`,
+        tool: name,
+        reason: "off",
+        server: server.name,
       });
     } else if (!server.signedIn) {
       problems.push({
         field: "tools",
         message: `"${name}" needs ${server.name} signed in, and it isn't. The owner can sign in on Connections.`,
+        tool: name,
+        reason: "signed_out",
+        server: server.name,
       });
     }
   }
@@ -74,6 +86,18 @@ export function checkDraftTools(
     .filter((t) => t.pauses && isGrantableIn("task", t.name))
     .map((t) => t.name);
   return { tools, problems, suggestedGrants };
+}
+
+/** What a task still needs, in the owner's words, one line per cause. */
+export function needsOf(problems: readonly ToolProblem[]): string[] {
+  const lines = problems.map((p) =>
+    p.reason === "off"
+      ? `${p.server} turned on`
+      : p.reason === "signed_out"
+        ? `${p.server} signed in`
+        : `a connected server with ${p.tool}`,
+  );
+  return [...new Set(lines)];
 }
 
 /** A server's tools as prefixed names, from its catalog. */

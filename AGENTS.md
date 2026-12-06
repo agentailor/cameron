@@ -415,6 +415,16 @@ LangChain.
   lock. The loop starts in `instrumentation.node.ts`, one scheduler per process on `globalThis`.
 - **A reloaded paused run shows its approval card**: `fetchThreadHistory` rebuilds
   `pendingToolCallIds` from the checkpoint's pending interrupt. Before, only the live stream had them.
+- **`/tasks` is Your tasks (rows, On/Off/All filters) plus Recommended (tiles)** (v11, pure logic in
+  `src/components/tasks/taskList.ts`): the `tasks/` files are shown as **Recommended**
+  (`origin: "built-in"` stays in code, API and the agent's `list_tasks`) and a tile's Turn on
+  joins it to Your tasks: _joined = a `task_setting` row exists_ (`TaskView.joined`), so it stays
+  when switched off. `TaskView.needs` is what its declared tools still need (`checkDraftTools` +
+  `needsOf`, saved catalogs only; unreadable servers just leave it empty); Turn on stays allowed.
+  The primary button opens `/?starter=new-task`: the new-chat screen fills the box from a closed
+  list of starters (`src/lib/chat/starter.ts`), strips the param with `replaceState` and sends
+  nothing. `list_tasks` reports `enabled` (on its schedule; off, only Run now) and `nextRun` is
+  null while off. See [docs/TASKS.md](docs/TASKS.md#on-the-tasks-page), [docs/UI.md](docs/UI.md#tasks).
 - **Limits** (runs at once; timeout and retries, globally on `/settings/limits`, per task on `/tasks`) are set there and
   read per run. The global ones are `config` keys kept **out of the agent's catalog**, like the model
   settings. A run gets the attempt's abort signal; a retry or recovery continues the same thread

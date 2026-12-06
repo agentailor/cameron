@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkDraftTools, draftServersOf, nextRuns, type DraftServer } from "./draftTools";
+import { checkDraftTools, draftServersOf, needsOf, nextRuns, type DraftServer } from "./draftTools";
 
 const gmail: DraftServer = {
   name: "gmail",
@@ -66,5 +66,27 @@ describe("draftServersOf", () => {
     expect(checkDraftTools(["drive_list_files"], servers).problems[0].message).toContain(
       "signed in",
     );
+  });
+});
+
+describe("needsOf", () => {
+  it("words what a task still needs, once per cause", () => {
+    const off = { ...gmail, enabled: false };
+    const signedOut = { name: "drive", enabled: true, signedIn: false, tools: ["drive_list"] };
+    const { problems } = checkDraftTools(
+      ["gmail_get_message", "gmail_search_threads", "drive_list", "nope_tool", "log_expense"],
+      [off, signedOut],
+    );
+    expect(needsOf(problems)).toEqual([
+      "gmail turned on",
+      "drive signed in",
+      "a connected server with nope_tool",
+    ]);
+  });
+
+  it("is empty when every tool is available", () => {
+    expect(
+      needsOf(checkDraftTools(["log_expense", "gmail_get_message"], [gmail]).problems),
+    ).toEqual([]);
   });
 });

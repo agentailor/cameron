@@ -16,6 +16,8 @@ export interface EmptyThreadProps {
   onSend: SendMessage;
   isSending: boolean;
   isConfigured: boolean;
+  /** Text a link asked the message box to start with. */
+  starter?: string;
 }
 
 interface ThreadProps {

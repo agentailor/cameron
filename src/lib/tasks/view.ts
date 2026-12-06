@@ -20,6 +20,7 @@ export function toTaskView(
   now: Date,
   grantedTools: string[] = [],
   runCount = 0,
+  needs: string[] = [],
 ): TaskView {
   const enabled = setting?.enabled ?? false;
   const zone = task.timezone ?? timezone;
@@ -40,6 +41,9 @@ export function toTaskView(
     emailSummary: setting?.emailSummary ?? false,
     origin: task.origin ?? "built-in",
     runCount,
+    // A recommended task joins the owner's once a setting exists: only turning it on creates one.
+    joined: setting !== undefined,
+    needs,
   };
 }
 

@@ -170,6 +170,24 @@ The write counts come from `task_run_write`, reading only each row's source and 
 `ok` / `error` fields (`outlinesForRuns`), counted by `countWrites` with the run page's own
 failure rule (`failureOf`).
 
+## Tasks
+
+`/tasks` (`src/components/tasks/TasksView.tsx`): a `PageBar` whose action is the primary button
+**New task in a chat**, then **Waiting for you** (paused runs), **Your tasks**, **Recommended**
+and **All runs** (`#runs`; Home and the "All runs →" link in Your tasks point there).
+
+- **Your tasks** are rows (`panelRow`): title, "· recommended" for a joined shipped task, a "N
+  waiting" pill, the description, a meta line (schedule in words · next run, or "off, only Run
+  now" · what it may do unasked), then the quiet controls (limits, summary email, Edit, Delete,
+  grants), with Run now and the switch on the right. A group of pills filters All / On / Off,
+  each with its count; an empty filter says "No tasks here. Turn on a recommended one below, or
+  describe one in a chat." Grouping, filters and wording are pure, in `taskList.ts`.
+- **Recommended** are soft tinted tiles (`bg-surface-warm`, not amber: amber is decisions and the
+  primary button): title, description, schedule in words, **Turn on**, and a "Needs …" line when
+  its tools aren't available. Turning one on moves it into Your tasks. Details:
+  [TASKS.md](TASKS.md#on-the-tasks-page).
+- **Tasks are created in chat only** (`validate_task` → `create_task`): there is no form.
+
 ## The run page
 
 `/tasks/runs/<id>` (`src/components/tasks/RunView.tsx`): a `PageBar` with the task, trigger and

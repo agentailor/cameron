@@ -4,6 +4,8 @@ import { defaultTimezone, listTasks } from "@/lib/tasks/registry";
 import { readGlobalLimits, writeGlobalLimits } from "@/lib/tasks/settings";
 import { MAX_OWN_TASKS } from "@/lib/tasks/ownTasks";
 import { toLimitsView, toRunView, toTaskView } from "@/lib/tasks/view";
+import { checkDraftTools, needsOf } from "@/lib/tasks/draftTools";
+import { loadDraftServers } from "@/lib/tasks/validateDraft";
 import * as grantRepo from "@/lib/repositories/toolGrantRepository";
 import type { TasksResponse } from "@/types/task";
 import { SetTaskLimitsRequest, firstIssue } from "./schema";
@@ -29,9 +31,24 @@ export async function GET() {
     const grants = await Promise.all(
       tasks.map((t) => grantRepo.listTools({ kind: "task", id: t.name })),
     );
+    // What a shipped task's declared tools still need, from the saved catalogs: connects to nothing.
+    // Unreadable servers (say a changed secret key) only leave the "needs" lines out.
+    const servers = await loadDraftServers().catch(() => null);
+    const needsOfTask = (t: (typeof tasks)[number]) =>
+      t.origin === "built-in" && servers
+        ? needsOf(checkDraftTools(t.tools ?? [], servers).problems)
+        : [];
     const body: TasksResponse = {
       tasks: tasks.map((t, i) =>
-        toTaskView(t, byName.get(t.name), zone, now, grants[i], runCounts.get(t.name) ?? 0),
+        toTaskView(
+          t,
+          byName.get(t.name),
+          zone,
+          now,
+          grants[i],
+          runCounts.get(t.name) ?? 0,
+          needsOfTask(t),
+        ),
       ),
       runs: runs.map(toRunView),
       limits: toLimitsView(global),
