@@ -90,6 +90,25 @@ export async function resetToFixture(): Promise<void> {
   await seed(DATABASE.url, { withCsv: false });
 }
 
+/** A new owner's ledger: the fixture's transactions and categories removed, nothing else. */
+export async function emptyLedger(): Promise<void> {
+  assertEvalDatabase();
+  await withClient((c) =>
+    c.query(`TRUNCATE TABLE ${SEEDED_TABLES.join(", ")} RESTART IDENTITY CASCADE`),
+  );
+}
+
+/** The `description` of every manually logged row (source 'manual'): where a sync's ids live. */
+export async function manualDescriptions(): Promise<(string | null)[]> {
+  assertEvalDatabase();
+  return withClient(async (c) => {
+    const { rows } = await c.query<{ description: string | null }>(
+      "SELECT description FROM transaction WHERE source = 'manual' ORDER BY created_at, id",
+    );
+    return rows.map((r) => r.description);
+  });
+}
+
 /** Count rows in a seeded table. The only way to prove what a run actually wrote. */
 export async function countRows(table: CountableTable): Promise<number> {
   assertEvalDatabase();

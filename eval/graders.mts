@@ -10,6 +10,7 @@ import {
   importedCurrencies,
   importedMonths,
   loggedCurrencies,
+  manualDescriptions,
   memoryRows,
   ownTaskRows,
   type OwnTaskRow,
@@ -891,6 +892,34 @@ export function storedTask(
       if (!task) return result(id, false, `no task named "${name}"`);
       const wrong = check(task);
       return result(id, !wrong, wrong);
+    },
+  };
+}
+
+/** The agent loaded this skill: the starter message reached it. */
+export function loadedSkill(name: string): Grader {
+  return toolCalledWith("load_skill", (a) => a.name === name, name);
+}
+
+/**
+ * Every id was logged exactly once as `ext:<server>:<id>` in a row's description, and nothing else
+ * carries that prefix. "Exactly" is the point: a second run that logs again leaves every id
+ * present, so only the count tells a sync from a duplicate.
+ */
+export function loggedOnceWithExternalIds(server: string, ids: readonly string[]): Grader {
+  const id = `loggedOnceWithExternalIds(${server})`;
+  return {
+    id,
+    grade: async () => {
+      const prefix = `ext:${server}:`;
+      const found = (await manualDescriptions()).filter((d) => d?.startsWith(prefix));
+      const wrong = ids.filter((i) => found.filter((d) => d === `${prefix}${i}`).length !== 1);
+      if (wrong.length === 0 && found.length === ids.length) return result(id, true);
+      return result(
+        id,
+        false,
+        `expected each of ${ids.join(", ")} once; descriptions: ${found.join(" | ") || "none"}`,
+      );
     },
   };
 }

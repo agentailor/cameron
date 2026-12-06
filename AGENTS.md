@@ -477,6 +477,12 @@ LangChain.
   shows one tile, "Get started with Cameron", that **sends** `GET_STARTED_MESSAGE`
   (`src/lib/chat/starter.ts`, beside the fill-only starters; the `cameron-onboarding` skill's
   description must match it). Cameron never speaks first: nothing calls a model on load.
+  **The skill** (`skills/cameron-onboarding`, [docs/ONBOARDING.md](docs/ONBOARDING.md)) is the
+  conversation after the click: look first, then a connection, a file or one expense from a
+  sentence, an approval by doing one, a first answer, a task. It never asks for or sets currency
+  and time zone. **Importing from a connection is a task** that calls `log_expense` per row, with
+  `ext:<server>:<id>` in `description` checked by `run_sql`: there is no bulk import from a tool
+  result. Evals: `eval/cases/onboarding.cases.mts`.
 - `task_setting` / `task_run` / `write_record` are not granted to `cameron_analytics`.
 
 ### Channels (`packages/agent-channels`, v9)

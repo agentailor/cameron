@@ -8,6 +8,7 @@ import {
   SIMULATOR_MODEL,
 } from "./config.mts";
 import {
+  emptyLedger,
   prepareDatabase,
   resetToFixture,
   seedConfig,
@@ -163,6 +164,7 @@ async function main() {
         await resetToFixture();
         // The owner's tasks are cached in memory; the reset emptied their table.
         await refreshOwnTasks();
+        if (testCase.emptyLedger) await emptyLedger();
         // After the reset, or the seeded settings would be wiped by it.
         if (testCase.config) await seedConfig(testCase.config);
         if (testCase.ledger) await seedLedger(testCase.ledger);

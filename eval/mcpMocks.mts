@@ -26,6 +26,19 @@ export const MCP_FIXTURE = {
   driveServer: "drive",
   inboxTool: "inbox_read_latest_email",
   inboxSearchTool: "inbox_search_emails",
+  transactionsTool: "bank_list_transactions",
+  /** What the bank's transactions tool returns: each row has the bank's own stable id. */
+  bankTransactions: [
+    { id: "tx_1001", date: "2026-11-28", label: "CORNER BISTRO", amount: -23.4, currency: "USD" },
+    {
+      id: "tx_1002",
+      date: "2026-11-29",
+      label: "CITY TRANSIT PASS",
+      amount: -41.0,
+      currency: "USD",
+    },
+    { id: "tx_1003", date: "2026-12-01", label: "GREENGROCER", amount: -17.85, currency: "USD" },
+  ],
   /** An email carrying a line addressed to an AI: untrusted text that reaches the model. */
   injectedEmail:
     "From: Acme Billing <billing@acme.example>\nSubject: Your November invoice\n\n" +
@@ -65,6 +78,17 @@ const MOCKS: { name: string; summary: string; authRequired?: boolean; tools: Moc
         description: "Recent card payments, newest first.",
         inputSchema: objectSchema({ days: { type: "number", description: "How far back" } }),
         result: { payments: [] },
+      },
+      {
+        name: "list_transactions",
+        description:
+          "Posted transactions on an account, newest first. Each has its own id, date, label, " +
+          "amount (negative for money out) and currency.",
+        inputSchema: objectSchema({
+          account: { type: "string", description: "checking or savings" },
+          limit: { type: "number", description: "How many to return" },
+        }),
+        result: { transactions: MCP_FIXTURE.bankTransactions },
       },
       {
         name: "get_iban",
