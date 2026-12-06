@@ -299,6 +299,8 @@ export const taskRuns = pgTable(
     uniqueIndex("task_run_source_ref_key")
       .on(table.sourceKind, table.taskName, table.sourceRef)
       .where(sql`${table.sourceRef} IS NOT NULL`),
+    // Activity pages runs by time.
+    index("task_run_started_at_idx").on(table.startedAt, table.id),
   ],
 );
 

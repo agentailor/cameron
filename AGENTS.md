@@ -445,12 +445,25 @@ LangChain.
   its records (no FK on `thread_id`). A finished run's transcript can be deleted from its page
   (`DELETE …/thread`, both stores; the run keeps its record and `thread_deleted_at`). See
   [docs/TASKS.md](docs/TASKS.md#what-a-run-wrote).
+- **Activity (`/activity`) is every write and run, newest first** (v11,
+  `src/components/activity/`, `GET /api/activity`, [docs/UI.md](docs/UI.md#activity)): writes from
+  `write_record` and runs from `task_run`, merged by time and grouped by day in `ownerTimezone()`.
+  **Only writes that succeeded are listed** (`succeeded()` in `src/lib/activity/view.ts`, the
+  same rule as `failureOf`; `writeRecordRepository.listActivity` mirrors it in SQL so a page never
+  comes up short): a refused or failed gated call is recorded but changed nothing. **One cursor
+  on `(time, kind, id)`** (`src/lib/activity/cursor.ts`): `boundFor` turns it into each source's
+  own bound (a kind that sorts below the cursor's keeps the same instant), `mergePage` takes the
+  first `limit` of both and `activityPage` (`page.ts`) ties them together; never an offset.
+  "Only changes to my data" = the writes, memory writes included, and no runs. **Remove** deletes
+  one record (`DELETE /api/writes/{id}`, `removeWriteRecord`): it reads the file keys first, then
+  `releaseFiles`, and never touches what the record wrote. Migration `0028` adds
+  `task_run(started_at, id)`.
 - **Home (`/`) leads with what needs the owner** (`src/components/home/`, `GET /api/home`,
   [docs/UI.md](docs/UI.md#home)): a greeting and date line computed server-side in the owner's
   zone (`homeHeaderOf`; the response's `timezone` formats every time), every paused run as a tile
   (first **Review** in amber, the rest **Open**) with an amount only when `pendingAmountOf` can
   derive it from the pending expense calls' own `amount` + `currency` (income never counts), "Since you were away"
-  (the latest runs, **All activity →** `/tasks#runs`), Coming up, and the message box; with no
+  (the latest runs, **All activity →** `/activity`), Coming up, and the message box; with no
   run and no task on, it is the chat hero. The model is a chip on the composer linking to
   `/settings/model` (no switcher, nothing in the sidebar). A run's summary there is `task_run.summary` (migration `0017_task_run_summary`), saved
   where the run settles, so Home reads no checkpoint.
@@ -618,12 +631,12 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
 - **App shell** (`src/app/(app)/layout.tsx` → `src/components/shell/`, full detail in
   [docs/UI.md](docs/UI.md)): every app page shares one `AppShell`, so the sidebar and header
   persist across navigation (the `(app)` group adds no URL segment). **The header carries
-  app-level navigation**: the mark, the Home (`/`, also active on `/thread/*`) and Tasks tabs, the
+  app-level navigation**: the mark, the Home (`/`, also active on `/thread/*`), Activity (`/activity`) and Tasks tabs, the
   needs-you count (every paused run from `/api/home`, Home's own query, linking to Home), the Settings link
   (one page, a section per URL: `/settings/general`, `model`, `connections`, `email`, `memory`, and
   under Advanced `capabilities`, `limits`, `redaction`; the old page URLs redirect;
   registry `src/lib/settings/sections.ts`, [docs/UI.md](docs/UI.md#settings))
-  and the status spot. **The sidebar is the chat list only.** Because the shell no longer remounts,
+  (no status dot or "local" label). **The sidebar is the chat list only.** Because the shell no longer remounts,
   the mobile overlay is closed on every pathname change.
 - **Page primitives** (`src/components/ui/panel.tsx`, borderless since v11, full detail in
   [docs/UI.md](docs/UI.md#the-page-style)): a border or fill means a separate thing you act on;
@@ -1054,7 +1067,7 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#deleting-files)). References: every thread's latest
   checkpoint (read with `threadStateText()` in `agent/memory.ts`), `document.file_key`,
   `write_record` args/results/`before` (every origin), `task_run.summary`, memories; a key counts as referenced when its
-  UUID appears anywhere in them. Each deletion path (a chat, a run's transcript, a task,
+  UUID appears anywhere in them. Each deletion path (a chat, a run's transcript, a task, a record removed from Activity,
   `delete_transaction`, a run write's undo) reads the keys of what it deletes **before**, deletes
   from the database, then calls `releaseFiles(keys)`: detached, one at a time, best effort, never
   failing the owner's action. When unsure, keep: an orphan is fine, a dangling reference is not.

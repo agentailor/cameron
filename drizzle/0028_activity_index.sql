@@ -1,0 +1,1 @@
+CREATE INDEX "task_run_started_at_idx" ON "task_run" USING btree ("started_at","id");

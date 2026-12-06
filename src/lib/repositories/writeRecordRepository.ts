@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import db from "@/lib/database/db";
-import { writeRecords } from "@/lib/database/schema";
+import { taskRuns, threads, writeRecords } from "@/lib/database/schema";
 import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
+import type { ActivityWriteRow } from "@/types/activity";
+import type { Bound } from "@/lib/activity/cursor";
 import type {
   NewWriteRecord,
   UndoTarget,
@@ -118,5 +120,74 @@ export async function outlinesForRuns(runIds: string[]): Promise<WriteRecordOutl
     runId: r.runId ?? "",
     allowance: r.allowance as WriteAllowance,
     result: { ok: r.ok ?? undefined, error: r.error ?? undefined },
+  }));
+}
+
+/** Deletes one record (not what it wrote). False when there is none. */
+export async function remove(id: string): Promise<boolean> {
+  const rows = await db
+    .delete(writeRecords)
+    .where(eq(writeRecords.id, id))
+    .returning({ id: writeRecords.id });
+  return rows.length > 0;
+}
+
+/**
+ * A write that changed something: the tool didn't report `ok: false` or an `error` code. The same
+ * rule as `succeeded()` in `lib/activity/view.ts`; a record with no result counts as succeeded.
+ */
+const succeededSql = sql`NOT (
+  coalesce(${writeRecords.result} -> 'ok' = 'false'::jsonb, false)
+  OR coalesce(jsonb_typeof(${writeRecords.result} -> 'error') = 'string', false)
+)`;
+
+function boundSql(bound: Bound | null): SQL | undefined {
+  if (!bound) return undefined;
+  const at = toColumnTimestamp(bound.at)!;
+  if (bound.mode === "lt") return lt(writeRecords.createdAt, at);
+  if (bound.mode === "lte") return lte(writeRecords.createdAt, at);
+  return or(
+    lt(writeRecords.createdAt, at),
+    and(eq(writeRecords.createdAt, at), lt(writeRecords.id, bound.id)),
+  );
+}
+
+/**
+ * The Activity page's writes: only those that succeeded, newest first by (time, id), after the
+ * bound, with the chat and run each names when they still exist. Uses the (created_at, id) and
+ * (origin, created_at, id) indexes.
+ */
+export async function listActivity(options: {
+  origins: WriteOrigin[];
+  bound: Bound | null;
+  limit: number;
+}): Promise<ActivityWriteRow[]> {
+  if (options.origins.length === 0) return [];
+  const rows = await db
+    .select({
+      write: writeRecords,
+      threadTitle: threads.title,
+      taskName: taskRuns.taskName,
+      sourceKind: taskRuns.sourceKind,
+    })
+    .from(writeRecords)
+    .leftJoin(threads, eq(threads.id, writeRecords.threadId))
+    .leftJoin(taskRuns, eq(taskRuns.id, writeRecords.runId))
+    .where(
+      and(
+        succeededSql,
+        options.origins.length < 3 ? inArray(writeRecords.origin, options.origins) : undefined,
+        boundSql(options.bound),
+      ),
+    )
+    .orderBy(desc(writeRecords.createdAt), desc(writeRecords.id))
+    .limit(options.limit);
+  return rows.map((r) => ({
+    record: toDomain(r.write),
+    thread: r.threadTitle === null ? null : { title: r.threadTitle },
+    run:
+      r.taskName === null
+        ? null
+        : { taskName: r.taskName, sourceKind: r.sourceKind as "task" | "channel" },
   }));
 }

@@ -10,8 +10,9 @@ place, and so new screens use one style instead of being restyled later.
 group only shares the layout; URLs are unchanged.
 
 - **The header carries app-level navigation**: the mark in an ink square, the **Home** and
-  **Tasks** tabs, the needs-you count, **Settings** and the status spot. Home is `/` and is active on
-  chat threads too; Tasks is `/tasks`.
+  **Activity** and **Tasks** tabs, the needs-you count and **Settings**. Home is `/` and is active
+  on chat threads too; Activity is `/activity`; Tasks is `/tasks`. Nothing follows the Settings
+  icon: there is no status dot or "local" label.
 - **The sidebar is the chat list only.** The old footer of page links moved into the header. A
   task run's thread is not a chat and isn't listed (docs/TASKS.md).
 - **Needs you** counts every paused task run, the only "waiting on the owner" the server knows
@@ -146,7 +147,7 @@ adopted with `replaceState`, and the same `Thread` shows the conversation with n
   last-seen time is written at most every five minutes and is per device, so any count would be
   a guess.
 - **Since you were away**: the latest five runs that aren't paused (not filtered by time), with
-  **All activity →** to `/tasks#runs` until an Activity page exists. Each shows its status, time, what it
+  **All activity →** to `/activity`. Each shows its status, time, what it
   wrote (`writesLine`: "wrote nothing", "3 written · 2 without asking", failures always named)
   and its summary, or a failed run's error. They link to the run page.
 - **Coming up** (with **Tasks →**): enabled tasks, soonest first, a date box and their next run; the number of tasks turned
@@ -169,6 +170,30 @@ page still reads the full report from the thread. Runs from before the column ha
 The write counts come from `write_record`, reading only each row's allowance and its result's
 `ok` / `error` fields (`outlinesForRuns`, gated writes only: memory writes aren't counted), counted by `countWrites` with the run page's own
 failure rule (`failureOf`).
+
+## Activity
+
+`/activity` lists everything Cameron did, wherever it started, newest first, under a mono heading
+per day (`Today · Sun 6 Dec`, `Yesterday · …`) in the owner's time zone (the response's
+`timezone`, not the browser's). `GET /api/activity` merges two sources by time and pages them with
+one cursor; the page loads 30 and **Show older** asks for the next (`useInfiniteQuery`).
+
+- **A write** (from `write_record`, only ones that succeeded: a refused or failed gated call is
+  recorded but not listed): the time, a source icon (chat, task, email), what happened in plain
+  words (`describeWrite`) with the amount beside it when the result honestly has one (a logged
+  expense's own `amount` and `currency`, never guessed), where it came from (a link to the chat or
+  the run, plain words when it is gone: "a chat that was deleted") and how it was allowed ("you
+  approved", "allowed without asking", "no approval needed" for the memory tools). **Undo** shows
+  where the closed catalog has one; an undone entry stays, struck through and muted, marked
+  "undone by you". **Remove** asks first ("only removes the record, not what Cameron wrote", and
+  that it can't be undone from here when an undo was still open), then deletes the record and
+  frees the uploads only it named.
+- **A run** (from `task_run`, any status): its title, status, and its saved summary or a failed
+  run's error, linking to the run page. A paused one carries the amber **Waiting for you** pill,
+  also a link. Amber means nothing else here.
+- **Filters**: where it started (All, Chats, Tasks, Email; a chat has no runs) and **Only changes
+  to my data**, which is the writes and no runs, memory writes included. Both are query
+  parameters of the same endpoint, so a page boundary never lands inside a filtered gap.
 
 ## Tasks
 

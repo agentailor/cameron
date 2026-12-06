@@ -146,8 +146,7 @@ const RecentRuns = ({ runs, timeZone }: { runs: HomeRun[]; timeZone: string }) =
     id="recent-runs"
     label="Since you were away"
     aside={
-      // Until the Activity page exists, the runs list is the whole record.
-      <Link href="/tasks#runs" className="hover:text-foreground">
+      <Link href="/activity" className="hover:text-foreground">
         All activity →
       </Link>
     }

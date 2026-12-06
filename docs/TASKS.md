@@ -279,6 +279,14 @@ record of every source), one row per write, shown on the run page as **Written b
   record when its transcript is deleted: they are the owner's audit trail of what Cameron did.
   A file a record names stays while it does ([ARCHITECTURE.md](ARCHITECTURE.md#deleting-files)).
   Deleting a task or an email run deletes its records with it (the foreign key cascades).
+- **The owner can remove a record** from the Activity page (`DELETE /api/writes/{id}`,
+  `removeWriteRecord` in `src/lib/activity/removeWrite.ts`): otherwise a deleted chat's receipt
+  files would be kept forever by the records that name them. It deletes the record only, never the
+  expense or memory it wrote, so a record that still had an undo can no longer be undone from the
+  app (the page says so before it asks to confirm). The route reads the record's file keys first,
+  deletes the row, then `releaseFiles(keys)`: a file nothing else references is freed, one a chat,
+  another record, a memory or a document still names is kept. An unknown id is `404 not_found`.
+  Nothing the agent can call reaches it.
 
 ### Undo
 

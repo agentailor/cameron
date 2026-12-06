@@ -30,11 +30,16 @@ function money(r: Obj): string {
 }
 
 /** One line in plain words. The result's values when it succeeded, else what was asked. */
-export function describeWrite(tool: string, args: unknown, result: unknown): string {
+export function describeWrite(
+  tool: string,
+  args: unknown,
+  result: unknown,
+  options: { amount?: boolean } = {},
+): string {
   const a = obj(args);
   const failed = failureOf(result) !== null;
   const v = failed ? a : { ...a, ...obj(result) };
-  const amount = money(v);
+  const amount = options.amount === false ? "" : money(v);
   // [done, tried]: a failed write must not read as done.
   const [done, tried, what] = ((): [string, string, string] => {
     switch (tool) {

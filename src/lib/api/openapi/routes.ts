@@ -23,6 +23,8 @@ import "@/app/api/tasks/runs/[id]/schema";
 import "@/app/api/tasks/runs/[id]/resume/schema";
 import "@/app/api/tasks/runs/[id]/writes/[writeId]/undo/schema";
 import "@/app/api/writes/[id]/undo/schema";
+import "@/app/api/writes/[id]/schema";
+import "@/app/api/activity/schema";
 import "@/app/api/tasks/runs/[id]/thread/schema";
 import "@/app/api/channels/email/schema";
 import "@/app/api/health/schema";
