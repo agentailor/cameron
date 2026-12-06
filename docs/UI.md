@@ -157,9 +157,10 @@ adopted with `replaceState`, and the same `Thread` shows the conversation with n
   "Choose a model" when none is set, linking to `/settings/model`. It is a link, not a switcher,
   and shows nothing until the settings have loaded. The sidebar has no model row.
 - **The fallback** (`showsTasks`): with no paused run, no run at all and no task turned on, Home
-  is today's chat hero (`ChatHero`), so a new owner sees what they always saw. Tasks that exist
-  but are all off don't count. While the data loads Home is blank, not the hero, so it doesn't
-  flash; an error shows the hero.
+  shows [first run](#first-run) while a step is missing, then, with no data yet, the **Get
+  started** tile, otherwise today's chat hero (`ChatHero`). Tasks that exist but are all off don't
+  count. While the data loads Home is blank, not the hero, so it doesn't flash; an error shows the
+  hero.
 
 **The summary is stored, not read from the thread.** Home would otherwise load a checkpoint per
 run on every poll. `task_run.summary` (migration `0017_task_run_summary`) is the run's last agent
@@ -170,6 +171,45 @@ page still reads the full report from the thread. Runs from before the column ha
 The write counts come from `write_record`, reading only each row's allowance and its result's
 `ok` / `error` fields (`outlinesForRuns`, gated writes only: memory writes aren't counted), counted by `countWrites` with the run page's own
 failure rule (`failureOf`).
+
+## First run
+
+What a new install needs before it can chat. The UI does only what Cameron can't do itself: sign
+in (`/sign-in`) and choose its model. There is **no wizard route and no "onboarded" flag**: Home's
+empty state renders the next missing step, derived from stored data by `GET /api/first-run`
+(`readFirstRun`, `src/lib/firstRun/`), so a refresh resumes and a stack that already has a model
+and settings lands straight on Home. A run, a paused run or an enabled task skips all of it.
+
+1. **No model** (`readModelSettings()` is null): **Step 1, model.**
+2. **Model set, `currency` or `timezone` not set by the owner** (`isSet`, the `get_config`
+   meaning): **Step 2, currency and time zone.**
+3. **Both done**: the normal Home.
+
+- **Step 1** has a card per provider (the chosen one is the soft amber `--decision`), a model
+  field, the base URL for an OpenAI-compatible endpoint, and the variable the provider reads,
+  named plainly. It saves through `useModelSettings`, the same hook and route as
+  `/settings/model`: one write path. **There is no key check**: the first message is the test, and
+  a bad key fails there with its variable named (`describeRunError`).
+- **Step 2** is prefilled from the browser: the time zone from `Intl`, the currency from the
+  locale's region (`currencyFromLocale`, a short list of regions, `USD` as the fallback). A
+  prefilled value carries a "from your browser" pill, placed outside its `<label>` so the label
+  stays the field's name; it goes away when the value is edited. Each value is written through
+  `PUT /api/config` (`writeOwnerSetting`), so an invalid value is refused and nothing is written,
+  and the owner's choice shows as set on `/settings/general`. The currency is written first, so if
+  the time zone is then refused the currency stays saved. **With data** (`hasData`, e.g. an install
+  from before time zones existed) the same form has no progress bar and no step count, is prefilled with the currency already chosen (never overwritten by the browser's guess), is titled
+  "Confirm your currency and time zone", and says the server's zone was used until now only when
+  the zone is unset (`settingsFraming`, pure).
+- **Amber** is the primary button, a two-segment progress bar (the current step and those before
+  it) and the chosen provider card. Nothing else.
+- **"No data yet"** is no transaction and no chat thread (`hasData`). Task runs, memories and
+  settings don't count (a stack with a run shows tasks instead). Home is then a greeting, one
+  tile, **Get started with Cameron**, which **sends** `GET_STARTED_MESSAGE` (unlike a `?starter=`
+  link, which only fills the box), and the message box with its model chip. Sending creates the
+  first thread, so the tile is gone from then on.
+- **Cameron never speaks first**: nothing calls a model on page load; the tile sends only on a click.
+- The query uses `gcTime: 0`, so a return to `/` reads fresh data instead of showing a step that
+  was finished a moment ago.
 
 ## Activity
 
