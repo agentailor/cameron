@@ -120,6 +120,15 @@ Without them the image runs with **zero skills and says nothing** — which is e
 policy distinguishes unreadable from absent. Verify with `docker compose --profile full up` and ask
 the agent what skills it has.
 
+## Shipped skills
+
+| Skill                | For                                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| `cameron-onboarding` | The first conversation, from Home's "Get started" tile: [ONBOARDING.md](ONBOARDING.md). |
+| `create-task`        | Drafting and changing the owner's own tasks: [TASKS.md](TASKS.md).                      |
+| `expense-reporter`   | Charts and spending reports.                                                            |
+| `receipts`           | Logging an expense from an uploaded receipt or invoice: [DOCUMENTS.md](DOCUMENTS.md).   |
+
 ## Adding a skill
 
 Create `skills/<name>/SKILL.md`; the frontmatter `name` must match the directory.

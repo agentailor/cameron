@@ -206,7 +206,9 @@ and settings lands straight on Home. A run, a paused run or an enabled task skip
   settings don't count (a stack with a run shows tasks instead). Home is then a greeting, one
   tile, **Get started with Cameron**, which **sends** `GET_STARTED_MESSAGE` (unlike a `?starter=`
   link, which only fills the box), and the message box with its model chip. Sending creates the
-  first thread, so the tile is gone from then on.
+  first thread, so the tile is gone from then on. The message loads the `cameron-onboarding` skill,
+  which takes it from there (a connection, a file or one expense, a first answer, a task):
+  [ONBOARDING.md](ONBOARDING.md).
 - **Cameron never speaks first**: nothing calls a model on page load; the tile sends only on a click.
 - The query uses `gcTime: 0`, so a return to `/` reads fresh data instead of showing a step that
   was finished a moment ago.

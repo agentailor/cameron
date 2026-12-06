@@ -276,6 +276,8 @@ export interface EvalCase {
   ownTasks?: readonly OwnTaskSeed[];
   /** Extra ledger rows written after the fixture reset, e.g. a bank import a receipt duplicates. */
   ledger?: readonly LedgerRow[];
+  /** Start with no transactions and no categories: a new owner's ledger, not the fixture's. */
+  emptyLedger?: boolean;
   /**
    * Run as a task run: the agent is offered `ask_owner` (as the app does for task runs only), and
    * each question is answered by this policy. `prompt` is then the run's first message
