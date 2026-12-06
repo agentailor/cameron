@@ -217,7 +217,6 @@ const LogPanel = ({
 };
 
 const DangerZone = () => {
-  const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -232,7 +231,8 @@ const DangerZone = () => {
         setWorking(false);
         return;
       }
-      router.push("/sign-in");
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load drops the signed-out page's data
+      window.location.assign("/sign-in");
     } catch {
       setError("Couldn't reach Cameron. Try again.");
       setWorking(false);
