@@ -2,7 +2,17 @@ import { NextResponse } from "next/server";
 import * as taskRepo from "@/lib/repositories/taskRepository";
 import * as runWriteRepo from "@/lib/repositories/runWriteRepository";
 import { defaultTimezone, listTasks } from "@/lib/tasks/registry";
-import { RECENT_RUNS, comingUpOf, countWrites, toHomeRun } from "@/lib/tasks/home";
+import {
+  RECENT_RUNS,
+  comingUpOf,
+  countWrites,
+  homeHeaderOf,
+  pendingAmountOf,
+  toHomeRun,
+} from "@/lib/tasks/home";
+import { pendingCallsOf } from "@/lib/channels/notifications";
+import { ownerTimezone } from "@/lib/config/timezone";
+import { fetchThreadHistory } from "@/services/agentService";
 import { toTaskView } from "@/lib/tasks/view";
 import type { HomeResponse } from "@/types/home";
 import { requireOwner } from "@/lib/auth/requireOwner";
@@ -30,10 +40,25 @@ export async function GET() {
     const now = new Date();
     const zone = await defaultTimezone();
     const tasks = (await listTasks()).map((t) => toTaskView(t, byName.get(t.name), zone, now));
+    const upcoming = comingUpOf(tasks);
+    const { timezone } = await ownerTimezone();
+    // Only an approval pause has calls to read; a failed read leaves that tile without an amount.
+    const amounts = await Promise.all(
+      paused.map(async ({ run }) => {
+        if (run.pauseReason !== "approval" || !run.ref) return null;
+        try {
+          return pendingAmountOf(pendingCallsOf(await fetchThreadHistory(run.ref)));
+        } catch {
+          return null;
+        }
+      }),
+    );
     const body: HomeResponse = {
-      needsYou: paused.map((r) => toHomeRun(r, counts)),
+      header: homeHeaderOf(now, timezone, upcoming.comingUp[0]?.nextRunAt ?? null),
+      timezone,
+      needsYou: paused.map((r, i) => toHomeRun(r, counts, amounts[i])),
       recent: recent.map((r) => toHomeRun(r, counts)),
-      ...comingUpOf(tasks),
+      ...upcoming,
     };
     return NextResponse.json(body);
   } catch (error) {
