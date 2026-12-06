@@ -69,7 +69,7 @@ it was revoked, and the IP address (see below) and user agent it was created fro
 | Absolute lifetime | 30 days from sign-in (`SESSION_MAX_AGE_MS`)                   |
 | Idle timeout      | 7 days without a request (`SESSION_IDLE_MS`)                  |
 | Last-used writes  | at most every 5 minutes per session (`LAST_SEEN_THROTTLE_MS`) |
-| Sign-out          | Header → Sign out: the session is revoked, the cookie cleared |
+| Sign-out          | Settings → Security → Sign out: revoked, the cookie cleared   |
 
 The constants are in `src/lib/auth/session.ts`. The cookie is `HttpOnly`, `SameSite=Lax`,
 `Path=/`, and `Secure` with a `__Host-` prefix (`__Host-cameron_session`) when `CAMERON_APP_URL`
@@ -79,6 +79,26 @@ provider's redirect back to Cameron is a cross-site navigation.
 Between the redirect to the provider and its callback, the PKCE verifier, `state` and `nonce` sit in
 a second HttpOnly cookie (`cameron_sign_in`, same prefix rule) that lasts 10 minutes and is cleared
 by the callback, whatever its outcome. A callback whose `state` doesn't match it is refused.
+
+### Managing sessions
+
+**Settings → Security** (`/settings/security`) lists the owner's active sessions: not revoked, not
+expired, not idle (the same `sessionState` rule the sign-in check uses). Each row shows a short
+device label from the stored user agent ("Firefox on Windows", else "Unknown device"), when it
+signed in, when it was last active, and the stored IP address when there is one (it is only stored
+behind a trusted proxy, see below; it helps tell two sessions of the same browser apart). Token
+hashes never leave the server.
+
+- **Sign out** on another session: `DELETE /api/auth/sessions/{id}` revokes it and records
+  `session_revoked`. It refuses this session (`current_session`: use Sign out) and any id that is
+  not an active session of this owner (`not_found`, the same answer for unknown, ended and foreign).
+- **Sign out** (this session): the same form POST as before, `/api/auth/sign-out`.
+- **Sign out everywhere**: after a confirmation in the page, `POST /api/auth/sign-out-all` revokes
+  every active session in one transaction (`revokeAllActive`), records `sessions_revoked_all` with
+  the count and `keptCurrent: false`, clears this browser's cookie, and the page goes to `/sign-in`.
+  Scheduled tasks and email are not sessions: they keep running, and anything waiting stays waiting.
+- Without sign-in configured (development, the local owner) there are no sessions: the page says
+  so and hides these controls, and the routes answer 409.
 
 ## How it is enforced
 

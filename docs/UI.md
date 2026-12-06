@@ -20,8 +20,8 @@ group only shares the layout; URLs are unchanged.
   paused runs by status with no limit, unlike `/api/tasks`' latest 50. Chats left on an approval
   are not counted: nothing stores that per thread yet.
 - **Settings** is one link (a gear, active on `/settings/*`); the header shows
-  `/ settings / <section>` on those pages. **Sign out** sits beside it when there is a session to
-  end. The sections are listed under [Settings](#settings).
+  `/ settings / <section>` on those pages. Sign-out is in
+  Settings, under Security. The sections are listed under [Settings](#settings).
 - The shell persists across navigation, so the mobile sidebar overlay closes on every route
   change instead of on remount.
 
@@ -97,6 +97,7 @@ section list on the left and the section's page beside it; `/settings` goes to G
 | Connections         | `/settings/connections`  | MCP servers                                                                  |
 | Email               | `/settings/email`        | Addresses, alerts, what a message may do                                     |
 | Memory              | `/settings/memory`       | What Cameron remembers                                                       |
+| Security            | `/settings/security`     | Sessions, the security log, sign out everywhere                              |
 | What Cameron can do | `/settings/capabilities` | Advanced: the built-in tools and which need approval                         |
 | Task limits         | `/settings/limits`       | Advanced: runs at once, timeout and retries for every task                   |
 | Redaction           | `/settings/redaction`    | Advanced: where link and address redaction is set; it links, it sets nothing |

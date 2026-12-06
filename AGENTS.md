@@ -143,6 +143,11 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
   127.0.0.1 and `requireOwner()` admits a local owner only for a loopback `Host` (DNS rebinding);
   one startup line says so. Half-configured is `misconfigured`: nothing is served. Production
   refuses to start without sign-in (`startupCheck.ts`).
+- **Managing sessions is `/settings/security`** (sessions list, security log in words, sign out
+  everywhere; no sessions without sign-in). Routes: `DELETE /api/auth/sessions/{id}` (refuses the
+  current session and anything not an active session of the owner), `POST /api/auth/sign-out-all`
+  (`revokeAllActive`, one transaction), `GET /api/security/events`. Active means `sessionState`.
+  The header has no sign-out button. [docs/SIGN_IN.md](docs/SIGN_IN.md#managing-sessions)
 - **Sign-in is rate-limited** in memory (`rateLimit.ts`): per `X-Forwarded-For` address (its last
   entry) only with `CAMERON_TRUST_PROXY=true`, else one global bucket; same rule for the IP in the
   log. Outcomes are logged (`sign_in`, `sign_in_refused`, `sign_in_failed`, `sign_out`); never
