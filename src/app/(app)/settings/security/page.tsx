@@ -6,18 +6,17 @@ import { ownerTimezone } from "@/lib/config/timezone";
 import * as securityLog from "@/lib/repositories/securityEventRepository";
 import * as sessionRepo from "@/lib/repositories/sessionRepository";
 import { deviceLabel } from "@/lib/security/deviceLabel";
+import { SECURITY_LOG_PAGE } from "@/lib/security/logPage";
 import { toLogRow } from "@/lib/security/eventWords";
 
 export const dynamic = "force-dynamic";
-
-const LOG_PAGE = 50;
 
 export default async function SecurityPage() {
   const owner = await requireOwnerPage();
   const now = new Date();
   const [{ timezone }, page, active] = await Promise.all([
     ownerTimezone(),
-    securityLog.list({ limit: LOG_PAGE }),
+    securityLog.list({ limit: SECURITY_LOG_PAGE }),
     owner.email
       ? sessionRepo.listActive(readSignInConfig(process.env)?.owners ?? [owner.email], now)
       : Promise.resolve([]),

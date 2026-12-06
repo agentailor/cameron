@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Panel, StatusDot, columnLabel, panelRow } from "@/components/ui/panel";
+import { SECURITY_LOG_PAGE } from "@/lib/security/logPage";
 import { groupRows, type LogRow } from "@/lib/security/eventWords";
 import { activeAgo, formatWhen } from "@/lib/security/formatTime";
 
@@ -153,6 +154,7 @@ const LogPanel = ({
     setError(null);
     try {
       const query = new URLSearchParams({
+        limit: String(SECURITY_LOG_PAGE),
         cursorOccurredAt: cursor.occurredAt,
         cursorId: cursor.id,
       });
