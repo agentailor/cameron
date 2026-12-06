@@ -5,6 +5,6 @@ import { requireOwnerPage } from "@/lib/auth/requireOwner";
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const owner = await requireOwnerPage();
-  return <AppShell canSignOut={!owner.local}>{children}</AppShell>;
+  await requireOwnerPage();
+  return <AppShell>{children}</AppShell>;
 }

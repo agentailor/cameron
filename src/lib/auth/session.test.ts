@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isLiveOwnerSession,
   LAST_SEEN_THROTTLE_MS,
   SESSION_IDLE_MS,
   SESSION_MAX_AGE_MS,
@@ -64,5 +65,29 @@ describe("shouldTouch", () => {
   it("writes last seen at most once per throttle period", () => {
     expect(shouldTouch(T0, at(LAST_SEEN_THROTTLE_MS - 1))).toBe(false);
     expect(shouldTouch(T0, at(LAST_SEEN_THROTTLE_MS))).toBe(true);
+  });
+});
+
+describe("isLiveOwnerSession", () => {
+  const now = new Date("2026-12-06T12:00:00Z");
+  const session = (ownerEmail: string) => ({
+    ownerEmail,
+    createdAt: new Date("2026-12-05T12:00:00Z"),
+    lastSeenAt: new Date("2026-12-06T11:00:00Z"),
+    expiresAt: new Date("2027-01-04T12:00:00Z"),
+    revokedAt: null,
+  });
+  const owners = ["a@example.com", "b@example.com"];
+
+  it("counts a session of any listed address", () => {
+    expect(isLiveOwnerSession(session("a@example.com"), owners, now)).toBe(true);
+    expect(isLiveOwnerSession(session("B@Example.com"), owners, now)).toBe(true);
+  });
+
+  it("refuses an address that isn't listed, and a session that ended", () => {
+    expect(isLiveOwnerSession(session("c@example.com"), owners, now)).toBe(false);
+    expect(isLiveOwnerSession({ ...session("a@example.com"), revokedAt: now }, owners, now)).toBe(
+      false,
+    );
   });
 });

@@ -17,13 +17,14 @@ describe("settings sections", () => {
     }
   });
 
-  it("lists General through Memory first, then the Advanced group", () => {
+  it("lists General through Security first, then the Advanced group", () => {
     expect(SETTINGS_SECTIONS.map((s) => s.id)).toEqual([
       "general",
       "model",
       "connections",
       "email",
       "memory",
+      "security",
       "capabilities",
       "limits",
       "redaction",

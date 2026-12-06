@@ -25,3 +25,6 @@ import "@/app/api/tasks/runs/[id]/writes/[writeId]/undo/schema";
 import "@/app/api/tasks/runs/[id]/thread/schema";
 import "@/app/api/channels/email/schema";
 import "@/app/api/health/schema";
+import "@/app/api/auth/sessions/[id]/schema";
+import "@/app/api/auth/sign-out-all/schema";
+import "@/app/api/security/events/schema";

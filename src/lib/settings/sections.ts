@@ -49,6 +49,12 @@ export const SETTINGS_SECTIONS = [
     group: "main",
   },
   {
+    id: "security",
+    label: "Security",
+    summary: "Who is signed in, what the app recorded, and how to end every session.",
+    group: "main",
+  },
+  {
     id: "capabilities",
     label: "What Cameron can do",
     summary:

@@ -33,6 +33,15 @@ owner's decision.
 Beside `detail`, every row has its time (`occurred_at`, UTC), the acting `session_id` when there is
 one, and the request's `ip` and `user_agent` (cut to 512 characters).
 
+## Reading it
+
+**Settings → Security** shows the latest 15 events (`SECURITY_LOG_PAGE`) as a table (When / What / From), newest first,
+with "Show older" adding 15 more each time, by cursor (`GET /api/security/events`). Each kind is turned into plain
+words in `src/lib/security/eventWords.ts`, whose test fails for a kind without words; refusals and
+failures are red. "From" is the device label of the row's user agent, else its address.
+Consecutive identical approvals fold into one row ("Approved log_expense ×2"). The view is
+read-only: there is no delete and no export.
+
 ## What never is
 
 No passwords, tokens, codes or cookies; no email addresses or email contents; no tool arguments or

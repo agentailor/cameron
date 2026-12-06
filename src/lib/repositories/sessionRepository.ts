@@ -1,7 +1,8 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import db from "@/lib/database/db";
 import { ownerSessions } from "@/lib/database/schema";
 import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
+import { isLiveOwnerSession } from "@/lib/auth/session";
 import { MAX_USER_AGENT_CHARS } from "@/lib/security/events";
 import type { OwnerSession } from "@/types/ownerSession";
 
@@ -72,4 +73,44 @@ export async function revoke(id: string, at: Date): Promise<boolean> {
     .where(and(eq(ownerSessions.id, id), isNull(ownerSessions.revokedAt)))
     .returning({ id: ownerSessions.id });
   return rows.length > 0;
+}
+
+export async function findById(id: string): Promise<OwnerSession | null> {
+  const [row] = await db.select().from(ownerSessions).where(eq(ownerSessions.id, id)).limit(1);
+  return row ? toDomain(row) : null;
+}
+
+const countsFor = (owners: readonly string[], now: Date) => (s: OwnerSession) =>
+  isLiveOwnerSession(s, owners, now);
+
+/** Sessions of any listed owner address that still work, newest sign-in first. */
+export async function listActive(owners: readonly string[], now: Date): Promise<OwnerSession[]> {
+  const rows = await db
+    .select()
+    .from(ownerSessions)
+    .where(and(isNull(ownerSessions.revokedAt), gt(ownerSessions.expiresAt, column(now))))
+    .orderBy(desc(ownerSessions.createdAt));
+  return rows.map(toDomain).filter(countsFor(owners, now));
+}
+
+/** Ends every active session of any listed owner address, in one transaction. Returns how many. */
+export async function revokeAllActive(owners: readonly string[], now: Date): Promise<number> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select()
+      .from(ownerSessions)
+      .where(isNull(ownerSessions.revokedAt))
+      .for("update");
+    const ids = rows
+      .map(toDomain)
+      .filter(countsFor(owners, now))
+      .map((s) => s.id);
+    if (ids.length === 0) return 0;
+    const ended = await tx
+      .update(ownerSessions)
+      .set({ revokedAt: column(now) })
+      .where(and(inArray(ownerSessions.id, ids), isNull(ownerSessions.revokedAt)))
+      .returning({ id: ownerSessions.id });
+    return ended.length;
+  });
 }
