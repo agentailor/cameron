@@ -125,15 +125,22 @@ You pick the provider and model **in the app**, not in the environment — with 
 Cameron says it's unconfigured rather than guessing. `.env` only ever holds the keys.
 
 ```bash
-git clone --branch v10 https://github.com/agentailor/cameron
+git clone --branch v11 https://github.com/agentailor/cameron
 cd cameron
 
 cp .env.example .env              # add your model API key, if your provider needs one, set
-                                  # CAMERON_SECRET_KEY (openssl rand -base64 32), and the
+                                  # CAMERON_SECRET_KEY (openssl rand -base64 32), the
                                   # production credentials (POSTGRES_PROD_PASSWORD,
-                                  # S3_PROD_ACCESS_KEY_ID, S3_PROD_SECRET_ACCESS_KEY)
+                                  # S3_PROD_ACCESS_KEY_ID, S3_PROD_SECRET_ACCESS_KEY), and
+                                  # owner sign-in (CAMERON_OIDC_*, CAMERON_OWNERS)
 docker compose --profile full up  # http://localhost:3200
 ```
+
+**Only you can use it.** Production refuses to start without sign-in: create an OpenID Connect
+client at a provider you already use, with `<your Cameron URL>/api/auth/callback` as its redirect
+URI, and list your email in `CAMERON_OWNERS` ([docs/SIGN_IN.md](docs/SIGN_IN.md)). On first visit
+you choose the model, then confirm your currency and time zone, and **Get started with Cameron**
+walks you through bringing in your first records.
 
 `CAMERON_SECRET_KEY` encrypts the credentials you give MCP servers (env vars, headers, OAuth
 tokens) before they reach the database. Without it, saving one fails rather than storing it in
@@ -142,7 +149,7 @@ plaintext. Keep it out of your backups; lose it and you re-enter those credentia
 That builds the app, waits for Postgres, applies migrations, and starts everything. Nothing else
 is needed on your machine.
 
-> **Why `--branch v10`?** Tags are the stable points — each one matches a published article and has
+> **Why `--branch v11`?** Tags are the stable points — each one matches a published article and has
 > passed CI before release. `main` is the working trunk and runs ahead of the latest tag between
 > articles, so it may carry half-finished work. Clone the [latest
 > release](https://github.com/agentailor/cameron/releases/latest) to start from something known
@@ -204,24 +211,28 @@ itself.
 
 The technical detail lives in [`docs/`](docs/) rather than here:
 
-| Doc                                           | What's in it                                                                                                                                            |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md)       | System overview, agent workflow, data flow, database schema, MCP integration, approval process, streaming, **project structure**, **available scripts** |
-| [SKILLS.md](docs/SKILLS.md)                   | How skills load, the validation rules, and how they're packaged for production                                                                          |
-| [TESTING.md](docs/TESTING.md)                 | Why the unit suite stays free and offline, and what belongs in evals instead                                                                            |
-| [API.md](docs/API.md)                         | The generated OpenAPI spec, served at `/api/openapi` and browsable at `/api-docs`                                                                       |
-| [OAUTH.md](docs/OAUTH.md)                     | OAuth for MCP servers that need it                                                                                                                      |
-| [APP_URL.md](docs/APP_URL.md)                 | `CAMERON_APP_URL`, the address Cameron builds OAuth redirects and email links from; upgrading from `NEXT_PUBLIC_APP_URL`                                |
-| [MCP_DISCLOSURE.md](docs/MCP_DISCLOSURE.md)   | Progressive disclosure: a server catalog instead of every MCP tool on every turn (POC)                                                                  |
-| [TASKS.md](docs/TASKS.md)                     | Scheduled tasks: the built-in files and your own, drafting one in chat, runs, questions, resuming, what a run wrote and its undo                        |
-| [GRANTS.md](docs/GRANTS.md)                   | Which tools a task or email may run without asking, what can never be granted, and "always allow" from a paused run                                     |
-| [SECURITY.md](docs/SECURITY.md)               | The threat model, what is enforced where, the prompt-injection layers, what's out of scope, and how to report a vulnerability                           |
-| [DEPLOYING.md](docs/DEPLOYING.md)             | The production stack: required settings, backups and the restore drill, upgrading, and hardening advice                                                 |
-| [PRIVACY.md](docs/PRIVACY.md)                 | What Cameron redacts before the model reads it: links and email addresses, per surface                                                                  |
-| [CHANNELS.md](docs/CHANNELS.md)               | Email: what Cameron reads and sends, setup, who counts as you, what email never does, where your mail goes                                              |
-| [EMAIL_PROVIDERS.md](docs/EMAIL_PROVIDERS.md) | Adding an email provider other than Resend: the adapter contract and the tests it must pass                                                             |
-| [OBSERVABILITY.md](docs/OBSERVABILITY.md)     | OpenTelemetry tracing to a self-hosted backend (Phoenix by default), what a trace contains, and swapping backends                                       |
-| [eval/README.md](eval/README.md)              | The paid, non-deterministic eval suite — never in CI                                                                                                    |
+| Doc                                               | What's in it                                                                                                                                            |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md)           | System overview, agent workflow, data flow, database schema, MCP integration, approval process, streaming, **project structure**, **available scripts** |
+| [SKILLS.md](docs/SKILLS.md)                       | How skills load, the validation rules, and how they're packaged for production                                                                          |
+| [ONBOARDING.md](docs/ONBOARDING.md)               | First run and the getting-started conversation: what it does, and its known limits                                                                      |
+| [TESTING.md](docs/TESTING.md)                     | Why the unit suite stays free and offline, and what belongs in evals instead                                                                            |
+| [API.md](docs/API.md)                             | The generated OpenAPI spec, served at `/api/openapi` and browsable at `/api-docs`                                                                       |
+| [OAUTH.md](docs/OAUTH.md)                         | OAuth for MCP servers that need it                                                                                                                      |
+| [APP_URL.md](docs/APP_URL.md)                     | `CAMERON_APP_URL`, the address Cameron builds OAuth redirects and email links from; upgrading from `NEXT_PUBLIC_APP_URL`                                |
+| [MCP_DISCLOSURE.md](docs/MCP_DISCLOSURE.md)       | Progressive disclosure: a server catalog instead of every MCP tool on every turn (POC)                                                                  |
+| [TASKS.md](docs/TASKS.md)                         | Scheduled tasks: the built-in files and your own, drafting one in chat, runs, questions, resuming, what a run wrote and its undo                        |
+| [GRANTS.md](docs/GRANTS.md)                       | Which tools a task or email may run without asking, what can never be granted, and "always allow" from a paused run                                     |
+| [SECURITY.md](docs/SECURITY.md)                   | The threat model, what is enforced where, the prompt-injection layers, what's out of scope, and how to report a vulnerability                           |
+| [SIGN_IN.md](docs/SIGN_IN.md)                     | Owner sign-in with OpenID Connect: setup, who counts as the owner, sessions, signing out everywhere                                                     |
+| [REQUEST_HARDENING.md](docs/REQUEST_HARDENING.md) | Same-origin requests, the security headers, and what is off on a hosted install                                                                         |
+| [SECURITY_LOG.md](docs/SECURITY_LOG.md)           | The insert-only log of sign-ins, sessions and approval decisions                                                                                        |
+| [DEPLOYING.md](docs/DEPLOYING.md)                 | The production stack: required settings, backups and the restore drill, upgrading, and hardening advice                                                 |
+| [PRIVACY.md](docs/PRIVACY.md)                     | What Cameron redacts before the model reads it: links and email addresses, per surface                                                                  |
+| [CHANNELS.md](docs/CHANNELS.md)                   | Email: what Cameron reads and sends, setup, who counts as you, what email never does, where your mail goes                                              |
+| [EMAIL_PROVIDERS.md](docs/EMAIL_PROVIDERS.md)     | Adding an email provider other than Resend: the adapter contract and the tests it must pass                                                             |
+| [OBSERVABILITY.md](docs/OBSERVABILITY.md)         | OpenTelemetry tracing to a self-hosted backend (Phoenix by default), what a trace contains, and swapping backends                                       |
+| [eval/README.md](eval/README.md)                  | The paid, non-deterministic eval suite — never in CI                                                                                                    |
 
 [AGENTS.md](AGENTS.md) carries the conventions a coding agent needs to work in this repo.
 
