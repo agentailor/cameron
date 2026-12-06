@@ -4,7 +4,7 @@ import * as notificationRepo from "@/lib/repositories/channelNotificationReposit
 import * as settingRepo from "@/lib/repositories/channelSettingRepository";
 import * as taskRepo from "@/lib/repositories/taskRepository";
 import * as messageRepo from "@/lib/repositories/channelMessageRepository";
-import * as runWriteRepo from "@/lib/repositories/runWriteRepository";
+import * as writeRecordRepo from "@/lib/repositories/writeRecordRepository";
 import { countWrites } from "@/lib/tasks/home";
 import { runSummaryOf } from "@/lib/tasks/view";
 import type { WriteCounts } from "@/types/home";
@@ -79,7 +79,7 @@ const replyContextFor: NotifierDeps["replyContextFor"] = async (run, summary) =>
 };
 
 async function writesFor(runId: string): Promise<WriteCounts> {
-  return countWrites(await runWriteRepo.outlinesForRuns([runId])).get(runId) ?? NO_WRITES;
+  return countWrites(await writeRecordRepo.outlinesForRuns([runId])).get(runId) ?? NO_WRITES;
 }
 
 async function replyTargetFor(runId: string): Promise<ReplyTarget | null> {

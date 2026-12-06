@@ -631,13 +631,13 @@ doubt a file is kept: an orphan is acceptable, a dangling reference is not.
 
 **Where a file key is referenced:**
 
-| Where                                     | What holds the key                                                                                                       |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| A thread's checkpoint (chat, task, email) | the attachment reference and `file_metadata.key` on the owner's message, every tool call's `fileKey` argument and result |
-| `document.file_key`                       | the file a `log_from_document` transaction came from (`transaction.source = 'document'`, `external_id = document.id`)    |
-| `task_run_write.args` / `.result`         | a run's recorded `log_from_document` call; the run page shows its receipt                                                |
-| `task_run.summary`                        | a run's saved last message, if it quotes a key                                                                           |
-| `memory.title` / `.content`               | a key the agent remembered                                                                                               |
+| Where                                       | What holds the key                                                                                                                 |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| A thread's checkpoint (chat, task, email)   | the attachment reference and `file_metadata.key` on the owner's message, every tool call's `fileKey` argument and result           |
+| `document.file_key`                         | the file a `log_from_document` transaction came from (`transaction.source = 'document'`, `external_id = document.id`)              |
+| `write_record.args` / `.result` / `.before` | any recorded `log_from_document` call (chat, task or email); a run's page shows its receipt, and a chat's record outlives the chat |
+| `task_run.summary`                          | a run's saved last message, if it quotes a key                                                                                     |
+| `memory.title` / `.content`                 | a key the agent remembered                                                                                                         |
 
 Not references: `channel_message` (ids only), `channel_notification` (the alert builder leaves
 `fileKey` out), `security_event`, `thread.last_error`.

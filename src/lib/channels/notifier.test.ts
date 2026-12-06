@@ -21,7 +21,7 @@ vi.mock("@/lib/repositories/taskRepository", () => ({
   findRunByThread: vi.fn(),
 }));
 vi.mock("@/lib/repositories/channelMessageRepository", () => ({ getProviderThread: vi.fn() }));
-vi.mock("@/lib/repositories/runWriteRepository", () => ({ outlinesForRuns: vi.fn() }));
+vi.mock("@/lib/repositories/writeRecordRepository", () => ({ outlinesForRuns: vi.fn() }));
 
 import {
   CANDIDATE_LIMIT,

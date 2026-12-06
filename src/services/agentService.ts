@@ -45,6 +45,8 @@ export async function streamResponse(params: {
     tools: opts?.tools,
     // The owner is here: the chat is where tasks are drafted.
     ownerTasks: true,
+    // Chat has no grants: a gated write that returned was approved by the owner.
+    recordWrites: { origin: "chat", threadId },
   });
 
   // A pending approval or server question resumes its interrupt; otherwise start a fresh turn.

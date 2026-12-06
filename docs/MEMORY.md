@@ -76,6 +76,11 @@ and undoing it is one click.
   key, so forgetting from the notice refreshes the page's data.
 - **`/settings/capabilities`** marks `remember` and `forget` "Shown when it runs" (`ANNOUNCED_TOOL_NAMES`
   in `gatedTools.ts`), not "Read-only". A test pins that no announced tool is gated.
+- **Every memory write is recorded** (`write_record`, [TASKS.md](TASKS.md#what-a-run-wrote)),
+  in chat, task runs and email runs alike, as the owner-visible safeguard for a memory a document
+  or email planted or deleted. A `forget` keeps the memory as it was, and **Undo** (run page, or
+  `POST /api/writes/{id}/undo`) restores it, refused if a memory with that title exists now. Only
+  the owner's click undoes; the agent has no such tool. Refusals and no-ops record nothing.
 - **Known gap:** whether a notice has been forgotten is per page load. Reload the thread and the
   card offers Forget again; clicking it says "Already forgotten".
 

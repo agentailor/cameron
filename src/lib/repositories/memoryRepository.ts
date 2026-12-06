@@ -1,8 +1,9 @@
-import { asc, count as countRows, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count as countRows, eq, inArray, sql } from "drizzle-orm";
 import db from "@/lib/database/db";
-import { columnToDate } from "@/lib/database/timestamps";
+import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
 import { memories } from "@/lib/database/schema";
 import { isUniqueViolation } from "@/lib/database/errors";
+import type { MemorySnapshot } from "@/types/writeRecord";
 import type {
   CreateMemoryInput,
   CreateMemoryResult,
@@ -116,4 +117,60 @@ export async function removeMany(ids: string[]): Promise<Pick<Memory, "id" | "ti
     .delete(memories)
     .where(inArray(memories.id, ids))
     .returning({ id: memories.id, title: memories.title });
+}
+
+export type RestoreMemoriesResult =
+  | { status: "restored" }
+  | { status: "title_taken"; title: string }
+  | { status: "already_exists" };
+
+/**
+ * Put deleted memories back as they were (id, text, dates), all or none. Refused, writing
+ * nothing, when a memory now holds one of the titles (ignoring case) or ids.
+ */
+export async function restoreMany(snapshots: MemorySnapshot[]): Promise<RestoreMemoriesResult> {
+  try {
+    return await db.transaction(async (tx) => {
+      for (const m of snapshots) {
+        const [taken] = await tx
+          .select({ id: memories.id })
+          .from(memories)
+          .where(eq(sql`lower(${memories.title})`, m.title.toLowerCase()))
+          .limit(1);
+        if (taken) {
+          return taken.id === m.id
+            ? ({ status: "already_exists" } as const)
+            : ({ status: "title_taken", title: m.title } as const);
+        }
+        await tx.insert(memories).values({
+          id: m.id,
+          title: m.title,
+          content: m.content,
+          sourceThreadId: m.sourceThreadId,
+          createdAt: toColumnTimestamp(m.createdAt)!,
+          updatedAt: toColumnTimestamp(m.updatedAt)!,
+        });
+      }
+      return { status: "restored" } as const;
+    });
+  } catch (err) {
+    if (!isUniqueViolation(err)) throw err;
+    // Raced with a save of the same title, or the id is back already.
+    return { status: "already_exists" };
+  }
+}
+
+/** Delete a memory only if it is still at `version` (its `updatedAt`, as ISO). */
+export async function removeIfUnchanged(
+  id: string,
+  version: string,
+): Promise<"deleted" | "not_found" | "stale"> {
+  const at = toColumnTimestamp(version);
+  if (!at) return "stale";
+  const removed = await db
+    .delete(memories)
+    .where(and(eq(memories.id, id), eq(memories.updatedAt, at)))
+    .returning({ id: memories.id });
+  if (removed.length > 0) return "deleted";
+  return (await getMany([id])).length > 0 ? "stale" : "not_found";
 }

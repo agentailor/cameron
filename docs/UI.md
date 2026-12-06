@@ -166,8 +166,8 @@ message with text, capped at 1,000 characters, saved where a run settles: at the
 `executeTask` and in `syncTaskRun` after a resume. It is cleared with the transcript. The run
 page still reads the full report from the thread. Runs from before the column have none.
 
-The write counts come from `task_run_write`, reading only each row's source and its result's
-`ok` / `error` fields (`outlinesForRuns`), counted by `countWrites` with the run page's own
+The write counts come from `write_record`, reading only each row's allowance and its result's
+`ok` / `error` fields (`outlinesForRuns`, gated writes only: memory writes aren't counted), counted by `countWrites` with the run page's own
 failure rule (`failureOf`).
 
 ## Tasks

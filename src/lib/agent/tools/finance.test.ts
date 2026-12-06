@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Account, TransactionType } from "@/types/finance";
 import { callTool, makeCategory, makeTransaction, makeTransactions } from "./testing";
-import { undoFor } from "@/lib/tasks/undo";
+import { createdTransactionsOf } from "@/lib/tasks/undo";
 
 /** Contract tests for the finance tools — repositories stubbed. See docs/TESTING.md. */
 
@@ -154,7 +154,7 @@ describe("log_expense", () => {
       note: "x",
       account: "CASH",
     });
-    expect(undoFor("log_expense")!.createdTransactions(result)).toEqual(["txn-9"]);
+    expect(createdTransactionsOf("log_expense", result)).toEqual(["txn-9"]);
   });
 
   it("writes the amount in major units, as given", async () => {

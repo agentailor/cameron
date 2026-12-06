@@ -1,6 +1,6 @@
 import * as threadRepo from "@/lib/repositories/threadRepository";
 import * as transactionRepo from "@/lib/repositories/transactionRepository";
-import * as runWriteRepo from "@/lib/repositories/runWriteRepository";
+import * as writeRecordRepo from "@/lib/repositories/writeRecordRepository";
 import * as taskRepo from "@/lib/repositories/taskRepository";
 import * as memoryRepo from "@/lib/repositories/memoryRepository";
 import { threadStateText } from "@/lib/agent/memory";
@@ -20,7 +20,7 @@ export async function fileKeysOfThread(threadId: string): Promise<string[]> {
 
 /** The upload keys a set of runs' recorded writes mention. Read before the runs are deleted. */
 export async function fileKeysOfRunWrites(runIds: string[]): Promise<string[]> {
-  return fileKeysIn((await runWriteRepo.listReferenceTexts(runIds)).join("\n"));
+  return fileKeysIn((await writeRecordRepo.listReferenceTexts(runIds)).join("\n"));
 }
 
 /**
@@ -30,7 +30,7 @@ export async function fileKeysOfRunWrites(runIds: string[]): Promise<string[]> {
 export async function collectReferences(): Promise<ReferenceSet> {
   const refs = new ReferenceSet();
   for (const key of await transactionRepo.listDocumentFileKeys()) refs.add(key);
-  for (const text of await runWriteRepo.listReferenceTexts()) refs.add(text);
+  for (const text of await writeRecordRepo.listReferenceTexts()) refs.add(text);
   for (const summary of await taskRepo.listRunSummaries()) refs.add(summary);
   for (const memory of await memoryRepo.list()) refs.add(`${memory.title}\n${memory.content}`);
   for (const threadId of await threadRepo.listAllIds()) refs.add(await threadStateText(threadId));

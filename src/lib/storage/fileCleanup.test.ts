@@ -15,7 +15,7 @@ vi.mock("@/lib/repositories/threadRepository", () => ({ listAllIds: h.threadIds 
 vi.mock("@/lib/repositories/transactionRepository", () => ({
   listDocumentFileKeys: h.documentKeys,
 }));
-vi.mock("@/lib/repositories/runWriteRepository", () => ({ listReferenceTexts: h.writeTexts }));
+vi.mock("@/lib/repositories/writeRecordRepository", () => ({ listReferenceTexts: h.writeTexts }));
 vi.mock("@/lib/repositories/taskRepository", () => ({ listRunSummaries: h.summaries }));
 vi.mock("@/lib/repositories/memoryRepository", () => ({ list: h.memories }));
 vi.mock("@/lib/agent/memory", () => ({ threadStateText: h.threadText }));

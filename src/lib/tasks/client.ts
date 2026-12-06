@@ -8,7 +8,7 @@ import type {
   TaskView,
 } from "@/types/task";
 import type { DecisionInput } from "@/types/message";
-import type { RunWriteView } from "@/types/runWrite";
+import type { WriteRecordView } from "@/types/writeRecord";
 import type { HomeResponse } from "@/types/home";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
 import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
@@ -113,7 +113,7 @@ export function resumeRun(
 
 /** The owner's undo of one write the run made; refused with a message, deleting nothing. */
 export function undoRunWrite(runId: string, writeId: string) {
-  return send<RunWriteView>(
+  return send<WriteRecordView>(
     `/api/tasks/runs/${encodeURIComponent(runId)}/writes/${encodeURIComponent(writeId)}/undo`,
     "POST",
   );

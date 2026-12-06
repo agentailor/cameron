@@ -139,7 +139,10 @@ export async function handleEmail(
       kept.length > 0 ? [{ type: "text", text }, ...(await processAttachmentsForAI(kept))] : text;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const agent: any = await ensureAgent({ preApprovedTools: granted, recordWritesFor: run.id });
+    const agent: any = await ensureAgent({
+      preApprovedTools: granted,
+      recordWrites: { origin: "email", runId: run.id, threadId },
+    });
     await threadRepo.clearRunError(threadId);
     const config = {
       configurable: { thread_id: threadId },
