@@ -86,6 +86,8 @@ services:
     container_name: cameron-ai-phoenix
     environment:
       PHOENIX_TELEMETRY_ENABLED: "false"
+      # Phoenix 21+ turns on login in Docker; off keeps the exporter key-free (loopback only).
+      PHOENIX_ENABLE_AUTH: "false"
     ports:
       # Loopback only: Phoenix has no login, and traces describe your finances.
       - "127.0.0.1:${PHOENIX_PORT:-6006}:6006"
@@ -203,6 +205,8 @@ services:
     container_name: cameron-ai-phoenix-prod
     environment:
       PHOENIX_TELEMETRY_ENABLED: "false"
+      # Phoenix 21+ turns on login in Docker; off keeps the exporter key-free (loopback only).
+      PHOENIX_ENABLE_AUTH: "false"
     ports:
       - "127.0.0.1:${PHOENIX_PROD_PORT:-6016}:6006"
     volumes:

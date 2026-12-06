@@ -56,7 +56,7 @@ production traces:
 | `PROD_OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | `false`                            |
 
 Both Phoenix services bind to loopback only and run with Phoenix's usage telemetry disabled.
-Phoenix has no login by default; don't publish its port.
+Phoenix runs without a login here (`PHOENIX_ENABLE_AUTH=false` in `compose.yaml`; Phoenix 21+ would otherwise require an API key from every exporter); don't publish its port.
 
 ## Configuration
 
