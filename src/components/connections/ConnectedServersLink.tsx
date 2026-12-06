@@ -20,7 +20,7 @@ export function ConnectedServersLink() {
 
   return (
     <Link
-      href="/connections"
+      href="/settings/connections"
       className="text-foreground hover:text-muted-foreground mt-4 inline-flex items-center gap-1.5 text-sm underline-offset-4 transition-colors hover:underline"
     >
       {text}

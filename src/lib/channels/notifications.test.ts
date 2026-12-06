@@ -257,7 +257,7 @@ describe("planUnverifiedNotice", () => {
     expect(next.key).toBe("unverified:2026-12-01");
     expect(morning).toMatchObject({ kind: "unverified", runId: null });
     expect(morning.message.subject).toBe("An email Cameron didn't read");
-    expect(morning.message.text).toContain(`${APP}/email`);
+    expect(morning.message.text).toContain(`${APP}/settings/email`);
     expect(next.message.text).not.toContain("http");
   });
 });

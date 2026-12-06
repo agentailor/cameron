@@ -31,5 +31,5 @@ export function slotLabel(run: RunOrigin): string {
 
 /** Where its grants are set. */
 export function grantsHref(run: RunOrigin): string {
-  return run.source === "channel" ? "/email" : "/tasks";
+  return run.source === "channel" ? "/settings/email" : "/tasks";
 }

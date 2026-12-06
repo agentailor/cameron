@@ -17,7 +17,7 @@ describe("run origin labels", () => {
   });
 
   it("sends an email run's grants to the email page", () => {
-    expect(grantsHref(email)).toBe("/email");
+    expect(grantsHref(email)).toBe("/settings/email");
     expect(grantsHref(task)).toBe("/tasks");
   });
 

@@ -176,8 +176,8 @@ LangGraph can load twice.
 
 ## Limits
 
-Set on `/tasks`: **runs at once**, and the **timeout** (minutes) and **retries** every task
-inherits; each task can override its own timeout and retries. An empty field means the next
+Set on `/settings/limits` (Settings → Advanced → Task limits): **runs at once**, and the **timeout** (minutes) and **retries** every task
+inherits; each task can override its own timeout and retries (on that task, `/tasks`). An empty field means the next
 layer down: the task's value, then the one for all tasks, then the package's default (3 runs,
 10 min, 1 retry). Cameron passes `undefined` when neither is set and the package applies its
 default; the page shows the package's own constants. They are read when a run starts, so a change

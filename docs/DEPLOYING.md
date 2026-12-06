@@ -297,7 +297,7 @@ Do these in order, from your clone, before `docker compose --profile full up --b
 5. **Port.** The app moves from 3100 to **3200**. Update bookmarks, any reverse proxy, and
    `PROD_CAMERON_APP_URL` if you set it to the old port. The MCP OAuth callback URL changes with
    it, and its path moved in v11 from `/api/oauth/callback` to `/api/mcp/oauth/callback`, so it
-   is one update: `<PROD_CAMERON_APP_URL>/api/mcp/oauth/callback` (`/connections` shows it).
+   is one update: `<PROD_CAMERON_APP_URL>/api/mcp/oauth/callback` (`/settings/connections` shows it).
    Update it in every OAuth client you registered yourself; their tokens keep working (a refresh
    sends no redirect URI), only the next Connect needs it. Dynamically registered clients need
    nothing: one registered for another redirect URI is ignored and registered again on the next
@@ -319,7 +319,7 @@ Do these in order, from your clone, before `docker compose --profile full up --b
 8. **Request hardening** (v11, [REQUEST_HARDENING.md](REQUEST_HARDENING.md)). Nothing to set, but
    two features are now off in production unless you turn them on:
    - `/api-docs` and `/api/openapi` answer 404. Set `CAMERON_API_DOCS=true` to keep them.
-   - **Stdio MCP servers are not started.** They stay listed on `/connections` but can't be
+   - **Stdio MCP servers are not started.** They stay listed on `/settings/connections` but can't be
      switched on, and the agent isn't offered them. Replace them with HTTP servers, or set
      `CAMERON_ALLOW_STDIO=true` if you trust each one with Cameron's own privileges.
 
@@ -401,17 +401,17 @@ The key encrypts only the credentials you give MCP servers: their env values, he
 tokens, dynamic registrations and pre-registered clients ([OAUTH.md](OAUTH.md#token-storage-security)).
 Nothing else uses it: sign-in sessions, the database and the files don't. There is one key and
 no re-encryption step, so after a change the old values can't be opened: the server list on
-`/connections` fails to load (the API's error names `CAMERON_SECRET_KEY`), and the agent is
+`/settings/connections` fails to load (the API's error names `CAMERON_SECRET_KEY`), and the agent is
 offered no connected server, until they are gone.
 
 1. Back up (`pnpm backup`), and note each server's credentials you'll need again (the JSON tab on
-   `/connections` shows env values and headers; secrets and tokens you'll re-enter or re-authorize).
-2. On `/connections`, delete every server that holds a credential.
+   `/settings/connections` shows env values and headers; secrets and tokens you'll re-enter or re-authorize).
+2. On `/settings/connections`, delete every server that holds a credential.
 3. Set the new key (`openssl rand -base64 32`) and restart: `docker compose --profile full up -d`.
 4. Add the servers again and Connect the OAuth ones.
 
 If you already changed the key, clear the stored credentials as the database owner instead
-(`docker exec -it cameron-ai-db-prod psql -U user -d mydb`), then re-enter them on `/connections`:
+(`docker exec -it cameron-ai-db-prod psql -U user -d mydb`), then re-enter them on `/settings/connections`:
 
 ```sql
 UPDATE mcp_server SET env = NULL, headers = NULL, auth_tokens = NULL, client_info = NULL,

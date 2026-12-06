@@ -172,7 +172,7 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
 - **Off in production unless `true`** (`src/lib/config/hostedFeatures.ts`, read per request):
   `CAMERON_API_DOCS` (`/api-docs`, `/api/openapi` → 404) and `CAMERON_ALLOW_STDIO`. Without the
   latter, creating, switching to and enabling a stdio server is refused (`stdio_disabled`, 403,
-  explained on `/connections`), `loadDisclosureServers` leaves stored stdio servers out, and
+  explained on `/settings/connections`), `loadDisclosureServers` leaves stored stdio servers out, and
   `openSession` refuses to spawn one (the agent, the tools probe, the catalog refresh).
 
 ### Core Agent System
@@ -221,7 +221,10 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
     **`timezone`** is an IANA Area/Location name (or `UTC`; abbreviations and offsets are refused);
     unset, its fallback is the server's zone, resolved at read time (`fallbackOf`). The owner's
     zone (`ownerTimezone()`, `src/lib/config/timezone.ts`) drives schedules, task views, today's
-    date on each message and the run's day in the task framing.
+    date on each message and the run's day in the task framing. **The owner edits the same two on
+    `/settings/general`** through `PUT /api/config` (`writeOwnerSetting`, `src/lib/config/ownerConfig.ts`):
+    the same catalog and `parse`, no approval (the owner is typing it), so an unknown key or an
+    invalid value is refused with nothing written.
   - **Today's date rides on the owner's message, never in the system prompt** (`messageContext.ts`:
     `[Current date: 2026-12-02 (Wednesday), Europe/Paris]` then a blank line, added by the chat,
     email runs and the eval runner alike). The system prompt stays constant, so a provider's prompt
@@ -336,7 +339,7 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
   gate styles itself from it) and `capabilities.ts` reaches `pg` through the tool modules, so
   importing that from the browser pulls Postgres into the bundle. `tsc` does not catch this — the
   production build does.
-- **Capabilities page** (`/capabilities`, `src/app/(app)/capabilities/page.tsx`): a plain server component
+- **Capabilities page** (`/settings/capabilities`, `src/app/(app)/settings/capabilities/page.tsx`): a plain server component
   listing the built-in tools with their real names/descriptions and an approval badge, so the only
   way to learn what Cameron can do isn't reading the source. Data comes from
   `listCapabilities()` in `src/lib/agent/capabilities.ts`, which is derived from the same tool arrays
@@ -371,7 +374,7 @@ LangChain.
   and Delete (`DELETE /api/tasks/{name}`: runs, their records, both thread stores, setting,
   grants; refused while a run is open). See [docs/TASKS.md](docs/TASKS.md#on-the-tasks-page).
 - **Grants** ([docs/GRANTS.md](docs/GRANTS.md)): a `tool_grant` row lets a tool run without
-  pausing within a scope: `task`, or `channel` (email; Cameron's own writes only, set on `/email`). Every built-in write is grantable except
+  pausing within a scope: `task`, or `channel` (email; Cameron's own writes only, set on `/settings/email`). Every built-in write is grantable except
   `delete_transaction` (a hard delete), `create_task` and `update_task` (a run never creates or
   changes tasks), barred in
   `pausesFor`; MCP tools are granted one by one
@@ -407,7 +410,7 @@ LangChain.
   lock. The loop starts in `instrumentation.node.ts`, one scheduler per process on `globalThis`.
 - **A reloaded paused run shows its approval card**: `fetchThreadHistory` rebuilds
   `pendingToolCallIds` from the checkpoint's pending interrupt. Before, only the live stream had them.
-- **Limits** (runs at once; timeout and retries, globally or per task) are set on `/tasks` and
+- **Limits** (runs at once; timeout and retries, globally on `/settings/limits`, per task on `/tasks`) are set there and
   read per run. The global ones are `config` keys kept **out of the agent's catalog**, like the model
   settings. A run gets the attempt's abort signal; a retry or recovery continues the same thread
   from its checkpoint (`continuationOf`); the executor **returns** (so the package
@@ -503,7 +506,7 @@ database client, no LangChain, no dependencies.
   `channelNotificationRepository`; `channel_setting.notified_through`, the outbox's watermark;
   `task_run.status_changed_at`, written on every status change. `task_setting.email_summary` is
   the per-task summary opt-in. None is granted to `cameron_analytics`.
-- **`/email`** (`src/lib/channels/emailSettings.ts`, `/api/channels/email`): the owner's
+- **`/settings/email`** (`src/lib/channels/emailSettings.ts`, `/api/channels/email`): the owner's
   addresses (`channel_setting.owner_addresses`, a list since migration `0021`, which kept a
   saved address as the first) come as a list or as the field's text split on commas,
   semicolons and new lines; each must be one plain address, duplicates collapse, at most
@@ -541,7 +544,7 @@ database client, no LangChain, no dependencies.
 - **Headline + link unless `include_figures`** (`notifications.ts`): a run's error and summary can
   carry amounts, so they stay in the app by default. No `CAMERON_APP_URL` in production → no
   alerts (skipped, not sent later), rather than links that go nowhere; replies still go, without
-  the link. **Send test email** on `/email` works
+  the link. **Send test email** on `/settings/email` works
   whether email is on or off.
 
 ### Skills (`skills/` + `src/lib/skills/`)
@@ -591,8 +594,10 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   [docs/UI.md](docs/UI.md)): every app page shares one `AppShell`, so the sidebar and header
   persist across navigation (the `(app)` group adds no URL segment). **The header carries
   app-level navigation**: the mark, the Home (`/`, also active on `/thread/*`) and Tasks tabs, the
-  needs-you count (every paused run from `/api/home`, Home's own query, linking to Home), the Setup menu
-  (`SETUP_PAGES`: links to the existing settings/connections/email/memory/capabilities pages, not merged)
+  needs-you count (every paused run from `/api/home`, Home's own query, linking to Home), the Settings link
+  (one page, a section per URL: `/settings/general`, `model`, `connections`, `email`, `memory`, and
+  under Advanced `capabilities`, `limits`, `redaction`; the old page URLs redirect;
+  registry `src/lib/settings/sections.ts`, [docs/UI.md](docs/UI.md#settings))
   and the status spot. **The sidebar is the chat list only.** Because the shell no longer remounts,
   the mobile overlay is closed on every pathname change.
 - **Page primitives** (`src/components/ui/panel.tsx`, borderless since v11, full detail in
@@ -754,7 +759,7 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
 
 ### MCP Server Management
 
-- **`/connections`** (`src/app/(app)/connections/page.tsx`, components in `src/components/connections/`)
+- **`/settings/connections`** (`src/app/(app)/settings/connections/page.tsx`, components in `src/components/connections/`)
   lists servers and adds/edits them inline — no dialogs. The add form sits behind an
   `Add server` button ABOVE the list (open by default when nothing is connected), so a growing list
   never pushes it off-screen; a filter or two-pane layout is deferred until lists actually grow. Named for connections in general, not MCP,
@@ -814,7 +819,7 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
     metadata. Its `authorizationParams` (extra query parameters the owner adds) are added in `redirectToAuthorization`; reserved ones (`RESERVED_AUTHORIZATION_PARAMS` in the
     zero-import `src/lib/mcp/oauthClient.ts`) are refused on save and skipped there.
   - **One callback, `/api/mcp/oauth/callback`** (`oauthCallbackUrl()`), shown with a copy button on
-    `/connections` so it can be pasted into an OAuth client first. The server is found by the
+    `/settings/connections` so it can be pasted into an OAuth client first. The server is found by the
     single-use `oauth_state` the provider's `state()` stored (unique index); an unknown state is
     refused — that is the CSRF check. A dynamic client registered for another redirect URI
     (the old per-server path) reads as absent, so the SDK re-registers.
@@ -932,7 +937,7 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   (deliberately NO approval-bypass param — see the approval workflow above). A task run's thread
   is refused (409); it resumes through `POST /api/tasks/runs/{id}/resume` (JSON body, same rules)
 - MCP server CRUD follows REST patterns in `/api/mcp-servers/route.ts`; `/api/memories` follows the
-  same shape (`GET` lists, `DELETE ?id=` forgets) for the `/memory` page
+  same shape (`GET` lists, `DELETE ?id=` forgets) for the `/settings/memory` page
 - File upload endpoint: `/api/agent/upload` accepts multipart/form-data, returns file metadata
 
 ### Streaming Architecture

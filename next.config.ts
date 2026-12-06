@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { LEGACY_REDIRECTS } from "./src/lib/settings/sections";
 import { FIXED_SECURITY_HEADERS } from "./src/lib/security/headers";
 
 const nextConfig: NextConfig = {
@@ -16,6 +17,10 @@ const nextConfig: NextConfig = {
   // Skills and tasks are read from disk at startup, not imported, so tracing cannot infer them.
   outputFileTracingIncludes: {
     "/**": ["./skills/**", "./tasks/**"],
+  },
+  // The pages that became Settings sections. Temporary, so a link never gets cached past a rename.
+  async redirects() {
+    return LEGACY_REDIRECTS.map((r) => ({ ...r, permanent: false }));
   },
   // The fixed security headers on everything, build assets included; the proxy adds the CSP.
   async headers() {

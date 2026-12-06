@@ -139,7 +139,7 @@ The `description` is the **only** thing the agent sees when deciding whether to 
 say _when_ to use it, not just what it is. Don't put a "When to use this skill" section in the body —
 the body is only read after the skill has already been chosen.
 
-Restart the server; the skill appears in the prompt and at `/capabilities`.
+Restart the server; the skill appears in the prompt and at `/settings/capabilities`.
 
 ## Testing
 
@@ -161,7 +161,7 @@ Deliberate omissions, not oversights:
 - **No bundled resources.** The loader reads `SKILL.md` only; `references/`, `scripts/` and
   `assets/` are not resolved. A skill that ships a `render.py` cannot run it. This is where the
   missing runtime starts, and it is the natural next increment.
-- **Skills are not listed as capabilities.** `/capabilities` lists the `load_skill` _tool_, not the
+- **Skills are not listed as capabilities.** `/settings/capabilities` lists the `load_skill` _tool_, not the
   skills themselves — `Capability.mutating` is a boolean with no meaningful value for a skill.
 
 ## Notes for evals

@@ -13,7 +13,7 @@ its provider details.
 
 An adapter: one object implementing `ChannelAdapter` (`packages/agent-channels/src/types.ts`),
 exported from its own subpath of `@agentailor/agent-channels` (as `./resend` is), plus a check
-function the `/email` page runs before email is turned on.
+function the `/settings/email` page runs before email is turned on.
 
 The package rules apply to it: **no dependencies** (use `fetch`), **no app code**, no database
 client, no LangChain. Everything about the agent, the gate and storage stays in Cameron.
@@ -70,7 +70,7 @@ check function can explain.
 
 ## The check
 
-`/email`'s **Check** and turning email on call a function like `checkResendInbox`
+`/settings/email`'s **Check** and turning email on call a function like `checkResendInbox`
 (`resend/check.ts`): the key works, it can **read** the inbox (a send-only key can't), the inbox
 exists, and nothing can change mail first. It returns `{ ok: true, inbox }` or a typed problem
 with a message written for the owner. Cameron maps the problem in
@@ -103,14 +103,14 @@ contract changed; say why in the PR.
 
 Today three places construct the Resend adapter or its check:
 
-| File                                | What it builds                                      |
-| ----------------------------------- | --------------------------------------------------- |
-| `src/lib/channels/email.ts`         | The channel the outbox and replies send through     |
-| `src/lib/channels/inbox.ts`         | The adapter the inbox poller reads with             |
-| `src/lib/channels/emailSettings.ts` | The check `/email` runs, and the key's env var name |
+| File                                | What it builds                                               |
+| ----------------------------------- | ------------------------------------------------------------ |
+| `src/lib/channels/email.ts`         | The channel the outbox and replies send through              |
+| `src/lib/channels/inbox.ts`         | The adapter the inbox poller reads with                      |
+| `src/lib/channels/emailSettings.ts` | The check `/settings/email` runs, and the key's env var name |
 
 A second provider needs a choice between them, made once in that layer, for example a setting on
-`/email` beside the addresses and its own key variable in `.env.example`. Keep it out of the
+`/settings/email` beside the addresses and its own key variable in `.env.example`. Keep it out of the
 agent's config catalog (`src/lib/config/catalog.ts`): the agent must not be able to change where
 mail goes. Then update [CHANNELS.md](CHANNELS.md) and the email section of AGENTS.md.
 

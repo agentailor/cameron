@@ -997,7 +997,7 @@ export async function checkMCPServers() {
 src/
 ├── app/                      # Next.js App Router
 │   ├── api/                  # Route handlers (stream, upload, mcp-servers, openapi)
-│   ├── capabilities/         # /capabilities — the built-in tool list
+│   ├── (app)/settings/       # /settings/<section> — one page, a section per URL
 │   ├── thread/[threadId]/    # A conversation
 │   ├── globals.css           # Design tokens (paper/ink/amber) + agent-markdown styles
 │   ├── layout.tsx            # Fonts + metadata (server)

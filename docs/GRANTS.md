@@ -14,7 +14,7 @@ a click on the call or by a standing grant the owner made, can see, and can revo
 
 One row in `tool_grant`: `(scope_kind, scope_id, tool)`, unique together.
 
-- **Scope.** `task` (`scope_id` is the task's name) or `channel` (v9: `email`, set on `/email`).
+- **Scope.** `task` (`scope_id` is the task's name) or `channel` (v9: `email`, set on `/settings/email`).
   A channel may only be granted Cameron's own writes (`isGrantableIn`): mail is untrusted input,
   and only built-in writes are recorded with an undo. Another consumer (all of chat, one thread) is
   a new `GrantScope` kind (`src/types/grant.ts`) and a caller that collects its grants; storage
@@ -78,7 +78,7 @@ to show it). Many servers don't set it, so the page warns rather than refuses.
   each tool is an approved call of this pause and grantable now (`grantRefusal`). After the claim
   the grant is added beside the task's own (`addGrants`, never a replace) and to the run's
   `granted_tools`; the call itself is recorded as `approved` (`approvedCallIds`), later ones as
-  `granted`. Email runs don't offer it: their grants are set on `/email`.
+  `granted`. Email runs don't offer it: their grants are set on `/settings/email`.
 - **The run is told.** The task's first message lists the same grants (`taskMessage`), so the
   agent's report can say which changes ran without asking instead of claiming they await approval.
 - **A resumed turn keeps them.** When the owner approves a paused step on the run's page, the

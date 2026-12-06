@@ -8,6 +8,7 @@ import "@/app/api/files/[key]/schema";
 import "@/app/api/agent/history/[threadId]/schema";
 import "@/app/api/mcp-servers/schema";
 import "@/app/api/memories/schema";
+import "@/app/api/config/schema";
 import "@/app/api/mcp-servers/[id]/tools/schema";
 import "@/app/api/mcp-servers/[id]/catalog/schema";
 import "@/app/api/mcp/oauth/check/[serverId]/schema";
