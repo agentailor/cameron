@@ -217,6 +217,7 @@ const LogPanel = ({
 };
 
 const DangerZone = () => {
+  const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -231,7 +232,7 @@ const DangerZone = () => {
         setWorking(false);
         return;
       }
-      window.location.assign("/sign-in");
+      router.push("/sign-in");
     } catch {
       setError("Couldn't reach Cameron. Try again.");
       setWorking(false);
