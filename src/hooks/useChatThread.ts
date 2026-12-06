@@ -54,6 +54,8 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
   const [isSending, setIsSending] = useState(false);
   const [decisions, setDecisions] = useState<Record<string, RecordedDecision>>({});
   const [elicitationAnswers, setElicitationAnswers] = useState<Record<string, RecordedAnswer>>({});
+  // A thread this screen adopted at send time: its history is the stream's, never refetched here.
+  const [adoptedId, setAdoptedId] = useState<string | null>(null);
 
   const {
     data: messages = [],
@@ -62,14 +64,15 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
     refetch: refetchMessagesQuery,
   } = useQuery<MessageResponse[]>({
     queryKey: ["messages", threadId],
-    enabled: !!threadId,
+    // An adopted thread's fetch could land after the server saved the message, beside its copy.
+    enabled: !!threadId && threadId !== adoptedId,
     queryFn: () => (threadId ? fetchMessageHistory(threadId) : Promise.resolve([])),
   });
 
   // Fetch once the threadId becomes available. Skipped mid-stream: the new-chat screen adopts
   // its thread id during a send, where a refetch would clobber the optimistic messages.
   useEffect(() => {
-    if (threadId && !isSending) {
+    if (threadId && threadId !== adoptedId && !isSending) {
       void refetchMessagesQuery();
     }
     // `isSending` is deliberately not a dependency: fire on thread changes, not on send state.
@@ -222,6 +225,7 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
       const target = opts?.targetThreadId ?? threadId;
       // Guard: require a thread to target
       if (!target) return;
+      if (target !== threadId) setAdoptedId(target);
 
       // Optimistic UI: append the user's message immediately
       const tempId = `temp-${Date.now()}`;
