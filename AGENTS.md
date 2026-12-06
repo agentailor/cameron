@@ -392,7 +392,7 @@ LangChain.
   in a task's run (`alwaysAllowRefusal`), then added to the task's grants and the run's own, so
   the rest of this run doesn't ask again.
 - **Off until the owner enables it** (`task_setting`); slots before `enabled_at` never run. Run now
-  works either way. `/tasks` lists tasks, runs, and runs **waiting for you**.
+  works either way. `/tasks` lists tasks and runs **waiting for you**; run history is `/activity`.
 - **A run is the same agent and approval gate on a new thread** (`executeTask` in
   `src/lib/tasks/scheduler.ts`). A pending approval or server question leaves it `paused`.
   The package never resumes a run; Cameron's server does (below).
@@ -502,8 +502,8 @@ database client, no LangChain, no dependencies.
   gone. **So email runs recover themselves**: `startChannels` fails every channel run still
   `running` from before boot (`failInterruptedChannelRuns`), or it would stay running forever.
   The slot index is partial, so `claimRun`'s ON CONFLICT names its predicate. Grants and
-  limits follow the source (`grantScopeOf`, `policyForRun`); `/tasks`' run list includes email
-  runs, and the run page, Home and `/tasks` label them (`runSource.ts`, `runTitle`); per-task
+  limits follow the source (`grantScopeOf`, `policyForRun`); `/activity` lists email
+  runs, and the run page, Home, Activity and `/tasks`' waiting runs label them (`runSource.ts`, `runTitle`); per-task
   views filter on `source`. `channel_message.run_thread_id` maps a provider thread to the Cameron thread
   (`findRunThread`), so a reply continues the conversation.
 - **The inbox** (`src/lib/channels/inbox.ts`, started in `instrumentation.node.ts`): every

@@ -11,16 +11,8 @@ import {
   decisionButton,
   quietDecisionButton,
 } from "@/components/ui/approvalCard";
-import {
-  Panel,
-  RUN_STATUS,
-  Status,
-  StatusDot,
-  columnLabel,
-  panelRow,
-  tagClass,
-} from "@/components/ui/panel";
-import { runTitle, triggerLabel } from "@/lib/tasks/runSource";
+import { Panel, RUN_STATUS, Status, StatusDot, panelRow, tagClass } from "@/components/ui/panel";
+import { runTitle } from "@/lib/tasks/runSource";
 import type { TaskLimitsView, TaskRunView, TaskView } from "@/types/task";
 import { LimitInputs, toRequest, useDrafts } from "./LimitInputs";
 import { TaskGrants } from "./TaskGrants";
@@ -343,66 +335,6 @@ const TaskItem = ({
   );
 };
 
-const th = columnLabel;
-
-const AllRuns = ({ runs }: { runs: TaskRunView[] }) => {
-  if (runs.length === 0) return null;
-  return (
-    <Panel id="runs" label="All runs" aside={`latest ${runs.length}`}>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] border-collapse text-[13px]">
-          <thead>
-            <tr>
-              <th className={th}>When</th>
-              <th className={th}>Task</th>
-              <th className={th}>Status</th>
-              <th className={th}>How</th>
-              <th className={th}>
-                <span className="sr-only">Open</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {runs.map((run) => (
-              <tr
-                key={run.id}
-                className="border-border hover:bg-surface-warm border-t align-top transition-colors"
-              >
-                <td className="text-foreground/80 px-3.5 py-2.5 font-mono text-xs whitespace-nowrap">
-                  {when(run.startedAt)}
-                </td>
-                <td className="px-3.5 py-2.5 text-[13px]">
-                  {runTitle(run)}
-                  {run.error && (
-                    <p className="text-destructive mt-1 max-w-md font-sans text-[11px] break-words whitespace-normal">
-                      {run.error}
-                    </p>
-                  )}
-                </td>
-                <td className="px-3.5 py-2.5">
-                  <RunStatus run={run} />
-                </td>
-                <td className="text-muted-foreground px-3.5 py-2.5 text-xs whitespace-nowrap">
-                  {triggerLabel(run)}
-                  {run.attempts > 1 ? ` · attempt ${run.attempts}` : ""}
-                </td>
-                <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
-                  <Link
-                    href={runHref(run.id)}
-                    className="text-muted-foreground hover:text-foreground text-xs"
-                  >
-                    {run.status === "paused" ? "review →" : "open →"}
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Panel>
-  );
-};
-
 const FILTERS: { id: TaskFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "on", label: "On" },
@@ -479,7 +411,7 @@ export const TasksView = () => {
         id="your-tasks"
         label="Your tasks"
         aside={
-          <Link href="#runs" className="hover:text-foreground">
+          <Link href="/activity?source=task" className="hover:text-foreground">
             All runs →
           </Link>
         }
@@ -537,7 +469,6 @@ export const TasksView = () => {
           </ul>
         </Panel>
       )}
-      <AllRuns runs={data.runs} />
     </>
   );
 };

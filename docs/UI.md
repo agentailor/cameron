@@ -193,13 +193,16 @@ one cursor; the page loads 30 and **Show older** asks for the next (`useInfinite
   also a link. Amber means nothing else here.
 - **Filters**: where it started (All, Chats, Tasks, Email; a chat has no runs) and **Only changes
   to my data**, which is the writes and no runs, memory writes included. Both are query
-  parameters of the same endpoint, so a page boundary never lands inside a filtered gap.
+  parameters of the same endpoint, so a page boundary never lands inside a filtered gap. The page
+  reads the same parameters (`?source=task`, `&changes=true`) and keeps the address in step, so a
+  link opens a filtered view.
 
 ## Tasks
 
 `/tasks` (`src/components/tasks/TasksView.tsx`): a `PageBar` whose action is the primary button
-**New task in a chat**, then **Waiting for you** (paused runs), **Your tasks**, **Recommended**
-and **All runs** (`#runs`; Home and the "All runs →" link in Your tasks point there).
+**New task in a chat**, then **Waiting for you** (paused runs), **Your tasks** and
+**Recommended**. Run history is Activity's: the "All runs →" link in Your tasks opens
+`/activity?source=task`, and each task row links its last run.
 
 - **Your tasks** are rows (`panelRow`): title, "· recommended" for a joined shipped task, a "N
   waiting" pill, the description, a meta line (schedule in words · next run, or "off, only Run
