@@ -369,8 +369,8 @@ Cameron's object store was MinIO, whose project was archived and no longer publi
 `versitygw-prod` in `compose.yaml`), chosen in [OBJECT_STORE_TRIAL.md](OBJECT_STORE_TRIAL.md). The
 app is unchanged: same `S3_*` variables, same bucket name, same S3 API. **A fresh install needs
 none of this.** On an existing production stack, the uploaded files have to move across, with
-their metadata (content type, download filename), which `mc mirror` and a plain file copy both
-lose. Run this by hand, in order; nothing here is automatic and nothing deletes MinIO until the
+their metadata (content type, download filename): a plain file copy loses it, and the old
+`mc mirror` backup never checked it. Run this by hand, in order; nothing here is automatic and nothing deletes MinIO until the
 last step.
 
 The old stack keeps running while you copy: after you pull the new `compose.yaml`, the running
@@ -449,8 +449,9 @@ warns), so **never pass `--remove-orphans` until the last step**: it would delet
    checks every object's metadata.
 
    **Back out**, if something is wrong before step 7: `docker stop cameron-ai-versitygw-prod`,
-   `docker start cameron-ai-minio-prod`, and check out the previous release of the clone. MinIO's
-   volume has not been touched.
+   check out the previous release of the clone, `docker start cameron-ai-minio-prod`, then
+   `docker compose --profile full up -d --build` so `web` is rebuilt against MinIO again. MinIO's
+   volume has not been touched; files uploaded after the switch exist only in VersityGW.
 
 7. **Remove MinIO** only after the new backup's drill has passed and you have run it for a while.
    This deletes the old copy of your files and can't be undone:

@@ -322,27 +322,35 @@ export async function readObjects({ images, network, host, user, password, bucke
   return objectsFrom(listing, hashes);
 }
 
-/** tar the gateway's data volume (mounted read-only) into `<outDir>/files.tar`. */
+/**
+ * tar the gateway's data volume (mounted read-only) into `<outDir>/files.tar`. As root: the
+ * gateway runs as root and may write files only root can read, so tar as your own uid could fail
+ * on Linux. The archive is then handed to you (`chownArgs`), so it isn't root-owned in your folder.
+ */
 export function archiveVolume({ images, volume, outDir }) {
   return docker([
     "run",
     "--rm",
     "--pull",
     "never",
-    ...userArgs(),
     "--mount",
     `type=volume,src=${volume},dst=/src,readonly`,
     "--mount",
     `type=bind,src=${outDir},dst=/out`,
     images.tar,
-    "tar",
+    "sh",
+    "-c",
+    'tar "$@" -C /src -cf /out/files.tar . && ' + chownCommand("/out/files.tar"),
+    "sh",
     ...TAR_FLAGS,
-    "-C",
-    "/src",
-    "-cf",
-    "/out/files.tar",
-    ".",
   ]);
+}
+
+/** `chown <you> <file>` on Linux and macOS, a no-op elsewhere (Docker Desktop on Windows). */
+export function chownCommand(file) {
+  return typeof process.getuid === "function"
+    ? `chown ${process.getuid()}:${process.getgid()} ${file}`
+    : "true";
 }
 
 /** Replace a volume's contents with an archive made by `archiveVolume` (as root, to restore owners). */
@@ -366,13 +374,6 @@ export async function extractIntoVolume({ images, volume, archiveDir }) {
 
 /** Owner-only on Linux and macOS: a backup holds every financial record. */
 export const PRIVATE_DIR = 0o700;
-
-/** On Linux/macOS, run helper containers as you, so their files in a bind mount are yours. */
-export function userArgs() {
-  return typeof process.getuid === "function"
-    ? ["--user", `${process.getuid()}:${process.getgid()}`]
-    : [];
-}
 
 /**
  * Why a restore into `into` is refused, or null. The dev stack publishes Postgres on
