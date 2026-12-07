@@ -349,18 +349,11 @@ digest, and Dependabot's `docker-compose` ecosystem proposes updates
 (`.github/dependabot.yml`), except Postgres majors (a major upgrade needs a dump and restore,
 never a tag bump).
 
-The object store is [VersityGW](https://github.com/versity/versitygw) (`versity/versitygw`, Apache-2.0),
-which replaced MinIO ([why](#why-versitygw)). Beside
-it, two pinned helpers: `rclone/rclone` (creates the bucket, and reads buckets for backups and the
-move from MinIO) and `debian` (GNU tar for the backup archive; the `backup-tar` service, `--profile
-tools`, exists only so Dependabot sees it).
-
-- **VersityGW runs as root** in its image and needs a volume whose filesystem supports extended
-  attributes (Docker named volumes on Linux, and Docker Desktop's, do; a bind mount on a
-  filesystem without xattrs would lose every object's metadata). It has no console or web UI
-  turned on, and in production listens on `127.0.0.1` only.
-- **Bumping it** (a Dependabot PR) is a normal tag bump on the same data directory; read the
-  release notes for the posix backend, then run `pnpm backup` and the restore drill.
+The object store, `versity/versitygw` ([why](#why-versitygw)), and the two helpers the backups use,
+`rclone/rclone` and `debian` (GNU tar), are pinned the same way. A VersityGW update is a tag bump
+on the same data: read its release notes, then run `pnpm backup` and the restore drill. Keep its
+data on a Docker named volume: it stores each file's content type and download filename in
+extended attributes, which a bind mount on a filesystem without them would lose.
 
 ## Moving production from MinIO to VersityGW
 
