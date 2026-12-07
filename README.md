@@ -155,13 +155,16 @@ is needed on your machine.
 > release](https://github.com/agentailor/cameron/releases/latest) to start from something known
 > good; `git checkout main` if you want what's in flight.
 
-This is the stack that holds your real financial records — its Postgres (`:5546`) and MinIO
-(`:9102`) are separate containers on separate volumes from the dev stack below, so working on
+This is the stack that holds your real financial records — its Postgres (`:5546`) and VersityGW
+object store (`:9102`) are separate containers on separate volumes from the dev stack below, so working on
 Cameron can't disturb your data. They listen on `127.0.0.1` only, the stack has no default
 credentials, and it refuses to start misconfigured: see [docs/DEPLOYING.md](docs/DEPLOYING.md),
 which also has backups (`pnpm backup`), the steps for upgrading an existing stack, and how to
 harden the machine it runs on. Stop it with `docker compose --profile full down`; adding `-v`
 to that command **deletes your financial data**.
+
+> **Upgrading a stack that still runs MinIO** (v10 or v11)? The object store is now VersityGW, and
+> your uploaded files have to move across first: [docs/MOVING_TO_VERSITYGW.md](docs/MOVING_TO_VERSITYGW.md).
 
 ### Work on it (app on the host)
 
@@ -170,7 +173,7 @@ Use this path to change Cameron, or to try it on sample data. From your clone:
 ```bash
 pnpm install
 cp .env.example .env       # add your model API key and a CAMERON_SECRET_KEY
-docker compose up -d       # dev dependencies — Postgres :5544, MinIO :9100/:9101
+docker compose up -d       # dev dependencies — Postgres :5544, S3 object store :9100
 pnpm db:migrate
 pnpm db:seed               # optional: sample categories and about six weeks of transactions
 pnpm dev                   # http://localhost:3100

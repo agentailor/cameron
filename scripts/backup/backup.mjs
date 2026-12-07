@@ -5,24 +5,24 @@
 //   pnpm backup --stack dev     # the dev stack
 //
 // See docs/DEPLOYING.md (Backups).
-import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   PRIVATE_DIR,
   REPO_ROOT,
   STACKS,
+  archiveVolume,
   countDumpRows,
+  dataVolume,
   docker,
   formatBytes,
   inspectContainer,
-  listFiles,
-  mcHost,
   parseArgs,
   readComposeImages,
+  readObjects,
   requireLocalImage,
   sha256File,
   stamp,
-  userArgs,
 } from "./lib.mjs";
 
 async function main() {
@@ -33,26 +33,27 @@ async function main() {
   const bucket = String(flags.bucket ?? process.env.S3_BUCKET_NAME ?? "uploads");
 
   console.log(
-    `Backing up the ${stack.label} stack (${stack.db}, ${stack.minio}).` +
+    `Backing up the ${stack.label} stack (${stack.db}, ${stack.store}).` +
       (stackName === "production" ? " Use --stack dev for the dev stack." : ""),
   );
 
   const images = await readComposeImages();
-  await requireLocalImage(images.mc);
+  await requireLocalImage(images.rclone);
+  await requireLocalImage(images.tar);
   const db = await inspectContainer(stack.db);
-  const minio = await inspectContainer(stack.minio);
+  const store = await inspectContainer(stack.store);
   const dbUser = db.env.POSTGRES_USER ?? "postgres";
   const dbName = db.env.POSTGRES_DB ?? dbUser;
-  const network = minio.networks[0];
-  if (!network) throw new Error(`${stack.minio} is on no network.`);
+  const network = store.networks[0];
+  if (!network) throw new Error(`${stack.store} is on no network.`);
+  const volume = dataVolume(store.mounts);
 
   const createdAt = new Date();
   const dir = join(
     flags.out ? String(flags.out) : join(REPO_ROOT, "backups"),
     `${stackName}-${stamp(createdAt)}`,
   );
-  const filesDir = join(dir, "files");
-  await mkdir(filesDir, { recursive: true, mode: PRIVATE_DIR });
+  await mkdir(dir, { recursive: true, mode: PRIVATE_DIR });
 
   try {
     // 1. The database: pg_dump inside its own container (no client needed on the host), streamed
@@ -68,48 +69,29 @@ async function main() {
     );
     const tables = await countDumpRows(dumpFile);
 
-    // 2. The files: the pinned mc image, on the stack's network, copies the bucket out object by
-    //    object. Credentials come from the MinIO container itself and travel in the environment.
+    // 2. The files: the gateway's data volume, mounted read-only into the pinned GNU tar, written
+    //    as one archive that keeps the extended attributes holding each object's content type and
+    //    download filename. The manifest lists every object as the store serves it (read through
+    //    the S3 API with the pinned rclone), BEFORE the archive is made: an object uploaded in
+    //    between is in the archive but not the manifest, which the restore drill tolerates.
     console.log(`  files in bucket ${bucket} …`);
-    await docker(
-      [
-        "run",
-        "--rm",
-        "--pull",
-        "never",
-        "--network",
-        network,
-        ...userArgs(),
-        "-e",
-        "MC_HOST_src",
-        "-e",
-        "MC_CONFIG_DIR=/tmp/.mc",
-        "--mount",
-        `type=bind,src=${filesDir},dst=/out`,
-        "--entrypoint",
-        "mc",
-        images.mc,
-        "mirror",
-        "--quiet",
-        `src/${bucket}`,
-        "/out",
-      ],
-      {
-        env: {
-          MC_HOST_src: mcHost(
-            stack.minio,
-            minio.env.MINIO_ROOT_USER,
-            minio.env.MINIO_ROOT_PASSWORD,
-          ),
-        },
-      },
-    );
-    const objects = await listFiles(filesDir);
+    const objects = await readObjects({
+      images,
+      network,
+      host: stack.store,
+      user: store.env.ROOT_ACCESS_KEY_ID,
+      password: store.env.ROOT_SECRET_ACCESS_KEY,
+      bucket,
+    });
+    await archiveVolume({ images, volume, outDir: dir });
+    const archive = join(dir, "files.tar");
+    await chmod(archive, 0o600);
 
     const dumpBytes = (await stat(dumpFile)).size;
     const fileBytes = objects.reduce((sum, o) => sum + o.bytes, 0);
+    const archiveBytes = (await stat(archive)).size;
     const manifest = {
-      format: 1,
+      format: 2,
       stack: stackName,
       createdAt: createdAt.toISOString(),
       database: {
@@ -123,9 +105,11 @@ async function main() {
         tables,
       },
       files: {
-        container: stack.minio,
+        container: stack.store,
         bucket,
-        dir: "files",
+        archive: "files.tar",
+        archiveBytes,
+        archiveSha256: await sha256File(archive),
         count: objects.length,
         bytes: fileBytes,
         objects,
@@ -140,7 +124,9 @@ async function main() {
     console.log(
       `  database: ${formatBytes(dumpBytes)}, ${Object.keys(tables).length} tables, ${rows} rows`,
     );
-    console.log(`  files:    ${objects.length} file(s), ${formatBytes(fileBytes)}`);
+    console.log(
+      `  files:    ${objects.length} file(s), ${formatBytes(fileBytes)} (archive ${formatBytes(archiveBytes)})`,
+    );
     console.log(
       "It holds your financial records in the clear: keep it private, copy it off this machine encrypted.",
     );

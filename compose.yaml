@@ -1,16 +1,16 @@
 # Two stacks, one file — and they share NO data.
 #
-#   docker compose up -d                 DEV dependencies: Postgres `mydb_dev` (5544) + MinIO
-#                                        (9100/9101), app on the host. Disposable by design.
+#   docker compose up -d                 DEV dependencies: Postgres `mydb_dev` (5544) + VersityGW
+#                                        (S3 on 9100), app on the host. Disposable by design.
 #   docker compose --profile tracing up -d
 #                                        ...plus the DEV trace backend, Phoenix (6006).
 #   docker compose --profile full up     PRODUCTION: the whole app on 3200, its OWN Postgres (5546),
-#                                        its OWN MinIO (9102/9103) and its OWN Phoenix (6016). This
+#                                        its OWN VersityGW (S3 on 9102) and its OWN Phoenix (6016). This
 #                                        is the stack holding real financial records — and their
 #                                        traces. Its services publish on 127.0.0.1 only (but the app)
 #                                        and it has no default credentials: docs/DEPLOYING.md.
 #
-# The split is physical, not by convention: `db-prod`, `minio-prod` and `phoenix-prod` use their
+# The split is physical, not by convention: `db-prod`, `versitygw-prod` and `phoenix-prod` use their
 # own named volumes, so `docker compose down -v` (which deletes volumes) on the default profile
 # CANNOT reach production data. Removing production data takes naming that stack explicitly.
 #
@@ -46,37 +46,50 @@ services:
       timeout: 5s
       retries: 5
 
-  minio:
-    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
-    container_name: cameron-ai-minio
-    command: server /data --console-address ":9001"
+  # The object store: VersityGW's posix backend, S3 over a plain directory (the volume). Object
+  # metadata (content type, download filename) lives in the files' extended attributes, so a copy
+  # of the volume must keep them: docs/DEPLOYING.md (Backups). Loopback only, like the database.
+  versitygw:
+    image: versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+    container_name: cameron-ai-versitygw
+    command: ["posix", "/data"]
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+      ROOT_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-minioadmin}
+      ROOT_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+      VGW_HEALTH: /health
     ports:
-      - "${S3_API_PORT:-9100}:9000" # S3 API
-      - "${S3_CONSOLE_PORT:-9101}:9001" # MinIO Console (Web UI)
+      - "127.0.0.1:${S3_API_PORT:-9100}:7070" # S3 API
     volumes:
-      - minio_data:/data
+      - versity_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
       interval: 5s
       timeout: 5s
       retries: 5
 
-  createbuckets:
-    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+  # Creates the bucket once, then exits. A bucket here is a directory, private until a policy or
+  # ACL says otherwise (nothing in Cameron does).
+  createbucket:
+    image: rclone/rclone:1.70.3@sha256:34c729127386abec1c610b2aa024e39b4498dc2b4a72a0798ae21fbdc1b0493b
     depends_on:
-      minio:
+      versitygw:
         condition: service_healthy
     restart: on-failure
-    entrypoint: >
-      /bin/sh -c "
-      /usr/bin/mc alias set localminio http://minio:9000 ${S3_ACCESS_KEY_ID:-minioadmin} ${S3_SECRET_ACCESS_KEY:-minioadmin};
-      /usr/bin/mc mb localminio/${S3_BUCKET_NAME:-uploads} --ignore-existing;
-      /usr/bin/mc anonymous set none localminio/${S3_BUCKET_NAME:-uploads};
-      exit 0;
-      "
+    environment:
+      RCLONE_CONFIG_S3_TYPE: s3
+      RCLONE_CONFIG_S3_PROVIDER: Other
+      RCLONE_CONFIG_S3_ENDPOINT: http://versitygw:7070
+      RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-minioadmin}
+      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+      BUCKET: ${S3_BUCKET_NAME:-uploads}
+    entrypoint: ["/bin/sh", "-c", 'rclone mkdir "s3:$$BUCKET"']
+
+  # Not a service: the pinned GNU tar the backup scripts run (extended attributes need GNU tar,
+  # not busybox). Declared here so Dependabot keeps its digest current. `--profile tools` only.
+  backup-tar:
+    profiles: [tools]
+    image: debian:12.15-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+    command: ["tar", "--version"]
 
   # Dev trace backend, `--profile tracing` only. Point the host app at it with
   # OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:6006 (see docs/OBSERVABILITY.md).
@@ -114,11 +127,11 @@ services:
         fail=0
         check() {
           if [ -z "$$1" ]; then echo "  - $$2 is not set: $$3."; fail=1
-          elif [ "$$1" = "$$4" ]; then echo "  - $$2 is the old default \"$$4\": $$3."; fail=1; fi
+          else case " $$4 " in *" $$1 "*) echo "  - $$2 is a known default (\"$$1\"): $$3."; fail=1 ;; esac; fi
         }
         check "$$POSTGRES_PROD_PASSWORD" POSTGRES_PROD_PASSWORD "the production database password" password
-        check "$$S3_PROD_ACCESS_KEY_ID" S3_PROD_ACCESS_KEY_ID "the production MinIO user" minioadmin
-        check "$$S3_PROD_SECRET_ACCESS_KEY" S3_PROD_SECRET_ACCESS_KEY "the production MinIO password" minioadmin
+        check "$$S3_PROD_ACCESS_KEY_ID" S3_PROD_ACCESS_KEY_ID "the production S3 user" "minioadmin rustfsadmin admin password"
+        check "$$S3_PROD_SECRET_ACCESS_KEY" S3_PROD_SECRET_ACCESS_KEY "the production S3 password" "minioadmin rustfsadmin admin password"
         case "$$POSTGRES_PROD_PASSWORD" in
           *[!A-Za-z0-9._~-]*)
             echo "  - POSTGRES_PROD_PASSWORD has characters a database URL can't carry as is: use letters and digits only (openssl rand -hex 24)."; fail=1 ;;
@@ -156,47 +169,45 @@ services:
 
   # Uploads are bank exports and receipts — financial data by the same standard as the rows they
   # produce, so the object store is split for the same reason the database is.
-  minio-prod:
+  versitygw-prod:
     profiles: [full]
-    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
-    container_name: cameron-ai-minio-prod
+    image: versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+    container_name: cameron-ai-versitygw-prod
     depends_on:
       prod-env-check:
         condition: service_completed_successfully
-    command: server /data --console-address ":9001"
+    command: ["posix", "/data"]
     environment:
-      MINIO_ROOT_USER: ${S3_PROD_ACCESS_KEY_ID:-}
-      MINIO_ROOT_PASSWORD: ${S3_PROD_SECRET_ACCESS_KEY:-}
+      ROOT_ACCESS_KEY_ID: ${S3_PROD_ACCESS_KEY_ID:-}
+      ROOT_SECRET_ACCESS_KEY: ${S3_PROD_SECRET_ACCESS_KEY:-}
+      VGW_HEALTH: /health
     ports:
-      # Loopback only, like the database: the console still opens on this machine.
-      - "127.0.0.1:${S3_PROD_API_PORT:-9102}:9000"
-      - "127.0.0.1:${S3_PROD_CONSOLE_PORT:-9103}:9001"
+      # Loopback only, like the database.
+      - "127.0.0.1:${S3_PROD_API_PORT:-9102}:7070"
     volumes:
-      - prod_minio_data:/data
+      - prod_versity_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
       interval: 5s
       timeout: 5s
       retries: 5
     restart: unless-stopped
 
-  createbuckets-prod:
+  createbucket-prod:
     profiles: [full]
-    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    image: rclone/rclone:1.70.3@sha256:34c729127386abec1c610b2aa024e39b4498dc2b4a72a0798ae21fbdc1b0493b
     depends_on:
-      minio-prod:
+      versitygw-prod:
         condition: service_healthy
     restart: on-failure
     environment:
-      MINIO_USER: ${S3_PROD_ACCESS_KEY_ID:-}
-      MINIO_PASSWORD: ${S3_PROD_SECRET_ACCESS_KEY:-}
-    entrypoint: >
-      /bin/sh -c "
-      /usr/bin/mc alias set localminio http://minio-prod:9000 \"$$MINIO_USER\" \"$$MINIO_PASSWORD\";
-      /usr/bin/mc mb localminio/${S3_BUCKET_NAME:-uploads} --ignore-existing;
-      /usr/bin/mc anonymous set none localminio/${S3_BUCKET_NAME:-uploads};
-      exit 0;
-      "
+      RCLONE_CONFIG_S3_TYPE: s3
+      RCLONE_CONFIG_S3_PROVIDER: Other
+      RCLONE_CONFIG_S3_ENDPOINT: http://versitygw-prod:7070
+      RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${S3_PROD_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${S3_PROD_SECRET_ACCESS_KEY:-}
+      BUCKET: ${S3_BUCKET_NAME:-uploads}
+    entrypoint: ["/bin/sh", "-c", 'rclone mkdir "s3:$$BUCKET"']
 
   # Production traces: the same split as the database, so a dev teardown cannot reach them.
   phoenix-prod:
@@ -243,7 +254,7 @@ services:
       # Boots against a migrated schema or not at all.
       migrate:
         condition: service_completed_successfully
-      minio-prod:
+      versitygw-prod:
         condition: service_healthy
     ports:
       # 3200, not dev's 3100: a dev link must never reach the production app. PROD_PORT, not
@@ -259,8 +270,8 @@ services:
       # Service names, not localhost — inside the network, localhost is the container itself.
       DATABASE_URL: postgresql://${POSTGRES_USER:-user}:${POSTGRES_PROD_PASSWORD:-}@db-prod:5432/${POSTGRES_PROD_DB:-mydb}
 
-      # Only the server reaches MinIO; the browser fetches files through /api/files.
-      S3_ENDPOINT: http://minio-prod:9000
+      # Only the server reaches the object store; the browser fetches files through /api/files.
+      S3_ENDPOINT: http://versitygw-prod:7070
       S3_ACCESS_KEY_ID: ${S3_PROD_ACCESS_KEY_ID:-}
       S3_SECRET_ACCESS_KEY: ${S3_PROD_SECRET_ACCESS_KEY:-}
       S3_BUCKET_NAME: ${S3_BUCKET_NAME:-uploads}
@@ -303,9 +314,9 @@ services:
 volumes:
   # Dev — disposable.
   db_data:
-  minio_data:
+  versity_data:
   phoenix_data:
   # Production — real financial records and their traces. Only a `--profile full down -v` removes these.
   prod_db_data:
-  prod_minio_data:
+  prod_versity_data:
   prod_phoenix_data:

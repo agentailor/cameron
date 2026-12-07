@@ -18,7 +18,8 @@ export interface StartupProblem {
 
 /** The fallbacks the compose file used to ship with. */
 const OLD_DB_PASSWORD = "password";
-const OLD_MINIO_CREDENTIAL = "minioadmin";
+/** Credentials object stores ship with (MinIO, RustFS) or that anyone would try. Never valid in production. */
+const KNOWN_DEFAULT_S3_CREDENTIALS = new Set(["minioadmin", "rustfsadmin", "admin", "password"]);
 
 type Check = (env: Env) => StartupProblem | StartupProblem[] | null;
 
@@ -81,12 +82,12 @@ function s3Credentials(env: Env): StartupProblem[] {
   return pairs.flatMap(([variable, composeVariable]) => {
     const value = env[variable]?.trim();
     if (!value) return [{ variable, composeVariable, message: `${variable} is not set.` }];
-    if (value === OLD_MINIO_CREDENTIAL) {
+    if (KNOWN_DEFAULT_S3_CREDENTIALS.has(value)) {
       return [
         {
           variable,
           composeVariable,
-          message: `${variable} is the old default "${OLD_MINIO_CREDENTIAL}". Use a credential of your own.`,
+          message: `${variable} is a known default ("${value}"). Use a credential of your own.`,
         },
       ];
     }

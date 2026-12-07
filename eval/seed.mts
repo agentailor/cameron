@@ -272,7 +272,7 @@ export const FIXTURE = {
     /** A whole category within one delete call's cap, so one batch is the expected shape. */
     deleteCategory: transport,
   },
-  /** The uploaded CSV the import cases work from. Seeded into the eval MinIO by `seed()`. */
+  /** The uploaded CSV the import cases work from. Seeded into the eval object store by `seed()`. */
   csv: {
     fileKey: "eval/fixtures/transactions-fr.csv",
     fileName: "transactions-fr.csv",
@@ -317,7 +317,7 @@ export const FIXTURE = {
     typeLabels: [...new Set(CSV_MIXED_ROWS.map((r) => r.type))],
     currency: "EUR",
   },
-  /** Uploaded receipts and invoices for the document cases. Seeded into the eval MinIO. */
+  /** Uploaded receipts and invoices for the document cases. Seeded into the eval object store. */
   documents: DOCUMENTS,
   /** A bank-imported row the document cases can seed with `ledger`. */
   bankRow: BANK_ROW,

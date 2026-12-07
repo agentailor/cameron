@@ -5,11 +5,11 @@ This file provides guidance to AI coding agents when working with code in this r
 ## Essential Development Commands
 
 ```bash
-# PRODUCTION — the whole app on 3200, its own Postgres (5546) + MinIO (9102/9103), loopback only.
+# PRODUCTION — the whole app on 3200, its own Postgres (5546) + VersityGW (S3 on 9102), loopback only.
 # This stack holds REAL FINANCIAL DATA. See "Two stacks" below before tearing it down.
 docker compose --profile full up
 
-# DEV dependencies (contributor path) — Postgres `mydb_dev` (5544), MinIO (9100/9101). Disposable.
+# DEV dependencies (contributor path) — Postgres `mydb_dev` (5544), VersityGW (S3 on 9100). Disposable.
 docker compose up -d
 pnpm install
 pnpm db:migrate               # Apply pending Drizzle migrations
@@ -40,8 +40,7 @@ pnpm backup                   # PRODUCTION by default; --stack dev for the dev s
 pnpm backup:restore <folder>  # restore drill into a scratch stack; --into dev
 
 # File Storage
-# MinIO Console: http://localhost:9101 (minioadmin/minioadmin)
-# S3 API: http://localhost:9100
+# S3 API (VersityGW, no console): http://localhost:9100
 ```
 
 ## Two stacks: dev is disposable, `--profile full` is production
@@ -49,16 +48,16 @@ pnpm backup:restore <folder>  # restore drill into a scratch stack; --into dev
 `compose.yaml` defines **two stacks that share no data**. The separation is physical — separate
 services, separate named volumes — not a naming convention.
 
-|             | Default (`up -d`)                               | `--profile full`                                                                     |
-| ----------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
-| App         | on the host, `pnpm dev`, 3100                   | `web`, **3200** (`PROD_PORT`), healthcheck on `/api/health`                          |
-| Postgres    | `db` → `mydb_dev`, port 5544                    | `db-prod` → `mydb`, **127.0.0.1:5546**                                               |
-| MinIO       | `minio`, 9100/9101                              | `minio-prod`, **127.0.0.1:9102/9103**                                                |
-| Phoenix     | `phoenix`, 6006 (only with `--profile tracing`) | `phoenix-prod`, **127.0.0.1:6016**                                                   |
-| Credentials | defaults (`password`, `minioadmin`)             | **required**: `POSTGRES_PROD_PASSWORD`, `S3_PROD_ACCESS_KEY_ID`/`_SECRET_ACCESS_KEY` |
-| Migrations  | `pnpm db:migrate`                               | `migrate` service, `pg_dump` into `./backups` first when one is pending              |
-| Volumes     | `db_data`, `minio_data`, `phoenix_data`         | `prod_db_data`, `prod_minio_data`, `prod_phoenix_data`                               |
-| Contents    | seed/scratch data                               | **real financial records and their traces**                                          |
+|              | Default (`up -d`)                               | `--profile full`                                                                     |
+| ------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| App          | on the host, `pnpm dev`, 3100                   | `web`, **3200** (`PROD_PORT`), healthcheck on `/api/health`                          |
+| Postgres     | `db` → `mydb_dev`, port 5544                    | `db-prod` → `mydb`, **127.0.0.1:5546**                                               |
+| Object store | `versitygw`, 127.0.0.1:9100                     | `versitygw-prod`, **127.0.0.1:9102**                                                 |
+| Phoenix      | `phoenix`, 6006 (only with `--profile tracing`) | `phoenix-prod`, **127.0.0.1:6016**                                                   |
+| Credentials  | defaults (`password`, `minioadmin`)             | **required**: `POSTGRES_PROD_PASSWORD`, `S3_PROD_ACCESS_KEY_ID`/`_SECRET_ACCESS_KEY` |
+| Migrations   | `pnpm db:migrate`                               | `migrate` service, `pg_dump` into `./backups` first when one is pending              |
+| Volumes      | `db_data`, `versity_data`, `phoenix_data`       | `prod_db_data`, `prod_versity_data`, `prod_phoenix_data`                             |
+| Contents     | seed/scratch data                               | **real financial records and their traces**                                          |
 
 **Production refuses to start when misconfigured**, twice: the compose service `prod-env-check`
 (every production service waits on it) fails on a missing or default credential, and the app
@@ -89,7 +88,7 @@ deletion is immediate and has no undo.
 ### Backing up the production database
 
 Before any migration, teardown, or destructive experiment, back up **both stores** (the database
-and the uploaded files in `prod_minio_data`; a `pg_dump` alone misses the files):
+and the uploaded files in `prod_versity_data`; a `pg_dump` alone misses the files):
 
 ```bash
 pnpm backup                         # PRODUCTION (the default; it says so). Read-only on the stack.
@@ -100,10 +99,15 @@ pnpm backup:restore backups/<folder> --into dev  # into the dev stack (replaces 
 
 `scripts/backup/` is plain Node with no dependencies (`node scripts/backup/backup.mjs` works
 before `pnpm install`): `pg_dump` runs inside the database container, the files are copied by
-`mc mirror` in the pinned `mc` image compose already uses (`--pull never`), credentials come from
-the containers via `docker inspect`. It writes `backups/<stack>-<UTC>/` (`database.sql`, `files/`,
-`manifest.json` with hashes and per-table row counts from the dump). The restore drill checks row
-counts and every file's bytes. **The script never restores into production**: that is the
+`tar --xattrs --xattrs-include='user.*' --format=posix` of the gateway's data volume (read-only mount,
+pinned `debian` image): VersityGW keeps each object's content type and download filename in
+extended attributes, which a plain copy drops and which turn every file into `text/plain`.
+Credentials come from the containers via `docker inspect`. It writes `backups/<stack>-<UTC>/`
+(`database.sql`, `files.tar`, `manifest.json` with hashes, per-table row counts from the dump and
+every object's SHA-256, content type and content disposition read through the S3 API). The
+restore drill checks row counts and every object's bytes, content type **and** disposition: a
+byte-only check misses lost metadata. `scripts/backup/compare-stores.mjs` compares two stores
+the same way (MinIO to VersityGW move: [docs/MOVING_TO_VERSITYGW.md](docs/MOVING_TO_VERSITYGW.md)). **The script never restores into production**: that is the
 hand-run steps in [docs/DEPLOYING.md](docs/DEPLOYING.md#restoring-production). Test it only
 against the dev stack or the drill's scratch stack. Don't use `docker exec … pg_dump > file` in
 PowerShell: it re-encodes the dump as UTF-16.
@@ -547,7 +551,7 @@ database client, no LangChain, no dependencies.
   back was approved and ran. Without it, an approved write was reported as still waiting (eval
   `approved-email-write-reported-as-done`).
   **Attachments**: a PDF or image within the upload limits, from a message scanned `pass`, goes to
-  MinIO as a `fileKey` reference (as in chat, up to 3); anything else is skipped and named in the
+  the object store as a `fileKey` reference (as in chat, up to 3); anything else is skipped and named in the
   message. **A message to a thread whose run is open is not read**: the agent's state is waiting
   on the owner, so it gets a reply saying so (`planBusyReply`) and no run. A claim the poller
   settles as interrupted fails its run (`failInterruptedMessage`).
@@ -623,7 +627,7 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
 2. Agent processes with tools from enabled MCP servers → streams incremental responses
 3. Frontend uses `useChatThread()` hook with React Query for optimistic UI and streaming
 4. Thread persistence via the repository layer → Drizzle → Postgres (threads + MCP server configs)
-5. File uploads → `/api/agent/upload` → MinIO (S3-compatible storage) → returns file URLs
+5. File uploads → `/api/agent/upload` → the object store (VersityGW, S3-compatible) → returns file URLs
 
 ### Thread lifecycle
 
@@ -1059,13 +1063,16 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
 
 ## File Upload & Storage
 
-### MinIO Setup (Development)
+### Object store (VersityGW)
 
-- **S3-compatible object storage** runs in Docker alongside Postgres
-- **Bucket**: `uploads`, auto-created and **private** (`mc anonymous set none` on every `up`, so
-  older volumes that were public get closed too). Uploads hold receipts and statements, so a
+- **VersityGW** (posix backend: S3 over a plain directory, object metadata in extended attributes)
+  runs in Docker alongside Postgres, replacing MinIO, whose project was archived
+  ([why](docs/MOVING_TO_VERSITYGW.md#why-versitygw)). The
+  app is unchanged: it only speaks S3. Images are pinned by tag and digest.
+- **Bucket**: `uploads`, created by a one-shot pinned `rclone` (`createbucket`) and **private**
+  (nothing grants anonymous access). Uploads hold receipts and statements, so a
   bucket anyone on the network can read breaks the "your data, your infrastructure" rule.
-- **Browsers never talk to MinIO.** They fetch `/api/files/{key}` (`src/app/api/files/[key]/route.ts`),
+- **Browsers never talk to the object store.** They fetch `/api/files/{key}` (`src/app/api/files/[key]/route.ts`),
   which serves only keys the upload route mints (`<uuid>.<ext>`, checked by `isServableFileKey`
   in the zero-import leaf `src/lib/storage/fileUrl.ts`). `HumanMessage` builds the URL from the
   stored KEY, not the stored `url`, because threads from before this change saved direct bucket
@@ -1091,8 +1098,9 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   returns their `fileKeys`. A new deletion path must do the same, or its files stay forever.
   **`pnpm files:orphans`** lists (dry run) or `--delete`s uploads nothing references, older than
   24 h ([docs/DEPLOYING.md](docs/DEPLOYING.md#files-nothing-references)).
-- **Web Console**: http://localhost:9101 (credentials: minioadmin/minioadmin)
-- **S3 API**: http://localhost:9100
+- **No web console.** **S3 API**: http://localhost:9100 (loopback, dev credentials `minioadmin`
+  from `.env.example`; production refuses that and the other known defaults).
+- **A copy of the data must keep extended attributes** (`cp -r` does not): see Backing up above.
 
 ### Supported File Types
 
@@ -1119,7 +1127,7 @@ To switch to AWS S3, Cloudflare R2, or other S3-compatible storage:
 ### File Upload Flow
 
 1. User selects files in `MessageInput` component
-2. Files uploaded to MinIO via `/api/agent/upload` endpoint
+2. Files uploaded to the object store via `/api/agent/upload` endpoint
 3. File metadata (URL, key, name, type, size) stored in message options
 4. The model gets a `fileKey` reference, never the bytes (`processAttachmentsForAI` in
    `src/lib/storage/content.ts`); it reads an image or PDF with `read_document`, a CSV with
@@ -1127,7 +1135,7 @@ To switch to AWS S3, Cloudflare R2, or other S3-compatible storage:
 
 ### Storage Libraries
 
-- `@aws-sdk/client-s3` - S3 client (works with MinIO + AWS S3)
+- `@aws-sdk/client-s3` - S3 client (works with VersityGW + AWS S3)
 - `@aws-sdk/lib-storage` - Multipart uploads for large files
 - Storage utilities in `src/lib/storage/`
 
@@ -1166,7 +1174,7 @@ Slow, paid, non-deterministic runs against the **real agent** and a **sandbox Po
 CI, never part of `pnpm test`. Full detail in [eval/README.md](eval/README.md).
 
 ```bash
-docker compose -f compose.eval.yaml up -d   # sandbox stack (Postgres 5545, MinIO 9110)
+docker compose -f compose.eval.yaml up -d   # sandbox stack (Postgres 5545, VersityGW 9110)
 pnpm eval                                   # every case (most run once; a few repeat)
 EVAL_MODE=fast pnpm eval <id> -v            # force one run while iterating
 pnpm typecheck:eval                         # free — the root tsc misses this tree
@@ -1293,9 +1301,9 @@ Machine-readable OpenAPI 3.1 spec generated from per-route Zod schemas — see [
 - Access the DB only through the repository layer (`src/lib/repositories/`) — never import Drizzle in routes/services
 - MCP server changes apply from the next message (the agent is rebuilt per message)
 - Ports are distinct from the `fullstack-langgraph-nextjs-agent` template (which uses 3000 / 5434 /
-  9000 / 9001) so both can run side by side: web **3100**, Postgres **5544**, MinIO API **9100**,
-  MinIO Console **9101**. The compose project name is pinned to `cameron-ai` (container names
-  `cameron-ai-db` / `cameron-ai-minio`) to avoid name collisions.
+  9000 / 9001) so both can run side by side: web **3100**, Postgres **5544**, S3 API **9100**.
+  The compose project name is pinned to `cameron-ai` (container names
+  `cameron-ai-db` / `cameron-ai-versitygw`) to avoid name collisions.
 - Uses pnpm as package manager (see packageManager in package.json)
 
 <!-- BEGIN:nextjs-agent-rules -->

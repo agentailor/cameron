@@ -4,12 +4,15 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   compareCounts,
-  compareFiles,
+  compareObjects,
   composeImages,
   countDumpRows,
+  dataVolume,
+  envFlags,
   envFromInspect,
-  mcHost,
+  objectsFrom,
   parseArgs,
+  rcloneEnv,
   restoreRefusal,
   stamp,
 } from "./lib.mjs";
@@ -34,20 +37,23 @@ describe("composeImages", () => {
     const text = [
       "  db:",
       "    image: postgres:17.12-alpine",
-      "  minio:",
-      "    image: quay.io/minio/minio:RELEASE.1@sha256:aa",
-      "  createbuckets:",
-      "    image: quay.io/minio/mc:RELEASE.2@sha256:bb",
+      "  versitygw:",
+      "    image: versity/versitygw:v1.12.0@sha256:aa",
+      "  createbucket:",
+      "    image: rclone/rclone:1.70.3@sha256:bb",
+      "  backup-tar:",
+      "    image: debian:12.15-slim@sha256:cc",
     ].join("\n");
     expect(composeImages(text)).toEqual({
       postgres: "postgres:17.12-alpine",
-      minio: "quay.io/minio/minio:RELEASE.1@sha256:aa",
-      mc: "quay.io/minio/mc:RELEASE.2@sha256:bb",
+      versitygw: "versity/versitygw:v1.12.0@sha256:aa",
+      rclone: "rclone/rclone:1.70.3@sha256:bb",
+      tar: "debian:12.15-slim@sha256:cc",
     });
   });
 
   it("refuses a compose file without one of them", () => {
-    expect(() => composeImages("image: postgres:17")).toThrow(/minio/);
+    expect(() => composeImages("image: postgres:17")).toThrow(/versitygw/);
   });
 });
 
@@ -86,19 +92,84 @@ describe("comparisons", () => {
     ]);
   });
 
-  it("names each file missing or changed, and ignores extra ones", () => {
-    const expected = [
-      { key: "a.pdf", bytes: 1, sha256: "x" },
-      { key: "b.png", bytes: 1, sha256: "y" },
-    ];
-    const actual = [
-      { key: "a.pdf", bytes: 1, sha256: "z" },
-      { key: "c.csv", bytes: 1, sha256: "w" },
-    ];
-    expect(compareFiles(expected, actual)).toEqual([
+  const pdf = (over = {}) => ({
+    key: "a.pdf",
+    bytes: 1,
+    sha256: "x",
+    contentType: "application/pdf",
+    contentDisposition: 'attachment; filename="a.pdf"',
+    ...over,
+  });
+
+  it("names each object missing or changed, and ignores extra ones", () => {
+    const expected = [pdf(), pdf({ key: "b.png", contentType: "image/png" })];
+    const actual = [pdf({ sha256: "z" }), pdf({ key: "c.csv" })];
+    expect(compareObjects(expected, actual)).toEqual([
       "a.pdf: contents differ",
       "b.png: missing after restore",
     ]);
+  });
+
+  it("catches lost metadata even when the bytes match", () => {
+    const lost = pdf({ contentType: "text/plain; charset=utf-8", contentDisposition: null });
+    expect(compareObjects([pdf()], [lost])).toEqual([
+      "a.pdf: content type is text/plain; charset=utf-8, expected application/pdf",
+      'a.pdf: content disposition is null, expected attachment; filename="a.pdf"',
+    ]);
+  });
+
+  it("treats a missing and an absent disposition as the same", () => {
+    expect(
+      compareObjects([pdf({ contentDisposition: null })], [pdf({ contentDisposition: undefined })]),
+    ).toEqual([]);
+  });
+});
+
+describe("objectsFrom", () => {
+  const hash = "a".repeat(64);
+  const listing = JSON.stringify([
+    {
+      Path: "k1.pdf",
+      Size: 5,
+      IsDir: false,
+      MimeType: "application/octet-stream",
+      Metadata: { "content-type": "application/pdf", "content-disposition": "attachment" },
+    },
+    { Path: "k0.csv", Size: 2, IsDir: false, MimeType: "text/csv", Metadata: {} },
+    { Path: "dir", IsDir: true },
+  ]);
+
+  it("joins the listing with the hashes, sorted by key, metadata first", () => {
+    const hashes = `${hash}  k1.pdf
+${"b".repeat(64)}  k0.csv
+`;
+    expect(objectsFrom(listing, hashes)).toEqual([
+      {
+        key: "k0.csv",
+        bytes: 2,
+        sha256: "b".repeat(64),
+        contentType: "text/csv",
+        contentDisposition: null,
+      },
+      {
+        key: "k1.pdf",
+        bytes: 5,
+        sha256: hash,
+        contentType: "application/pdf",
+        contentDisposition: "attachment",
+      },
+    ]);
+  });
+
+  it("refuses an object without a hash, and reads an empty bucket", () => {
+    expect(() =>
+      objectsFrom(
+        listing,
+        `${hash}  k1.pdf
+`,
+      ),
+    ).toThrow(/k0.csv/);
+    expect(objectsFrom("", "")).toEqual([]);
   });
 });
 
@@ -111,8 +182,20 @@ describe("helpers", () => {
     expect(envFromInspect(["A=1", "B=x=y", "junk"])).toEqual({ A: "1", B: "x=y" });
   });
 
-  it("percent-encodes credentials in an mc host", () => {
-    expect(mcHost("minio", "u@s", "p/w:d")).toBe("http://u%40s:p%2Fw%3Ad@minio:9000");
+  it("configures rclone from the environment, and passes only names on the command line", () => {
+    const env = rcloneEnv("store", "u", "p/w");
+    expect(env.RCLONE_CONFIG_SRC_ENDPOINT).toBe("http://store:7070");
+    expect(env.RCLONE_CONFIG_SRC_SECRET_ACCESS_KEY).toBe("p/w");
+    expect(envFlags(env).filter((f) => f !== "-e")).toEqual(Object.keys(env));
+  });
+
+  it("finds the volume at the gateway's data directory", () => {
+    const mounts = [
+      { Type: "bind", Source: "/x", Destination: "/other" },
+      { Type: "volume", Name: "cameron-ai_versity_data", Destination: "/data" },
+    ];
+    expect(dataVolume(mounts)).toBe("cameron-ai_versity_data");
+    expect(() => dataVolume([])).toThrow(/No named volume/);
   });
 });
 

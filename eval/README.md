@@ -8,7 +8,7 @@ Unlike `pnpm test`, these are **slow, paid, and non-deterministic**. They are ne
 ## Running
 
 ```bash
-docker compose -f compose.eval.yaml up -d   # sandbox stack (Postgres 5545, MinIO 9110) — once
+docker compose -f compose.eval.yaml up -d   # sandbox stack (Postgres 5545, VersityGW 9110) — once
 cp .env.eval.example .env.eval              # then add OPENROUTER_API_KEY + the tested model's key
 pnpm eval                                   # every case
 ```

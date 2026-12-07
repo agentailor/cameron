@@ -1,6 +1,6 @@
 /**
  * Where the browser fetches an uploaded file: the app's own `/api/files` route, never the bucket.
- * The bucket is private, so a direct MinIO/S3 link would 403. Zero-import leaf: client components
+ * The bucket is private, so a direct S3 link would 403. Zero-import leaf: client components
  * build URLs from a stored key with it.
  */
 

@@ -1,5 +1,6 @@
 // The restore drill: restores a backup into a SCRATCH stack (the default) or the dev stack, then
-// checks it: every table's row count against the dump, every file's bytes against the backup.
+// checks it: every table's row count against the dump, every object's bytes, content type and
+// content disposition against the manifest (a byte-only check misses lost metadata).
 // It never restores into production; docs/DEPLOYING.md has the steps for that, run by hand.
 //
 //   pnpm backup:restore backups/production-20261205-102030              # scratch, removed after
@@ -7,23 +8,23 @@
 //   pnpm backup:restore backups/dev-20261205-102030 --into dev          # REPLACES the dev data
 //   (a production backup goes into dev only with --allow-production-data)
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
+  GATEWAY_PORT,
   STACKS,
   compareCounts,
-  compareFiles,
+  compareObjects,
+  dataVolume,
   docker,
+  extractIntoVolume,
   inspectContainer,
-  listFiles,
-  mcHost,
   parseArgs,
   readComposeImages,
+  readObjects,
   requireLocalImage,
   restoreRefusal,
   sha256File,
-  userArgs,
 } from "./lib.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -46,8 +47,9 @@ async function verifyBackup(dir, manifest) {
   if ((await sha256File(join(dir, manifest.database.file))) !== manifest.database.sha256) {
     problems.push(`${manifest.database.file}: contents differ from the manifest`);
   }
-  const files = await listFiles(join(dir, manifest.files.dir));
-  problems.push(...compareFiles(manifest.files.objects, files));
+  if ((await sha256File(join(dir, manifest.files.archive))) !== manifest.files.archiveSha256) {
+    problems.push(`${manifest.files.archive}: contents differ from the manifest`);
+  }
   if (problems.length > 0)
     throw new Error(`The backup itself is damaged:\n  ${problems.join("\n  ")}`);
 }
@@ -58,16 +60,16 @@ async function startScratch(images, manifest) {
     id,
     network: id,
     db: `${id}-db`,
-    minio: `${id}-minio`,
+    store: `${id}-store`,
+    volume: `${id}-files`,
     dbUser: manifest.database.user,
     dbName: manifest.database.name,
-    minioUser: "restore",
-    minioPassword: randomBytes(16).toString("hex"),
+    storeUser: "restore",
+    storePassword: randomBytes(16).toString("hex"),
   };
-  console.log(
-    `Starting a scratch stack (${target.db}, ${target.minio}): no ports, no volumes kept.`,
-  );
+  console.log(`Starting a scratch stack (${target.db}, ${target.store}): no ports, nothing kept.`);
   await docker(["network", "create", target.network]);
+  await docker(["volume", "create", target.volume]);
   // No published port and no named volume: it is reachable only through docker exec and leaves
   // nothing behind once removed.
   await docker(
@@ -90,26 +92,6 @@ async function startScratch(images, manifest) {
     ],
     { env: { POSTGRES_PASSWORD: randomBytes(16).toString("hex") } },
   );
-  await docker(
-    [
-      "run",
-      "-d",
-      "--pull",
-      "never",
-      "--name",
-      target.minio,
-      "--network",
-      target.network,
-      "-e",
-      "MINIO_ROOT_USER",
-      "-e",
-      "MINIO_ROOT_PASSWORD",
-      images.minio,
-      "server",
-      "/data",
-    ],
-    { env: { MINIO_ROOT_USER: target.minioUser, MINIO_ROOT_PASSWORD: target.minioPassword } },
-  );
   // Over TCP: the image's first-boot server listens on the socket only, then restarts.
   await waitFor("Scratch Postgres", () =>
     docker([
@@ -124,25 +106,66 @@ async function startScratch(images, manifest) {
       target.dbName,
     ]),
   );
-  await waitFor("Scratch MinIO", () => docker(["exec", target.minio, "mc", "ready", "local"]));
   return target;
 }
+
+/** Starts a gateway on a volume that already holds the restored files. */
+async function startGateway(images, target) {
+  await docker(
+    [
+      "run",
+      "-d",
+      "--pull",
+      "never",
+      "--name",
+      target.store,
+      "--network",
+      target.network,
+      "--mount",
+      `type=volume,src=${target.volume},dst=/data`,
+      "-e",
+      "ROOT_ACCESS_KEY_ID",
+      "-e",
+      "ROOT_SECRET_ACCESS_KEY",
+      "-e",
+      "VGW_HEALTH=/health",
+      images.versitygw,
+      "posix",
+      "/data",
+    ],
+    { env: { ROOT_ACCESS_KEY_ID: target.storeUser, ROOT_SECRET_ACCESS_KEY: target.storePassword } },
+  );
+  await waitFor("The scratch object store", () => gatewayReady(target.store));
+}
+
+const gatewayReady = (container) =>
+  docker([
+    "exec",
+    container,
+    "wget",
+    "-q",
+    "-O",
+    "/dev/null",
+    `http://127.0.0.1:${GATEWAY_PORT}/health`,
+  ]);
 
 async function devTarget() {
   const stack = STACKS.dev;
   const db = await inspectContainer(stack.db);
-  const minio = await inspectContainer(stack.minio);
+  const store = await inspectContainer(stack.store);
   console.log(
-    `Restoring into the dev stack (${stack.db}, ${stack.minio}): its database is REPLACED.`,
+    `Restoring into the dev stack (${stack.db}, ${stack.store}): its database and files are REPLACED.`,
   );
   return {
-    network: minio.networks[0],
+    network: store.networks[0],
     db: stack.db,
-    minio: stack.minio,
+    store: stack.store,
+    volume: dataVolume(store.mounts),
+    isDev: true,
     dbUser: db.env.POSTGRES_USER ?? "postgres",
     dbName: db.env.POSTGRES_DB ?? db.env.POSTGRES_USER ?? "postgres",
-    minioUser: minio.env.MINIO_ROOT_USER,
-    minioPassword: minio.env.MINIO_ROOT_PASSWORD,
+    storeUser: store.env.ROOT_ACCESS_KEY_ID,
+    storePassword: store.env.ROOT_SECRET_ACCESS_KEY,
   };
 }
 
@@ -162,30 +185,6 @@ function psql(target, args, options) {
       ...args,
     ],
     options,
-  );
-}
-
-function mc(images, target, args, mounts = []) {
-  return docker(
-    [
-      "run",
-      "--rm",
-      "--pull",
-      "never",
-      "--network",
-      target.network,
-      ...userArgs(),
-      "-e",
-      "MC_HOST_dst",
-      "-e",
-      "MC_CONFIG_DIR=/tmp/.mc",
-      ...mounts.flatMap((m) => ["--mount", m]),
-      "--entrypoint",
-      "mc",
-      images.mc,
-      ...args,
-    ],
-    { env: { MC_HOST_dst: mcHost(target.minio, target.minioUser, target.minioPassword) } },
   );
 }
 
@@ -214,32 +213,32 @@ async function restoreDatabase(dir, manifest, target) {
 
 async function restoreFiles(dir, manifest, images, target) {
   const bucket = manifest.files.bucket;
-  console.log(`  ${manifest.files.count} file(s) → ${target.minio}/${bucket} …`);
-  await mc(images, target, ["mb", "--ignore-existing", `dst/${bucket}`]);
-  await mc(images, target, ["anonymous", "set", "none", `dst/${bucket}`]);
-  await mc(
-    images,
-    target,
-    ["mirror", "--quiet", "--overwrite", "/in", `dst/${bucket}`],
-    [`type=bind,src=${resolve(dir, manifest.files.dir)},dst=/in,readonly`],
-  );
-  // Read every file back out of the restored bucket and compare its bytes with the backup's.
-  const check = await mkdtemp(join(tmpdir(), "cameron-restore-check-"));
-  try {
-    await mc(
-      images,
-      target,
-      ["mirror", "--quiet", `dst/${bucket}`, "/out"],
-      [`type=bind,src=${check},dst=/out`],
-    );
-    return compareFiles(manifest.files.objects, await listFiles(check));
-  } finally {
-    await rm(check, { recursive: true, force: true });
+  console.log(`  ${manifest.files.count} object(s) → ${target.store}/${bucket} …`);
+  // The files are the gateway's directory: extract the archive over a volume the gateway isn't
+  // using (the dev gateway is stopped for it), then start the gateway on it.
+  if (target.isDev) await docker(["stop", target.store]);
+  await extractIntoVolume({ images, volume: target.volume, archiveDir: dir });
+  if (target.isDev) {
+    await docker(["start", target.store]);
+    await waitFor("The dev object store", () => gatewayReady(target.store));
+  } else {
+    await startGateway(images, target);
   }
+  // Read every object back through the S3 API: bytes, content type and content disposition.
+  const restored = await readObjects({
+    images,
+    network: target.network,
+    host: target.store,
+    user: target.storeUser,
+    password: target.storePassword,
+    bucket,
+  });
+  return compareObjects(manifest.files.objects, restored);
 }
 
 async function removeScratch(target) {
-  await docker(["rm", "-f", "-v", target.db, target.minio]).catch(() => {});
+  await docker(["rm", "-f", "-v", target.db, target.store]).catch(() => {});
+  await docker(["volume", "rm", "-f", target.volume]).catch(() => {});
   await docker(["network", "rm", target.network]).catch(() => {});
 }
 
@@ -261,7 +260,13 @@ async function main() {
   } catch {
     throw new Error(`${dir} has no readable manifest.json: not a complete backup.`);
   }
-  if (manifest.format !== 1) throw new Error(`Unknown backup format ${manifest.format}.`);
+  if (manifest.format === 1) {
+    throw new Error(
+      "This backup was made by the MinIO version (format 1). Restore it with the Cameron release " +
+        "that made it, or see docs/MOVING_TO_VERSITYGW.md to move its files into VersityGW.",
+    );
+  }
+  if (manifest.format !== 2) throw new Error(`Unknown backup format ${manifest.format}.`);
   const refusal = restoreRefusal(manifest, into, flags);
   if (refusal) throw new Error(refusal);
 
@@ -269,7 +274,8 @@ async function main() {
   await verifyBackup(dir, manifest);
 
   const images = await readComposeImages();
-  for (const image of [images.postgres, images.minio, images.mc]) await requireLocalImage(image);
+  for (const image of [images.postgres, images.versitygw, images.rclone, images.tar])
+    await requireLocalImage(image);
 
   const target = into === "scratch" ? await startScratch(images, manifest) : await devTarget();
   let failed = true;
@@ -283,7 +289,7 @@ async function main() {
     const tables = Object.keys(manifest.database.tables).length;
     console.log(
       `Restore drill passed: ${tables} tables with the dump's row counts, ` +
-        `${manifest.files.count} file(s) read back byte for byte.`,
+        `${manifest.files.count} object(s) read back with the same bytes, content type and download filename.`,
     );
     failed = false;
   } finally {
@@ -293,7 +299,7 @@ async function main() {
     } else if (target.id) {
       console.log(
         `Scratch stack kept${failed ? " for inspection" : ""}: docker exec -it ${target.db} psql -U ${target.dbUser} -d ${target.dbName}\n` +
-          `Remove it with:\n  docker rm -f -v ${target.db} ${target.minio}\n  docker network rm ${target.network}`,
+          `Remove it with:\n  docker rm -f -v ${target.db} ${target.store}\n  docker volume rm ${target.volume}\n  docker network rm ${target.network}`,
       );
     }
   }
