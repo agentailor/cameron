@@ -19,7 +19,7 @@ stays on infrastructure you control, and that has to include the traces. So:
 ## Quick start (development)
 
 ```bash
-docker compose --profile tracing up -d     # dev Postgres + MinIO + Phoenix on 127.0.0.1:6006
+docker compose --profile tracing up -d     # dev Postgres + VersityGW + Phoenix on 127.0.0.1:6006
 ```
 
 Add to `.env.local`, then restart `pnpm dev`:

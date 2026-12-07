@@ -92,7 +92,9 @@ describe("findStartupProblems", () => {
     expect(problem.message).toMatch(/letters and digits only/);
   });
 
-  it("refuses minioadmin for either S3 credential", () => {
+  it("refuses known default credentials (MinIO's, RustFS's) for either S3 credential", () => {
+    expect(variables({ ...GOOD, S3_ACCESS_KEY_ID: "rustfsadmin" })).toEqual(["S3_ACCESS_KEY_ID"]);
+    expect(variables({ ...GOOD, S3_SECRET_ACCESS_KEY: "admin" })).toEqual(["S3_SECRET_ACCESS_KEY"]);
     expect(variables({ ...GOOD, S3_ACCESS_KEY_ID: "minioadmin" })).toEqual(["S3_ACCESS_KEY_ID"]);
     expect(variables({ ...GOOD, S3_SECRET_ACCESS_KEY: " minioadmin " })).toEqual([
       "S3_SECRET_ACCESS_KEY",

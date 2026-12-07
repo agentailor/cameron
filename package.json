@@ -24,7 +24,8 @@
     "db:seed": "tsx src/lib/database/seed.ts",
     "files:orphans": "tsx scripts/orphan-files.ts",
     "backup": "node scripts/backup/backup.mjs",
-    "backup:restore": "node scripts/backup/restore.mjs"
+    "backup:restore": "node scripts/backup/restore.mjs",
+    "backup:compare": "node scripts/backup/compare-stores.mjs"
   },
   "dependencies": {
     "@agentailor/agent-channels": "workspace:*",

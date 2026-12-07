@@ -62,7 +62,8 @@ updates:
         update-types: [version-update:semver-major]
 
   # Every image tag in compose.yaml and compose.eval.yaml. Postgres majors are left out: a major
-  # upgrade is a dump and restore (docs/DEPLOYING.md), never a tag bump. MinIO is frozen upstream.
+  # upgrade is a dump and restore (docs/DEPLOYING.md), never a tag bump. (The object store, VersityGW, is a minor-tag bump on the same data directory:
+  # read its release notes and run the restore drill, docs/DEPLOYING.md.)
   - package-ecosystem: docker-compose
     directory: /
     schedule:
@@ -74,5 +75,3 @@ updates:
     ignore:
       - dependency-name: postgres
         update-types: [version-update:semver-major]
-      - dependency-name: quay.io/minio/minio
-      - dependency-name: quay.io/minio/mc

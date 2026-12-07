@@ -13,8 +13,8 @@ In `.env` (or the shell that runs compose):
 | Variable                     | What it is                                                                                          |
 | ---------------------------- | --------------------------------------------------------------------------------------------------- |
 | `POSTGRES_PROD_PASSWORD`     | The production database password: letters and digits only (`openssl rand -hex 24`). Not `password`. |
-| `S3_PROD_ACCESS_KEY_ID`      | The production MinIO root user. Not `minioadmin`.                                                   |
-| `S3_PROD_SECRET_ACCESS_KEY`  | The production MinIO root password (8+ characters). Not `minioadmin`.                               |
+| `S3_PROD_ACCESS_KEY_ID`      | The production object store (VersityGW) root user. A known default is refused.                      |
+| `S3_PROD_SECRET_ACCESS_KEY`  | The production object store root password. A known default is refused.                              |
 | `CAMERON_SECRET_KEY`         | Encrypts stored MCP credentials: `openssl rand -base64 32`.                                         |
 | `PROD_CAMERON_APP_URL`       | The address you open Cameron at. Defaults to `http://localhost:3200` ([APP_URL.md](APP_URL.md)).    |
 | `CAMERON_OIDC_ISSUER`        | Owner sign-in: your OpenID Connect provider's issuer URL ([SIGN_IN.md](SIGN_IN.md)).                |
@@ -48,7 +48,7 @@ Two checks, each listing every problem at once:
    before starting the scheduler, the inbox or the outbox (`src/lib/config/startupCheck.ts`,
    called first from `src/instrumentation.ts`): `CAMERON_SECRET_KEY` missing or malformed,
    `CAMERON_APP_URL` missing or invalid, `DATABASE_URL` missing or with the old password
-   `password`, an S3 credential missing or `minioadmin`, owner sign-in not configured
+   `password`, an S3 credential missing or a known default (`minioadmin`, `rustfsadmin`, `admin`, `password`), owner sign-in not configured
    (`CAMERON_OIDC_ISSUER`, `CAMERON_OIDC_CLIENT_ID`, `CAMERON_OIDC_CLIENT_SECRET` missing, or
    `CAMERON_OWNERS` empty or with an entry that isn't an email). It prints one error naming each variable
    (and the compose variable that sets it), then exits with status 1. This also covers running the
@@ -56,16 +56,15 @@ Two checks, each listing every problem at once:
 
 ## Ports
 
-| Service         | Published on                         |
-| --------------- | ------------------------------------ |
-| Cameron (`web`) | `${PROD_PORT:-3200}`, all interfaces |
-| Postgres        | `127.0.0.1:5546`                     |
-| MinIO API       | `127.0.0.1:9102`                     |
-| MinIO console   | `127.0.0.1:9103`                     |
-| Phoenix         | `127.0.0.1:6016`                     |
+| Service            | Published on                         |
+| ------------------ | ------------------------------------ |
+| Cameron (`web`)    | `${PROD_PORT:-3200}`, all interfaces |
+| Postgres           | `127.0.0.1:5546`                     |
+| S3 API (VersityGW) | `127.0.0.1:9102`                     |
+| Phoenix            | `127.0.0.1:6016`                     |
 
-Only the app is reachable from another machine; backups (`pg_dump`, `psql`) and the MinIO
-console still work from this one. Production is on **3200**, not dev's 3100: with both on 3100, a
+Only the app is reachable from another machine; backups (`pg_dump`, `psql`) and S3 tools still
+work from this one. Production is on **3200**, not dev's 3100: with both on 3100, a
 dev link could reach the production container.
 
 ## Health
@@ -93,7 +92,7 @@ migration is pending, and one container decides and dumps with no handoff betwee
 
 The dump is written readable by its owner only (root, inside the container). On Linux, read it
 with `sudo`. Restore it as in [Restoring production](#restoring-production). Uploaded files live
-in MinIO, not in the dump: [Backups](#backups) copies both.
+in the object store, not in the dump: [Backups](#backups) copies both.
 
 ## Files nothing references
 
@@ -136,13 +135,13 @@ for the dev stack.
   its message), and every candidate is checked against the references again just before it is
   deleted.
 - **A deleted file can't be restored**, and a database backup doesn't include files. Run the dry
-  run first and read the list; copy the bucket (MinIO console on 9103, or `mc mirror`) if in doubt.
+  run first and read the list; take a [backup](#backups) first if in doubt.
 - The app can keep running.
 
 ## Backups
 
 Cameron keeps your records in two stores, and a backup needs both: the database (every
-transaction, thread, task run and setting) and the uploaded files in MinIO (receipts, statements,
+transaction, thread, task run and setting) and the uploaded files in the object store (receipts, statements,
 the CSVs you imported). `pnpm backup` copies both into one folder.
 
 ```bash
@@ -158,31 +157,42 @@ PowerShell, bash and zsh.
 It writes `backups/<stack>-<UTC time>/` (`backups/` is gitignored), readable by you only on
 Linux and macOS:
 
-| File            | What it is                                                                                               |
-| --------------- | -------------------------------------------------------------------------------------------------------- |
-| `database.sql`  | `pg_dump --clean --if-exists` of the whole database, Cameron's tables and the conversation checkpoints.  |
-| `files/`        | Every object in the bucket (`uploads`, or `--bucket`), one file per object, under its own key.           |
-| `manifest.json` | When, which stack, the dump's size and SHA-256, its row count per table, and every file's size and hash. |
+| File            | What it is                                                                                                                                          |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database.sql`  | `pg_dump --clean --if-exists` of the whole database, Cameron's tables and the conversation checkpoints.                                             |
+| `files.tar`     | The object store's data volume as one tar archive, extended attributes included (see below).                                                        |
+| `manifest.json` | When, which stack, the dump's and archive's SHA-256, its row count per table, and every object's size, SHA-256, content type and download filename. |
 
 How it works, and why it is safe to run against a live stack:
 
 - **Read-only.** `pg_dump` reads one consistent snapshot while the app keeps running, and the
-  files are read through MinIO's S3 API. Nothing is stopped, restarted or written to the stack.
-- **No new image is pulled.** The dump runs inside the database container (`docker exec … pg_dump`),
-  so it always matches the server's version. The files are copied by `mc mirror` in the pinned
-  `quay.io/minio/mc` image compose already uses for `createbuckets` (read from `compose.yaml`,
-  run with `--pull never`), on the stack's network. MinIO's images can't be pulled any more
-  ([MinIO](#minio)), so the script refuses to run without that image rather than try.
-- **No credentials to type.** The database and MinIO credentials are read from the running
-  containers (`docker inspect`) and passed to `mc` in its environment, never on a command line.
-  It doesn't read `.env`.
+  object store's volume is mounted read-only into the archiver. Nothing is stopped, restarted or
+  written to the stack.
+- **The files are the gateway's data directory, archived with GNU tar.** VersityGW's posix
+  backend keeps each object as a plain file under its key and each object's metadata (content
+  type, download filename, checksums) in the file's _extended attributes_. A copy that drops
+  them (`cp -r`, a sync to a filesystem without xattrs) keeps every byte and serves every file as
+  `text/plain`: the trial measured exactly that. So the archive is made with
+  `tar --xattrs --xattrs-include='user.*' --format=posix`, which carries them inside the archive
+  whatever filesystem it is stored on, in the pinned `debian` image (`backup-tar` in
+  `compose.yaml`; busybox tar can't do it). The manifest lists every object as the S3 API
+  serves it (the pinned `rclone`, hashing each object's bytes), so the drill below has something
+  to compare metadata against.
+- **Pinned images, pulled once if missing.** The dump runs inside the database container
+  (`docker exec … pg_dump`), so it always matches the server's version. `rclone` and `debian` are
+  read from `compose.yaml` by digest; `docker compose up` already pulled `rclone`, and the script
+  pulls the `debian` one the first time.
+- **No credentials to type.** The database and object store credentials are read from the running
+  containers (`docker inspect`) and passed to `rclone` in its environment, never on a command
+  line. It doesn't read `.env`.
 - **One Node script rather than a script per shell**, because the dump has to reach the disk byte
   for byte: in Windows PowerShell, `docker exec … pg_dump > file.sql` re-encodes the output as
   UTF-16, which `psql` can't restore. Node writes the stream untouched, on every platform.
 - A failed backup deletes its folder, so a folder with a `manifest.json` is a complete one.
 
 A file deleted in Cameron since the backup comes back with a restore; a file uploaded since is
-not in it. `CAMERON_SECRET_KEY` is not in the backup, and shouldn't be: keep it apart (stored MCP
+not in it (the archive is taken just after the manifest is read, so an upload in between is in the
+archive only, which the drill tolerates). `CAMERON_SECRET_KEY` is not in the backup, and shouldn't be: keep it apart (stored MCP
 credentials can't be read without it).
 
 ### The restore drill
@@ -194,20 +204,22 @@ stack** and checks it:
 pnpm backup:restore backups/production-20261205-102030
 ```
 
-1. It checks the backup against its own manifest: the dump's hash, every file's hash.
-2. It starts a throwaway Postgres and MinIO from the images compose already uses (no published
-   port, no named volume), restores the dump in one transaction, and copies the files in.
-3. It compares every table's row count with the dump's and reads every file back out of the
-   restored bucket, comparing its bytes with the backup's.
+1. It checks the backup against its own manifest: the dump's hash and the archive's hash.
+2. It starts a throwaway Postgres and a throwaway VersityGW from the images compose pins (no
+   published port), restores the dump in one transaction, extracts the archive into a scratch
+   volume and starts the gateway on it.
+3. It compares every table's row count with the dump's and reads every object back through the
+   gateway's S3 API, comparing **bytes, content type and download filename** with the manifest.
+   A drill that checked bytes alone would pass a restore that lost the metadata.
 4. It removes the scratch containers, their network and their volumes. `--keep` leaves them for
    a look around (`docker exec -it <name> psql …`) and prints how to remove them.
 
-It ends with `Restore drill passed: …` or names each table and file that doesn't match, and exits
+It ends with `Restore drill passed: …` or names each table and object that doesn't match, and exits
 non-zero. `--into dev` restores into the dev stack instead, so you can open the restored data in
-the app with `pnpm dev`; it **replaces** the dev database (files are added, not replaced). It
+the app with `pnpm dev`; it **replaces** the dev database and the dev object store's files (the dev gateway is stopped while it extracts). It
 refuses a backup of production unless you add `--allow-production-data`: the dev stack publishes
-Postgres (5544) and MinIO (9100/9101) on every interface with the default `password` /
-`minioadmin` credentials, so your real records would be on the network. Use the private scratch
+Postgres (5544) on every interface with the default `password` credential (and the S3 API on
+loopback with `minioadmin`), so your real records would be on the network. Use the private scratch
 drill for those.
 
 **It never restores into production.** There is no flag for that: replacing production is the
@@ -221,7 +233,7 @@ keep the current log (the fresh `pnpm backup` in step 1) if you need it. Run the
 backup first, then:
 
 1. **Back up what is there now**, in case you need it back: `pnpm backup`.
-2. **Stop the app**, keeping the database and MinIO running:
+2. **Stop the app**, keeping the database running:
 
    ```bash
    docker compose --profile full stop web
@@ -237,18 +249,19 @@ backup first, then:
    docker exec cameron-ai-db-prod rm /tmp/restore.sql
    ```
 
-4. **Restore the files**, copied into the MinIO container and mirrored into the bucket with its
-   own `mc`, signed in with the container's own credentials (the single quotes keep your shell
-   from expanding them):
+4. **Restore the files** by extracting the archive over the object store's volume, with the
+   gateway stopped (the volume is `cameron-ai_prod_versity_data`; `<abs path>` is the full path of
+   your clone, and the image is the `backup-tar` one in `compose.yaml`). This **replaces** the
+   volume's contents:
 
    ```bash
-   docker cp backups/<folder>/files cameron-ai-minio-prod:/tmp/restore-files
-   docker exec cameron-ai-minio-prod sh -c 'export MC_CONFIG_DIR=/tmp/restore-mc; mc alias set dst http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc mirror --overwrite /tmp/restore-files dst/uploads'
-   docker exec cameron-ai-minio-prod rm -rf /tmp/restore-files /tmp/restore-mc
+   docker compose --profile full stop versitygw-prod
+   docker run --rm --mount type=volume,src=cameron-ai_prod_versity_data,dst=/dst --mount type=bind,src=<abs path>/backups/<folder>,dst=/in,readonly debian:12.15-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e sh -c 'find /dst -mindepth 1 -delete && tar --xattrs --xattrs-include="user.*" -C /dst -xpf /in/files.tar'
+   docker compose --profile full start versitygw-prod
    ```
 
-   Files uploaded after the backup stay in the bucket; `pnpm files:orphans` lists them once
-   nothing references them ([Files nothing references](#files-nothing-references)).
+   Don't extract with anything that drops extended attributes: every file would come back as
+   `text/plain`.
 
 5. **Start the app** and check it: `docker compose --profile full start web`, then
    `docker compose --profile full ps` shows `web` as `healthy`. Sign in and open a transaction
@@ -288,11 +301,11 @@ Do these in order, from your clone, before `docker compose --profile full up --b
    - If you had already set a real `POSTGRES_PASSWORD` of letters and digits, set
      `POSTGRES_PROD_PASSWORD` to the same value.
 
-4. **MinIO credentials.** Set `S3_PROD_ACCESS_KEY_ID` and `S3_PROD_SECRET_ACCESS_KEY`. MinIO
-   takes its root credentials from the environment on every start: the new ones replace the old
-   on the next start, the old ones stop working, and your bucket and files stay.
-   (Checked on a scratch volume: after a restart with new credentials the old ones are refused,
-   the bucket, its file and its private policy are unchanged.) Nothing to do inside MinIO.
+4. **Object store credentials.** Set `S3_PROD_ACCESS_KEY_ID` and `S3_PROD_SECRET_ACCESS_KEY`: they
+   are VersityGW's root credentials, and a missing or default one stops production from
+   starting. If this stack still runs MinIO (v10 and v11 releases), the object store changed
+   in this release: follow [Moving production from MinIO to VersityGW](#moving-production-from-minio-to-versitygw)
+   before step 9.
 
 5. **Port.** The app moves from 3100 to **3200**. Update bookmarks, any reverse proxy, and
    `PROD_CAMERON_APP_URL` if you set it to the old port. The MCP OAuth callback URL changes with
@@ -304,9 +317,7 @@ Do these in order, from your clone, before `docker compose --profile full up --b
    Connect. To keep 3100, set `PROD_PORT=3100`, but then don't run `pnpm dev` on 3100 at the same
    time.
 
-6. **Images** are pinned now, never `latest`. MinIO is pinned by tag and digest to the image
-   Docker already has, so it is used as is: nothing is pulled (see "MinIO" below). Don't run
-   `docker compose pull` or `up --pull always`: the MinIO pull fails. Postgres moves from
+6. **Images** are pinned by tag and digest, never `latest`. Postgres moves from
    `17-alpine` to `17.12-alpine`, a minor upgrade on the same data directory (checked: a volume
    created by 17.5 starts on 17.12).
 
@@ -333,31 +344,129 @@ Do these in order, from your clone, before `docker compose --profile full up --b
 
 ## Images
 
-Every image in `compose.yaml` and `compose.eval.yaml` carries an explicit release tag, and
-Dependabot's `docker-compose` ecosystem proposes updates (`.github/dependabot.yml`), except
-Postgres majors (a major upgrade needs a dump and restore, never a tag bump) and MinIO (below).
+Every image in `compose.yaml` and `compose.eval.yaml` carries an explicit release tag and its
+digest, and Dependabot's `docker-compose` ecosystem proposes updates
+(`.github/dependabot.yml`), except Postgres majors (a major upgrade needs a dump and restore,
+never a tag bump).
 
-### MinIO
+The object store is [VersityGW](https://github.com/versity/versitygw) (`versity/versitygw`, Apache-2.0),
+chosen over RustFS and the archived MinIO in [OBJECT_STORE_TRIAL.md](OBJECT_STORE_TRIAL.md). Beside
+it, two pinned helpers: `rclone/rclone` (creates the bucket, and reads buckets for backups and the
+move from MinIO) and `debian` (GNU tar for the backup archive; the `backup-tar` service, `--profile
+tools`, exists only so Dependabot sees it).
 
-MinIO's upstream stopped publishing images and archived the project: the Docker Hub images are
-gone and `quay.io/minio/*` refuses anonymous pulls (checked: its registry answers 401). Cameron is
-pinned to the last official releases, by tag and by the digest of the copy that was in the local
-cache, since nobody can pull them again to check:
+- **VersityGW runs as root** in its image and needs a volume whose filesystem supports extended
+  attributes (Docker named volumes on Linux, and Docker Desktop's, do; a bind mount on a
+  filesystem without xattrs would lose every object's metadata). It has no console or web UI
+  turned on, and in production listens on `127.0.0.1` only.
+- **Bumping it** (a Dependabot PR) is a normal tag bump on the same data directory; read the
+  release notes for the posix backend, then run `pnpm backup` and the restore drill.
 
-- `quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e`
-- `quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727`
-  (the `mc` image built alongside that server release, on the same day; `mc --version` in it
-  prints this release)
+## Moving production from MinIO to VersityGW
 
-What that means:
+Cameron's object store was MinIO, whose project was archived and no longer publishes images
+([Images](#images)). It is now [VersityGW](https://github.com/versity/versitygw) (`versitygw` and
+`versitygw-prod` in `compose.yaml`), chosen in [OBJECT_STORE_TRIAL.md](OBJECT_STORE_TRIAL.md). The
+app is unchanged: same `S3_*` variables, same bucket name, same S3 API. **A fresh install needs
+none of this.** On an existing production stack, the uploaded files have to move across, with
+their metadata (content type, download filename), which `mc mirror` and a plain file copy both
+lose. Run this by hand, in order; nothing here is automatic and nothing deletes MinIO until the
+last step.
 
-- **The image is frozen and gets no security patches.** In production MinIO listens on
-  `127.0.0.1` only, which limits who can reach it.
-- **A fresh install needs `docker login quay.io` or an already-cached copy** of these images
-  (`docker save` / `docker load` from a machine that has them). An existing install uses the copy
-  it has.
-- Dependabot does not track them: there is nothing left to track.
-- Replacing MinIO is a separate, later decision. The app needs only the S3 API.
+The old stack keeps running while you copy: after you pull the new `compose.yaml`, the running
+`cameron-ai-minio-prod` container is no longer in the file (Compose calls it an orphan and only
+warns), so **never pass `--remove-orphans` until the last step**: it would delete it.
+
+1. **Back up, with the version you are running now** (before `git pull`), and drill it. This
+   backup is the old format: keep it until the move is done and a new one passes.
+
+   ```bash
+   pnpm backup
+   pnpm backup:restore backups/<that folder>
+   ```
+
+2. **Update the clone** (`git pull`). Your existing `S3_PROD_ACCESS_KEY_ID` and
+   `S3_PROD_SECRET_ACCESS_KEY` carry over unchanged: they become VersityGW's root credentials.
+
+3. **Stop the app** so nothing is written during the copy, and start only the new object store,
+   on a temporary port (MinIO still holds 9102):
+
+   ```bash
+   docker compose --profile full stop web
+   S3_PROD_API_PORT=9104 docker compose --profile full up -d versitygw-prod createbucket-prod
+   ```
+
+   ```powershell
+   docker compose --profile full stop web
+   $env:S3_PROD_API_PORT = "9104"
+   docker compose --profile full up -d versitygw-prod createbucket-prod
+   ```
+
+   `docker compose --profile full ps` should show `versitygw-prod` as `healthy`. Compose warns
+   about the orphan `minio-prod`: expected.
+
+4. **Copy the objects with their metadata**, store to store, in the pinned `rclone` image
+   (the same one `createbucket-prod` uses, so Docker has it). Put your credentials in the shell
+   first, then pass them by name so they stay off the command line:
+
+   ```bash
+   export RCLONE_CONFIG_OLD_ACCESS_KEY_ID=<S3_PROD_ACCESS_KEY_ID> RCLONE_CONFIG_OLD_SECRET_ACCESS_KEY=<S3_PROD_SECRET_ACCESS_KEY>
+   export RCLONE_CONFIG_NEW_ACCESS_KEY_ID=<S3_PROD_ACCESS_KEY_ID> RCLONE_CONFIG_NEW_SECRET_ACCESS_KEY=<S3_PROD_SECRET_ACCESS_KEY>
+   docker run --rm --network cameron-ai_default -e RCLONE_CONFIG_OLD_TYPE=s3 -e RCLONE_CONFIG_OLD_PROVIDER=Other -e RCLONE_CONFIG_OLD_ENDPOINT=http://minio-prod:9000 -e RCLONE_CONFIG_OLD_ACCESS_KEY_ID -e RCLONE_CONFIG_OLD_SECRET_ACCESS_KEY -e RCLONE_CONFIG_NEW_TYPE=s3 -e RCLONE_CONFIG_NEW_PROVIDER=Other -e RCLONE_CONFIG_NEW_ENDPOINT=http://versitygw-prod:7070 -e RCLONE_CONFIG_NEW_ACCESS_KEY_ID -e RCLONE_CONFIG_NEW_SECRET_ACCESS_KEY rclone/rclone:1.70.3@sha256:34c729127386abec1c610b2aa024e39b4498dc2b4a72a0798ae21fbdc1b0493b copy OLD:uploads NEW:uploads --metadata
+   ```
+
+   ```powershell
+   $env:RCLONE_CONFIG_OLD_ACCESS_KEY_ID = "<S3_PROD_ACCESS_KEY_ID>"; $env:RCLONE_CONFIG_OLD_SECRET_ACCESS_KEY = "<S3_PROD_SECRET_ACCESS_KEY>"
+   $env:RCLONE_CONFIG_NEW_ACCESS_KEY_ID = "<S3_PROD_ACCESS_KEY_ID>"; $env:RCLONE_CONFIG_NEW_SECRET_ACCESS_KEY = "<S3_PROD_SECRET_ACCESS_KEY>"
+   docker run --rm --network cameron-ai_default -e RCLONE_CONFIG_OLD_TYPE=s3 -e RCLONE_CONFIG_OLD_PROVIDER=Other -e RCLONE_CONFIG_OLD_ENDPOINT=http://minio-prod:9000 -e RCLONE_CONFIG_OLD_ACCESS_KEY_ID -e RCLONE_CONFIG_OLD_SECRET_ACCESS_KEY -e RCLONE_CONFIG_NEW_TYPE=s3 -e RCLONE_CONFIG_NEW_PROVIDER=Other -e RCLONE_CONFIG_NEW_ENDPOINT=http://versitygw-prod:7070 -e RCLONE_CONFIG_NEW_ACCESS_KEY_ID -e RCLONE_CONFIG_NEW_SECRET_ACCESS_KEY rclone/rclone:1.70.3@sha256:34c729127386abec1c610b2aa024e39b4498dc2b4a72a0798ae21fbdc1b0493b copy OLD:uploads NEW:uploads --metadata
+   ```
+
+   (If you set `S3_BUCKET_NAME`, use it in place of `uploads`.) It only reads from MinIO.
+
+5. **Verify**: every object, byte for byte, with the same content type and download filename.
+   It reads both stores and fails, naming each difference, if anything is off:
+
+   ```bash
+   node scripts/backup/compare-stores.mjs --from cameron-ai-minio-prod --to cameron-ai-versitygw-prod
+   ```
+
+   Don't go on until it prints `Identical: …`. (Run it again after step 4 if the copy was
+   interrupted: `rclone copy` skips what already matches.)
+
+6. **Switch over.** Stop MinIO (stopped, not removed), then bring everything up so
+   `versitygw-prod` is recreated on its normal port and `web` points at it. Use a new shell, so
+   the `S3_PROD_API_PORT` from step 3 is gone:
+
+   ```bash
+   docker stop cameron-ai-minio-prod
+   docker compose --profile full up -d --build
+   docker compose --profile full ps
+   ```
+
+   `web` should be `healthy`. Sign in, open an uploaded receipt (it should display, not
+   download as plain text), upload a new one, then run `pnpm backup` and
+   `pnpm backup:restore backups/<new folder>`: the first backup in the new format, and its drill
+   checks every object's metadata.
+
+   **Back out**, if something is wrong before step 7: `docker stop cameron-ai-versitygw-prod`,
+   `docker start cameron-ai-minio-prod`, and check out the previous release of the clone. MinIO's
+   volume has not been touched.
+
+7. **Remove MinIO** only after the new backup's drill has passed and you have run it for a while.
+   This deletes the old copy of your files and can't be undone:
+
+   ```bash
+   docker rm cameron-ai-minio-prod cameron-ai-createbuckets-prod-1
+   docker volume rm cameron-ai_prod_minio_data
+   ```
+
+   The old image stays in Docker's cache (`docker image ls quay.io/minio/minio`) until you
+   `docker image rm` it. Old backups in the MinIO-era format (`manifest.json` `"format": 1`) can
+   still be restored by hand, with the release that made them.
+
+**Dev stack**: nothing to move (dev data is disposable). Stop the old containers first or the
+S3 port stays taken: `docker rm -f cameron-ai-minio cameron-ai-createbuckets-1`, then
+`docker compose up -d`. Remove the old volume with `docker volume rm cameron-ai_minio_data`.
 
 ## Hardening your install
 

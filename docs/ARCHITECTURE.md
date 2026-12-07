@@ -61,7 +61,7 @@ This document provides a comprehensive overview of the LangGraph.js AI Agent Tem
 │                          External Systems                                   │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐ │
-│  │ PostgreSQL  │  │OpenAI/Google│  │ MCP Servers │  │ MinIO/S3 (Storage)  │ │
+│  │ PostgreSQL  │  │OpenAI/Google│  │ MCP Servers │  │ S3 store (Storage)  │ │
 │  │(Persistence)│  │ (LLM APIs)  │  │  (Tools)    │  │ (File Uploads)      │ │
 │  └─────────────┘  └─────────────┘  └─────────────┘  └─────────────────────┘ │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -84,7 +84,7 @@ This document provides a comprehensive overview of the LangGraph.js AI Agent Tem
 - **Prisma ORM**: Type-safe database access
 - **PostgreSQL**: Primary database
 - **Server-Sent Events**: Real-time streaming
-- **MinIO/S3**: Object storage for file uploads
+- **S3 object store** (VersityGW): file uploads
 
 #### AI & Tools
 
@@ -511,7 +511,7 @@ HTTP MCP servers may require OAuth 2.0 authentication. See [OAuth Documentation]
 
 ## 📁 File Upload & Storage
 
-Files are stored in S3-compatible storage (MinIO for development). The model never receives a
+Files are stored in S3-compatible storage (VersityGW in the bundled stacks). The model never receives a
 file's bytes in the chat: every attachment reaches it as a reference carrying the file's key, and
 the agent reads the file with a tool — `read_document` for an image or PDF, `inspect_csv` for a CSV.
 Inline bytes would sit in the conversation checkpoint and be re-sent on every later turn.
@@ -519,7 +519,7 @@ Inline bytes would sit in the conversation checkpoint and be re-sent on every la
 ### Upload Flow
 
 ```
-User → MessageInput → Upload API → MinIO/S3 → File Metadata
+User → MessageInput → Upload API → S3 store → File Metadata
                                         ↓
 Agent Request ← processAttachmentsForAI ← "[Attached file: … fileKey: <key>]" reference
                                         ↓
@@ -547,7 +547,7 @@ Handles file validation and storage:
 - Handles `application/octet-stream` for text files by extension
 - Checks the bytes against the claimed type (below) and refuses a mismatch with `400`,
   `field: "content"` and a `code`
-- Uploads to MinIO/S3 under `<uuid>.<ext>`, the extension and `Content-Type` of the **verified**
+- Uploads to the S3 store under `<uuid>.<ext>`, the extension and `Content-Type` of the **verified**
   type
 - Returns file metadata (URL, key, name, verified type, size). The URL is app-relative
   (`/api/files/{key}`): the bucket is private and the browser never reaches it directly.
@@ -586,7 +586,7 @@ if (opts?.attachments && opts.attachments.length > 0) {
 
 ```
 ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│  MessageInput   │────►│  Upload API     │────►│   MinIO/S3      │
+│  MessageInput   │────►│  Upload API     │────►│   S3 store      │
 │  (File Select)  │     │  (Validation)   │     │   (Storage)     │
 └─────────────────┘     └─────────────────┘     └─────────────────┘
                                                         │
@@ -694,7 +694,7 @@ check existed): `pnpm files:orphans`, see [DEPLOYING.md](DEPLOYING.md#files-noth
 
 ### Production Migration
 
-The storage layer uses AWS SDK v3, which works with any S3-compatible service. To switch from MinIO to production storage (AWS S3, Cloudflare R2, etc.), update the environment variables - no code changes required.
+The storage layer uses AWS SDK v3, which works with any S3-compatible service. To switch from the bundled VersityGW to hosted storage (AWS S3, Cloudflare R2, etc.), update the environment variables - no code changes required.
 
 ## ✅ Tool Approval Process
 
@@ -1032,7 +1032,7 @@ src/
 │   ├── database/             # Drizzle schema.ts + db.ts client
 │   ├── finance/              # SQL guard, CSV parsing
 │   ├── repositories/         # The ONLY place DB access happens
-│   └── storage/              # S3/MinIO upload + validation
+│   └── storage/              # S3 upload + validation
 ├── services/                 # agentService (streaming, HITL resume), chatService
 └── types/                    # Shared TypeScript types
 
@@ -1075,7 +1075,7 @@ Two boundaries worth knowing:
 ```bash
 # Docker — the whole app, nothing needed on the host but Docker
 docker compose --profile full up    # builds, migrates, serves on http://localhost:3200
-docker compose up -d                # dependencies only (Postgres + MinIO), app on the host
+docker compose up -d                # dependencies only (Postgres + VersityGW), app on the host
 
 # Development
 pnpm dev                 # Dev server with Turbopack (http://localhost:3100)

@@ -40,7 +40,7 @@ function buildContentDispositionAttachment(originalFilename: string): string | u
 }
 
 /**
- * Upload a file to S3/MinIO
+ * Upload a file to S3
  * @param buffer File buffer to upload
  * @param key Unique file key (path in bucket)
  * @param contentType MIME type of the file
@@ -110,7 +110,7 @@ export async function uploadLargeFile(
 }
 
 /**
- * Get file buffer from S3/MinIO
+ * Get file buffer from S3
  * @param key File key in bucket
  * @returns File buffer
  */

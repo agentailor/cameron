@@ -12,7 +12,7 @@ export const runtime = "nodejs";
  * File upload endpoint
  * Accepts multipart/form-data with a 'file' field
  * Validates the claimed type and size, then the bytes against that type (storage/fileType.ts)
- * Uploads to S3/MinIO and returns file metadata
+ * Uploads to S3 and returns file metadata
  */
 export async function POST(request: NextRequest) {
   const access = await requireOwner();

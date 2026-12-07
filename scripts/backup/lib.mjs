@@ -3,8 +3,8 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { readdir, readFile, stat } from "node:fs/promises";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { readFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
@@ -12,9 +12,32 @@ export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", 
 
 /** The two stacks of compose.yaml, by container name. Nothing else is ever addressed. */
 export const STACKS = {
-  production: { label: "PRODUCTION", db: "cameron-ai-db-prod", minio: "cameron-ai-minio-prod" },
-  dev: { label: "dev", db: "cameron-ai-db", minio: "cameron-ai-minio" },
+  production: {
+    label: "PRODUCTION",
+    db: "cameron-ai-db-prod",
+    store: "cameron-ai-versitygw-prod",
+  },
+  dev: { label: "dev", db: "cameron-ai-db", store: "cameron-ai-versitygw" },
 };
+
+/** The port VersityGW listens on inside its container. */
+export const GATEWAY_PORT = 7070;
+
+/** Where the gateway keeps its objects: a plain directory, metadata in extended attributes. */
+export const GATEWAY_DATA = "/data";
+
+/**
+ * GNU tar, keeping the user.* extended attributes that hold each object's content type and
+ * download filename. `.vgwlocks` and `.sgwtmp` (locks and unfinished multipart parts) are left
+ * out: the gateway recreates them.
+ */
+export const TAR_FLAGS = [
+  "--xattrs",
+  "--xattrs-include=user.*",
+  "--format=posix",
+  "--exclude=.vgwlocks",
+  "--exclude=.sgwtmp",
+];
 
 /** `--name value`, `--name=value` and bare `--flag`; anything else is a positional. */
 export function parseArgs(argv) {
@@ -35,10 +58,7 @@ export function parseArgs(argv) {
   return { flags, positional };
 }
 
-/**
- * The images compose.yaml already uses, read from it so a pin bump needs no edit here. The
- * scripts run them with `--pull never`: MinIO's images can't be pulled any more.
- */
+/** The images compose.yaml already uses, read from it so a pin bump needs no edit here. */
 export function composeImages(composeText) {
   const find = (prefix) => {
     const m = composeText.match(new RegExp(`^\\s*image:\\s*(${prefix}\\S*)\\s*$`, "m"));
@@ -47,8 +67,9 @@ export function composeImages(composeText) {
   };
   return {
     postgres: find("postgres:"),
-    minio: find("quay\\.io/minio/minio:"),
-    mc: find("quay\\.io/minio/mc:"),
+    versitygw: find("versity/versitygw:"),
+    rclone: find("rclone/rclone:"),
+    tar: find("debian:"),
   };
 }
 
@@ -72,11 +93,50 @@ export function envFromInspect(list) {
 }
 
 /**
- * An `mc` host alias as an environment value (`MC_HOST_<alias>`), so mc writes no config file
- * and the credentials never appear in a command line.
+ * rclone's configuration for one S3 remote named `SRC`, as environment values: no config file,
+ * and the credentials never appear in a command line (pass the names with `-e NAME`).
  */
-export function mcHost(host, user, password) {
-  return `http://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:9000`;
+export function rcloneEnv(host, user, password, port = GATEWAY_PORT) {
+  return {
+    RCLONE_CONFIG_SRC_TYPE: "s3",
+    RCLONE_CONFIG_SRC_PROVIDER: "Other",
+    RCLONE_CONFIG_SRC_ENDPOINT: `http://${host}:${port}`,
+    RCLONE_CONFIG_SRC_ACCESS_KEY_ID: user,
+    RCLONE_CONFIG_SRC_SECRET_ACCESS_KEY: password,
+  };
+}
+
+/** `-e NAME` for each variable: docker reads the value from its own environment. */
+export function envFlags(env) {
+  return Object.keys(env).flatMap((name) => ["-e", name]);
+}
+
+/**
+ * Every object as the store serves it: key, size, content hash, content type and content
+ * disposition (null when none). From `rclone lsjson --metadata` and `rclone hashsum sha256
+ * --download` (hash lines are `<sha256>  <key>`). The metadata is what Cameron serves a file with
+ * (`/api/files`), so a copy that loses it is a lost file even when the bytes survive.
+ */
+export function objectsFrom(lsjsonText, hashsumText) {
+  const hashes = new Map();
+  for (const line of hashsumText.split(/\r?\n/)) {
+    const m = line.match(/^([0-9a-f]{64}) [ *](.+)$/);
+    if (m) hashes.set(m[2], m[1]);
+  }
+  const listed = JSON.parse(lsjsonText || "[]").filter((e) => !e.IsDir);
+  return listed
+    .map((e) => {
+      const sha256 = hashes.get(e.Path);
+      if (!sha256) throw new Error(`No hash for ${e.Path}.`);
+      return {
+        key: e.Path,
+        bytes: e.Size,
+        sha256,
+        contentType: e.Metadata?.["content-type"] ?? e.MimeType ?? null,
+        contentDisposition: e.Metadata?.["content-disposition"] ?? null,
+      };
+    })
+    .sort((x, y) => x.key.localeCompare(y.key));
 }
 
 /**
@@ -110,33 +170,6 @@ export async function sha256File(file) {
   return hash.digest("hex");
 }
 
-/** Every file under `dir`, with its path relative to it (always `/`-separated), size and hash. */
-export async function listFiles(dir) {
-  const out = [];
-  async function walk(current) {
-    let entries;
-    try {
-      entries = await readdir(current, { withFileTypes: true });
-    } catch (error) {
-      if (error.code === "ENOENT") return;
-      throw error;
-    }
-    for (const entry of entries) {
-      const full = join(current, entry.name);
-      if (entry.isDirectory()) await walk(full);
-      else if (entry.isFile()) {
-        out.push({
-          key: relative(dir, full).split(sep).join("/"),
-          bytes: (await stat(full)).size,
-          sha256: await sha256File(full),
-        });
-      }
-    }
-  }
-  await walk(dir);
-  return out.sort((a, b) => a.key.localeCompare(b.key));
-}
-
 /** What differs between two `{ name: count }` maps, as readable lines; empty means equal. */
 export function compareCounts(expected, actual) {
   const problems = [];
@@ -148,14 +181,29 @@ export function compareCounts(expected, actual) {
   return problems;
 }
 
-/** Same for files: each expected key must come back with the same size and hash. */
-export function compareFiles(expected, actual) {
+/**
+ * Same for objects: each expected key must come back with the same bytes AND the same content
+ * type and content disposition. A byte-only check passes a restore that turned every PDF into
+ * text/plain, which is what a plain `cp -r` of the gateway's directory does.
+ */
+export function compareObjects(expected, actual) {
   const byKey = new Map(actual.map((f) => [f.key, f]));
   const problems = [];
   for (const file of expected) {
     const got = byKey.get(file.key);
-    if (!got) problems.push(`${file.key}: missing after restore`);
-    else if (got.sha256 !== file.sha256) problems.push(`${file.key}: contents differ`);
+    if (!got) {
+      problems.push(`${file.key}: missing after restore`);
+      continue;
+    }
+    if (got.sha256 !== file.sha256) problems.push(`${file.key}: contents differ`);
+    if ((got.contentType ?? null) !== (file.contentType ?? null))
+      problems.push(
+        `${file.key}: content type is ${got.contentType}, expected ${file.contentType}`,
+      );
+    if ((got.contentDisposition ?? null) !== (file.contentDisposition ?? null))
+      problems.push(
+        `${file.key}: content disposition is ${got.contentDisposition}, expected ${file.contentDisposition}`,
+      );
   }
   return problems;
 }
@@ -226,19 +274,94 @@ export async function inspectContainer(name) {
   return {
     env: envFromInspect(info.Config?.Env),
     networks: Object.keys(info.NetworkSettings?.Networks ?? {}),
+    mounts: info.Mounts ?? [],
   };
 }
 
-/** Refuses an image that isn't already on this machine: these scripts never pull. */
+/**
+ * Makes sure an image is on this machine. They are the ones compose.yaml pins by digest, so a
+ * pull (only when one is missing, e.g. the tar image, which `docker compose up` never fetches)
+ * gets exactly the bytes the repository names.
+ */
 export async function requireLocalImage(image) {
   try {
     await docker(["image", "inspect", "--format", "{{.Id}}", image]);
   } catch {
-    throw new Error(
-      `The image ${image} is not on this machine, and this script never pulls one. ` +
-        "It is the one compose.yaml uses: see docs/DEPLOYING.md (Images).",
-    );
+    console.log(`  pulling ${image} (pinned by digest in compose.yaml) …`);
+    await docker(["pull", "--quiet", image]);
   }
+}
+
+/** The named volume mounted at the gateway's data directory. */
+export function dataVolume(mounts) {
+  const m = mounts.find((x) => x.Destination === GATEWAY_DATA && x.Type === "volume" && x.Name);
+  if (!m) throw new Error(`No named volume is mounted at ${GATEWAY_DATA} in the object store.`);
+  return m.Name;
+}
+
+/** Lists a bucket the way Cameron's clients see it: see `objectsFrom`. */
+export async function readObjects({ images, network, host, user, password, bucket, port }) {
+  const env = rcloneEnv(host, user, password, port);
+  const run = (args) =>
+    docker(
+      [
+        "run",
+        "--rm",
+        "--pull",
+        "never",
+        "--network",
+        network,
+        ...envFlags(env),
+        images.rclone,
+        ...args,
+      ],
+      { env },
+    );
+  const listing = await run(["lsjson", "-R", "--files-only", "--metadata", `SRC:${bucket}`]);
+  const hashes = await run(["hashsum", "sha256", "--download", `SRC:${bucket}`]);
+  return objectsFrom(listing, hashes);
+}
+
+/** tar the gateway's data volume (mounted read-only) into `<outDir>/files.tar`. */
+export function archiveVolume({ images, volume, outDir }) {
+  return docker([
+    "run",
+    "--rm",
+    "--pull",
+    "never",
+    ...userArgs(),
+    "--mount",
+    `type=volume,src=${volume},dst=/src,readonly`,
+    "--mount",
+    `type=bind,src=${outDir},dst=/out`,
+    images.tar,
+    "tar",
+    ...TAR_FLAGS,
+    "-C",
+    "/src",
+    "-cf",
+    "/out/files.tar",
+    ".",
+  ]);
+}
+
+/** Replace a volume's contents with an archive made by `archiveVolume` (as root, to restore owners). */
+export async function extractIntoVolume({ images, volume, archiveDir }) {
+  const base = ["run", "--rm", "--pull", "never", "--mount", `type=volume,src=${volume},dst=/dst`];
+  await docker([...base, images.tar, "find", "/dst", "-mindepth", "1", "-delete"]);
+  await docker([
+    ...base,
+    "--mount",
+    `type=bind,src=${archiveDir},dst=/in,readonly`,
+    images.tar,
+    "tar",
+    "--xattrs",
+    "--xattrs-include=user.*",
+    "-C",
+    "/dst",
+    "-xpf",
+    "/in/files.tar",
+  ]);
 }
 
 /** Owner-only on Linux and macOS: a backup holds every financial record. */
@@ -252,14 +375,14 @@ export function userArgs() {
 }
 
 /**
- * Why a restore into `into` is refused, or null. The dev stack publishes Postgres and MinIO on
+ * Why a restore into `into` is refused, or null. The dev stack publishes Postgres on
  * every interface with default credentials, so production records go there only when asked.
  */
 export function restoreRefusal(manifest, into, flags) {
   if (into === "dev" && manifest.stack === "production" && !flags["allow-production-data"]) {
     return (
-      "This is a backup of PRODUCTION, and the dev stack publishes Postgres (5544) and MinIO " +
-      "(9100/9101) on every interface with default credentials: restoring it there would put " +
+      "This is a backup of PRODUCTION, and the dev stack publishes Postgres (5544) on every " +
+      "interface with default credentials: restoring it there would put " +
       "your real records on the network. Run the drill without --into dev, in a private scratch " +
       "stack. If you really want it in dev, add --allow-production-data."
     );
