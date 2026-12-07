@@ -350,7 +350,7 @@ digest, and Dependabot's `docker-compose` ecosystem proposes updates
 never a tag bump).
 
 The object store is [VersityGW](https://github.com/versity/versitygw) (`versity/versitygw`, Apache-2.0),
-chosen over RustFS and the archived MinIO in [OBJECT_STORE_TRIAL.md](OBJECT_STORE_TRIAL.md). Beside
+which replaced MinIO ([why](#why-versitygw)). Beside
 it, two pinned helpers: `rclone/rclone` (creates the bucket, and reads buckets for backups and the
 move from MinIO) and `debian` (GNU tar for the backup archive; the `backup-tar` service, `--profile
 tools`, exists only so Dependabot sees it).
@@ -364,10 +364,30 @@ tools`, exists only so Dependabot sees it).
 
 ## Moving production from MinIO to VersityGW
 
-Cameron's object store was MinIO, whose project was archived and no longer publishes images
-([Images](#images)). It is now [VersityGW](https://github.com/versity/versitygw) (`versitygw` and
-`versitygw-prod` in `compose.yaml`), chosen in [OBJECT_STORE_TRIAL.md](OBJECT_STORE_TRIAL.md). The
-app is unchanged: same `S3_*` variables, same bucket name, same S3 API. **A fresh install needs
+### Why VersityGW
+
+Cameron's object store was MinIO. Its project was archived on 2026-04-25: no more images, no
+security fixes, and the pinned image could no longer even be pulled for a new install. Cameron
+needs a store it can keep running for years, on the owner's own machine, so it moved to
+[VersityGW](https://github.com/versity/versitygw):
+
+- **Open source and maintained**: Apache-2.0, with regular releases.
+- **Your files stay files.** Its posix backend keeps each upload as a plain file in a directory,
+  readable without any S3 tool. That fits "your data, your infrastructure" better than a format
+  only the store understands.
+- **Simpler backups.** The uploads become one `tar` archive of that directory, which keeps each
+  file's content type and download filename. The old backup copied bytes and never checked them.
+- **Safe by default**: it refuses to start without credentials, instead of falling back to a
+  well-known default.
+- **Small**: a 125 MB image, about 13 MiB of memory at idle.
+
+Before switching, VersityGW passed the checks Cameron depends on: a private bucket, uploads with
+content type and filename, listing, deletes, expiring signed links, large uploads, restarts, and
+Cameron's own storage code.
+
+### Moving the files
+
+The app is unchanged: same `S3_*` variables, same bucket name, same S3 API. **A fresh install needs
 none of this.** On an existing production stack, the uploaded files have to move across, with
 their metadata (content type, download filename): a plain file copy loses it, and the old
 `mc mirror` backup never checked it. Run this by hand, in order; nothing here is automatic and nothing deletes MinIO until the

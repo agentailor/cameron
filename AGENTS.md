@@ -1067,7 +1067,7 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
 
 - **VersityGW** (posix backend: S3 over a plain directory, object metadata in extended attributes)
   runs in Docker alongside Postgres, replacing MinIO, whose project was archived
-  ([docs/OBJECT_STORE_TRIAL.md](docs/OBJECT_STORE_TRIAL.md) is the decision and the trial). The
+  ([why](docs/DEPLOYING.md#why-versitygw)). The
   app is unchanged: it only speaks S3. Images are pinned by tag and digest.
 - **Bucket**: `uploads`, created by a one-shot pinned `rclone` (`createbucket`) and **private**
   (nothing grants anonymous access). Uploads hold receipts and statements, so a
