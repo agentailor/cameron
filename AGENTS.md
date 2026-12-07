@@ -107,7 +107,7 @@ Credentials come from the containers via `docker inspect`. It writes `backups/<s
 every object's SHA-256, content type and content disposition read through the S3 API). The
 restore drill checks row counts and every object's bytes, content type **and** disposition: a
 byte-only check misses lost metadata. `scripts/backup/compare-stores.mjs` compares two stores
-the same way (MinIO to VersityGW move: [docs/DEPLOYING.md](docs/DEPLOYING.md#moving-production-from-minio-to-versitygw)). **The script never restores into production**: that is the
+the same way (MinIO to VersityGW move: [docs/MOVING_TO_VERSITYGW.md](docs/MOVING_TO_VERSITYGW.md)). **The script never restores into production**: that is the
 hand-run steps in [docs/DEPLOYING.md](docs/DEPLOYING.md#restoring-production). Test it only
 against the dev stack or the drill's scratch stack. Don't use `docker exec … pg_dump > file` in
 PowerShell: it re-encodes the dump as UTF-16.
@@ -1067,7 +1067,7 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
 
 - **VersityGW** (posix backend: S3 over a plain directory, object metadata in extended attributes)
   runs in Docker alongside Postgres, replacing MinIO, whose project was archived
-  ([why](docs/DEPLOYING.md#why-versitygw)). The
+  ([why](docs/MOVING_TO_VERSITYGW.md#why-versitygw)). The
   app is unchanged: it only speaks S3. Images are pinned by tag and digest.
 - **Bucket**: `uploads`, created by a one-shot pinned `rclone` (`createbucket`) and **private**
   (nothing grants anonymous access). Uploads hold receipts and statements, so a

@@ -263,7 +263,7 @@ async function main() {
   if (manifest.format === 1) {
     throw new Error(
       "This backup was made by the MinIO version (format 1). Restore it with the Cameron release " +
-        "that made it, or see docs/DEPLOYING.md (Upgrading) to move its files into VersityGW.",
+        "that made it, or see docs/MOVING_TO_VERSITYGW.md to move its files into VersityGW.",
     );
   }
   if (manifest.format !== 2) throw new Error(`Unknown backup format ${manifest.format}.`);

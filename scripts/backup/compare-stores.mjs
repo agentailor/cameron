@@ -1,5 +1,5 @@
 // Compares two object stores' buckets object by object: bytes, content type and content
-// disposition. For moving files from MinIO to VersityGW (docs/DEPLOYING.md, "Upgrading"):
+// disposition. For moving files from MinIO to VersityGW (docs/MOVING_TO_VERSITYGW.md):
 // `rclone copy --metadata` does the copy, this proves it. Read-only on both.
 //
 //   node scripts/backup/compare-stores.mjs --from cameron-ai-minio-prod --to cameron-ai-versitygw-prod

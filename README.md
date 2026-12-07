@@ -163,6 +163,9 @@ which also has backups (`pnpm backup`), the steps for upgrading an existing stac
 harden the machine it runs on. Stop it with `docker compose --profile full down`; adding `-v`
 to that command **deletes your financial data**.
 
+> **Upgrading a stack that still runs MinIO** (v10 or v11)? The object store is now VersityGW, and
+> your uploaded files have to move across first: [docs/MOVING_TO_VERSITYGW.md](docs/MOVING_TO_VERSITYGW.md).
+
 ### Work on it (app on the host)
 
 Use this path to change Cameron, or to try it on sample data. From your clone:
