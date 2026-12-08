@@ -1,0 +1,54 @@
+# Production on Google Cloud: the same stack as `--profile full`, with the database in Cloud SQL.
+# Layered over compose.yaml, never used alone (docs/DEPLOYING_GCP.md):
+#
+#   scripts/gcp/with-secrets.sh docker compose -f compose.yaml -f compose.cloudsql.yaml --profile full up -d
+#
+# What changes:
+#   db-prod   becomes the Cloud SQL Auth Proxy, under the same name, so `migrate`, `web` and
+#             `pnpm backup` reach the database at db-prod:5432 as before. The proxy encrypts the
+#             connection and authenticates with the VM's service account; Postgres runs in Cloud
+#             SQL, so there is no database volume on this machine.
+#   web, migrate
+#             run images built elsewhere and pushed to a registry: a small VM can't build Next.js.
+#   phoenix-prod
+#             gets a memory limit, so on a small VM it is the one stopped under pressure, not web.
+#   db, versitygw, createbucket
+#             the dev stack, which `--profile full` also starts, move behind a `dev` profile: this
+#             host runs production only.
+
+services:
+  db-prod:
+    image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.2-alpine@sha256:a832cb96aae5a50560fadc15a2e770007ecfa692f526ca18c60b4f515255b7e3
+    # PROJECT:REGION:INSTANCE, from `gcloud sql instances describe <instance> --format="value(connectionName)"`.
+    command:
+      - --private-ip
+      - --address=0.0.0.0
+      - --port=5432
+      - --health-check
+      - ${CLOUDSQL_INSTANCE:?CLOUDSQL_INSTANCE is not set (PROJECT:REGION:INSTANCE)}
+    environment: !reset {}
+    volumes: !reset []
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/readiness"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    image: ${CAMERON_MIGRATE_IMAGE:?CAMERON_MIGRATE_IMAGE is not set (the pushed migrate image)}
+    build: !reset null
+
+  web:
+    image: ${CAMERON_WEB_IMAGE:?CAMERON_WEB_IMAGE is not set (the pushed web image)}
+    build: !reset null
+
+  phoenix-prod:
+    mem_limit: ${PHOENIX_PROD_MEMORY:-900m}
+
+  # The dev stack never runs here.
+  db:
+    profiles: [dev]
+  versitygw:
+    profiles: [dev]
+  createbucket:
+    profiles: [dev]

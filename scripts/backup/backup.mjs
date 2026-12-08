@@ -14,7 +14,9 @@ import {
   archiveVolume,
   countDumpRows,
   dataVolume,
+  databaseFromUrl,
   docker,
+  envFlags,
   formatBytes,
   inspectContainer,
   parseArgs,
@@ -42,8 +44,17 @@ async function main() {
   await requireLocalImage(images.tar);
   const db = await inspectContainer(stack.db);
   const store = await inspectContainer(stack.store);
-  const dbUser = db.env.POSTGRES_USER ?? "postgres";
-  const dbName = db.env.POSTGRES_DB ?? dbUser;
+  // A Postgres container carries POSTGRES_PASSWORD. Without it, db-prod is a proxy to an external
+  // database (compose.cloudsql.yaml), and the app's own DATABASE_URL says how to connect.
+  const external = db.env.POSTGRES_PASSWORD === undefined;
+  let conn;
+  if (external) {
+    if (!stack.app) throw new Error(`${stack.db} is not a Postgres container.`);
+    conn = databaseFromUrl((await inspectContainer(stack.app)).env.DATABASE_URL ?? "");
+    await requireLocalImage(images.postgres);
+  }
+  const dbUser = external ? conn.user : (db.env.POSTGRES_USER ?? "postgres");
+  const dbName = external ? conn.name : (db.env.POSTGRES_DB ?? dbUser);
   const network = store.networks[0];
   if (!network) throw new Error(`${stack.store} is on no network.`);
   const volume = dataVolume(store.mounts);
@@ -57,15 +68,43 @@ async function main() {
 
   try {
     // 1. The database: pg_dump inside its own container (no client needed on the host), streamed
-    //    to a file byte for byte. A plain SQL dump, restorable with psql.
+    //    to a file byte for byte. A plain SQL dump, restorable with psql. An external database is
+    //    dumped by the pinned postgres image through the proxy, without owners: a managed service
+    //    owns some objects with its own admin role, which doesn't exist where it is restored.
+    //    Grants stay: run_sql's read-only role depends on them.
     console.log(`  database ${dbName} …`);
     const dumpFile = join(dir, "database.sql");
-    const pgDump = (await docker(["exec", stack.db, "pg_dump", "--version"])).trim();
-    await docker(
-      ["exec", stack.db, "pg_dump", "-U", dbUser, "-d", dbName, "--clean", "--if-exists"],
-      {
-        stdoutFile: dumpFile,
-      },
+    const env = external ? { PGPASSWORD: conn.password } : undefined;
+    const pg = (args, options = {}) =>
+      external
+        ? docker(
+            [
+              "run",
+              "--rm",
+              "--pull",
+              "never",
+              "--network",
+              db.networks[0],
+              ...envFlags(env),
+              images.postgres,
+              ...args,
+            ],
+            { env, ...options },
+          )
+        : docker(["exec", stack.db, ...args], options);
+    const pgDump = (await pg(["pg_dump", "--version"])).trim();
+    await pg(
+      [
+        "pg_dump",
+        ...(external ? ["-h", conn.host, "-p", conn.port, "--no-owner"] : []),
+        "-U",
+        dbUser,
+        "-d",
+        dbName,
+        "--clean",
+        "--if-exists",
+      ],
+      { stdoutFile: dumpFile },
     );
     const tables = await countDumpRows(dumpFile);
 

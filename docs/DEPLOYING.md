@@ -6,6 +6,8 @@ app reachable from the network, a refusal to start when misconfigured, a health 
 backup before every migration. The dev stack (`docker compose up -d`) keeps its convenient
 defaults.
 
+On Google Cloud, with the database in Cloud SQL: [DEPLOYING_GCP.md](DEPLOYING_GCP.md).
+
 ## What you must set
 
 In `.env` (or the shell that runs compose):

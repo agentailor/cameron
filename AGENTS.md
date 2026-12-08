@@ -67,6 +67,10 @@ services, separate named volumes — not a naming convention.
 thing in `src/instrumentation.ts`). Each lists every problem at once. Not `${VAR:?}` in compose: compose interpolates
 every service whatever its profile, so it would break the dev stack. Every image is pinned to a
 release tag, never `latest`. Full detail and the upgrade steps: [docs/DEPLOYING.md](docs/DEPLOYING.md).
+On Google Cloud, `compose.cloudsql.yaml` is layered over `compose.yaml`: `db-prod` becomes the Cloud SQL Auth
+Proxy under the same name, `web` and `migrate` run pushed images, and `scripts/gcp/with-secrets.sh` reads secrets
+from Secret Manager into the environment ([docs/DEPLOYING_GCP.md](docs/DEPLOYING_GCP.md)). That file may use
+`${VAR:?}`: it is only ever loaded on that host.
 
 **`docker compose down -v` deletes named volumes.** Because the volume sets are disjoint, a `-v`
 teardown of the dev stack cannot reach production. Removing production data requires naming that

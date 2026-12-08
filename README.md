@@ -231,6 +231,7 @@ The technical detail lives in [`docs/`](docs/) rather than here:
 | [REQUEST_HARDENING.md](docs/REQUEST_HARDENING.md) | Same-origin requests, the security headers, and what is off on a hosted install                                                                         |
 | [SECURITY_LOG.md](docs/SECURITY_LOG.md)           | The insert-only log of sign-ins, sessions and approval decisions                                                                                        |
 | [DEPLOYING.md](docs/DEPLOYING.md)                 | The production stack: required settings, backups and the restore drill, upgrading, and hardening advice                                                 |
+| [DEPLOYING_GCP.md](docs/DEPLOYING_GCP.md)         | The same stack on Google Cloud: one VM, the database in Cloud SQL, images in Artifact Registry, secrets in Secret Manager                               |
 | [PRIVACY.md](docs/PRIVACY.md)                     | What Cameron redacts before the model reads it: links and email addresses, per surface                                                                  |
 | [CHANNELS.md](docs/CHANNELS.md)                   | Email: what Cameron reads and sends, setup, who counts as you, what email never does, where your mail goes                                              |
 | [EMAIL_PROVIDERS.md](docs/EMAIL_PROVIDERS.md)     | Adding an email provider other than Resend: the adapter contract and the tests it must pass                                                             |

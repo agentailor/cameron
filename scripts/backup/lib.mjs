@@ -16,6 +16,9 @@ export const STACKS = {
     label: "PRODUCTION",
     db: "cameron-ai-db-prod",
     store: "cameron-ai-versitygw-prod",
+    // Read only when db-prod is a proxy to an external database (compose.cloudsql.yaml): the
+    // app's DATABASE_URL then says who to connect as.
+    app: "cameron-ai-web",
   },
   dev: { label: "dev", db: "cameron-ai-db", store: "cameron-ai-versitygw" },
 };
@@ -103,6 +106,33 @@ export function rcloneEnv(host, user, password, port = GATEWAY_PORT) {
     RCLONE_CONFIG_SRC_ENDPOINT: `http://${host}:${port}`,
     RCLONE_CONFIG_SRC_ACCESS_KEY_ID: user,
     RCLONE_CONFIG_SRC_SECRET_ACCESS_KEY: password,
+  };
+}
+
+/**
+ * Connection settings from a postgresql:// URL (the app's DATABASE_URL), for pg_dump run in the
+ * pinned postgres image when the database is not a container of this stack.
+ */
+export function databaseFromUrl(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new Error("The app's DATABASE_URL is not a valid URL.");
+  }
+  if (u.protocol !== "postgresql:" && u.protocol !== "postgres:") {
+    throw new Error("The app's DATABASE_URL is not a postgresql:// URL.");
+  }
+  const name = decodeURIComponent(u.pathname.replace(/^\//, ""));
+  if (!u.hostname || !u.username || !name) {
+    throw new Error("The app's DATABASE_URL has no host, user or database name.");
+  }
+  return {
+    host: u.hostname,
+    port: u.port || "5432",
+    user: decodeURIComponent(u.username),
+    password: decodeURIComponent(u.password),
+    name,
   };
 }
 
