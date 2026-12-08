@@ -357,6 +357,42 @@ on the same data: read its release notes, then run `pnpm backup` and the restore
 data on a Docker named volume: it stores each file's content type and download filename in
 extended attributes, which a bind mount on a filesystem without them would lose.
 
+## On another host
+
+The stack above runs anywhere Docker does: a VPS, a home server, a cloud VM. What a host has to
+provide, whatever it is:
+
+- **One copy, always on.** The scheduler and run recovery assume one process per database. A
+  platform that scales to zero, or that runs two copies during a deploy, doesn't fit.
+- **The database**: `DATABASE_URL` reaching PostgreSQL 17, in a container of this stack or a
+  managed service.
+- **The files**: the `S3_*` variables reaching an S3-compatible store that keeps each object's
+  content type and download filename.
+- **The images**: built on the host (`--build`), or pulled. Each release publishes
+  `ghcr.io/agentailor/cameron-web` and `cameron-migrate`, tagged with the release.
+- **The secrets**: environment variables. Where they come from (`.env`, a secrets manager) is up to
+  the host.
+
+A small host shouldn't build Next.js. `compose.prebuilt.yaml` runs the published images instead,
+and keeps the dev stack off a host that runs production only:
+
+```bash
+# Any shell (bash or PowerShell), with CAMERON_VERSION=<release> in .env
+docker compose -f compose.yaml -f compose.prebuilt.yaml --profile full up -d
+```
+
+Set `CAMERON_IMAGE_REPO` to pull from your own registry instead (images pushed there as
+`cameron-web` and `cameron-migrate`, same tags). Your host's own changes (a managed database, a
+secrets manager) go in another overlay after these two, in your own repository: Cameron's
+`compose.yaml` stays the same everywhere.
+
+**A managed database.** Point `DATABASE_URL` at it from your overlay, and drop `db-prod` or put a
+proxy in its place. `pnpm backup` notices the database isn't a Postgres container of this stack and
+dumps it with the pinned postgres image on the app's network, as the app's own user, using the
+`sslmode` in `DATABASE_URL` when libpq understands it. It leaves object owners out (a managed
+service owns some objects with its own admin role) and keeps grants. The restore drill is
+unchanged. A provider's own backups come on top of this one, not instead.
+
 ## Hardening your install
 
 What Cameron enforces itself is in the app and in `compose.yaml` ([SECURITY.md](SECURITY.md)).

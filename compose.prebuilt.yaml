@@ -1,0 +1,32 @@
+# Production from published images, on a host that runs production only. Layered over
+# compose.yaml, never used alone (docs/DEPLOYING.md, "On another host"):
+#
+#   docker compose -f compose.yaml -f compose.prebuilt.yaml --profile full up -d
+#
+# What changes:
+#   web, migrate  pull the images published with each release (ghcr.io/agentailor/cameron-web and
+#                 cameron-migrate, tagged with the release) instead of building them here, so a
+#                 small host never runs the Next.js build. CAMERON_VERSION picks the release;
+#                 CAMERON_IMAGE_REPO points at your own registry instead (images built and
+#                 pushed there under the same names).
+#   db, versitygw, createbucket
+#                 the dev stack, which `--profile full` also starts, move behind a `dev` profile.
+#
+# Further overlays (a managed database, a secrets manager) go after this one, with another -f.
+
+services:
+  migrate:
+    image: ${CAMERON_IMAGE_REPO:-ghcr.io/agentailor}/cameron-migrate:${CAMERON_VERSION:?CAMERON_VERSION is not set (the release to run, e.g. v12)}
+    build: !reset null
+
+  web:
+    image: ${CAMERON_IMAGE_REPO:-ghcr.io/agentailor}/cameron-web:${CAMERON_VERSION:?CAMERON_VERSION is not set (the release to run, e.g. v12)}
+    build: !reset null
+
+  # The dev stack never runs on a production-only host.
+  db:
+    profiles: [dev]
+  versitygw:
+    profiles: [dev]
+  createbucket:
+    profiles: [dev]

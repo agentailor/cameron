@@ -42,3 +42,34 @@ jobs:
           fi
         env:
           GH_TOKEN: ${{ github.token }}
+
+  images:
+    name: Publish images
+    needs: test # no images unless the suite is green
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io/<owner>/cameron-web and cameron-migrate
+    strategy:
+      matrix:
+        target: [web, migrate]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # web is the Dockerfile's `runner` stage, migrate its `migrate` stage. One tag per release,
+      # never `latest`: compose.prebuilt.yaml names the release it runs.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: ${{ matrix.target == 'web' && 'runner' || 'migrate' }}
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/cameron-${{ matrix.target }}:${{ github.ref_name }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ github.ref_name }}
