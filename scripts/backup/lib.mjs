@@ -16,6 +16,9 @@ export const STACKS = {
     label: "PRODUCTION",
     db: "cameron-ai-db-prod",
     store: "cameron-ai-versitygw-prod",
+    // Read only when the database is not a Postgres container of this stack (a managed database,
+    // or a proxy to one): the app's DATABASE_URL then says where and as whom to connect.
+    app: "cameron-ai-web",
   },
   dev: { label: "dev", db: "cameron-ai-db", store: "cameron-ai-versitygw" },
 };
@@ -103,6 +106,39 @@ export function rcloneEnv(host, user, password, port = GATEWAY_PORT) {
     RCLONE_CONFIG_SRC_ENDPOINT: `http://${host}:${port}`,
     RCLONE_CONFIG_SRC_ACCESS_KEY_ID: user,
     RCLONE_CONFIG_SRC_SECRET_ACCESS_KEY: password,
+  };
+}
+
+/**
+ * Connection settings from a postgresql:// URL (the app's DATABASE_URL), for pg_dump run in the
+ * pinned postgres image when the database is not a container of this stack. `sslmode` is kept
+ * when libpq knows it (`no-verify` and `uselibpqcompat` are node-postgres only); a CA file named
+ * in the URL is not: it is a path inside the app's container.
+ */
+const LIBPQ_SSLMODES = ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"];
+
+export function databaseFromUrl(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new Error("The app's DATABASE_URL is not a valid URL.");
+  }
+  if (u.protocol !== "postgresql:" && u.protocol !== "postgres:") {
+    throw new Error("The app's DATABASE_URL is not a postgresql:// URL.");
+  }
+  const name = decodeURIComponent(u.pathname.replace(/^\//, ""));
+  if (!u.hostname || !u.username || !name) {
+    throw new Error("The app's DATABASE_URL has no host, user or database name.");
+  }
+  const sslmode = u.searchParams.get("sslmode");
+  return {
+    host: u.hostname,
+    port: u.port || "5432",
+    user: decodeURIComponent(u.username),
+    password: decodeURIComponent(u.password),
+    name,
+    sslmode: LIBPQ_SSLMODES.includes(sslmode) ? sslmode : null,
   };
 }
 

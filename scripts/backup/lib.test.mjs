@@ -8,6 +8,7 @@ import {
   composeImages,
   countDumpRows,
   dataVolume,
+  databaseFromUrl,
   envFlags,
   envFromInspect,
   objectsFrom,
@@ -213,5 +214,33 @@ describe("restoreRefusal", () => {
   it("allows a production backup into scratch, and a dev backup into dev", () => {
     expect(restoreRefusal(production, "scratch", {})).toBeNull();
     expect(restoreRefusal({ stack: "dev" }, "dev", {})).toBeNull();
+  });
+});
+
+describe("databaseFromUrl", () => {
+  it("reads host, port, user, password and database, decoding escapes", () => {
+    expect(databaseFromUrl("postgresql://cameron:p%40ss@db-prod:5432/cameron")).toEqual({
+      host: "db-prod",
+      port: "5432",
+      user: "cameron",
+      password: "p@ss",
+      name: "cameron",
+      sslmode: null,
+    });
+  });
+
+  it("defaults the port and keeps only an sslmode libpq understands", () => {
+    expect(databaseFromUrl("postgres://u:pw@h/db?sslmode=require&x=1")).toMatchObject({
+      port: "5432",
+      name: "db",
+      sslmode: "require",
+    });
+    expect(databaseFromUrl("postgres://u:pw@h/db?sslmode=no-verify").sslmode).toBeNull();
+  });
+
+  it("refuses what isn't a full postgresql:// URL", () => {
+    expect(() => databaseFromUrl("")).toThrow(/not a valid URL/);
+    expect(() => databaseFromUrl("mysql://u:p@h/db")).toThrow(/not a postgresql/);
+    expect(() => databaseFromUrl("postgresql://h/db")).toThrow(/no host, user or database/);
   });
 });
