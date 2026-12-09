@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { MessageInput } from "@/components/MessageInput";
+import { SpendLimitNotice } from "@/components/settings/SpendLimitNotice";
 import { SETTINGS_TAGS_KEY } from "@/components/settings/SettingsNav";
 import { field, fieldLabel, primaryButton } from "@/components/ui/formStyles";
 import { useModelSettings } from "@/hooks/useModelSettings";
@@ -160,6 +161,8 @@ const ModelStep = () => {
               </p>
             </>
           )}
+
+          <SpendLimitNotice providerId={provider} />
 
           {saveError && (
             <p role="alert" className="text-destructive m-0 text-sm">
