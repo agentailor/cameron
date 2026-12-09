@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { useModelSettings } from "@/hooks/useModelSettings";
 import type { ProviderInfo } from "@/services/chatService";
+import { SpendLimitNotice } from "@/components/settings/SpendLimitNotice";
 import { field, fieldLabel as label, primaryButton } from "@/components/ui/formStyles";
 
 export const ModelSettingsForm = () => {
@@ -121,6 +122,8 @@ export const ModelSettingsForm = () => {
           </p>
         </div>
       )}
+
+      <SpendLimitNotice providerId={provider} />
 
       {saveError && <p className="text-sm text-red-600">{saveError}</p>}
 

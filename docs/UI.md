@@ -191,6 +191,9 @@ and settings lands straight on Home. A run, a paused run or an enabled task skip
   named plainly. It saves through `useModelSettings`, the same hook and route as
   `/settings/model`: one write path. **There is no key check**: the first message is the test, and
   a bad key fails there with its variable named (`describeRunError`).
+  Both this step and `/settings/model` end with `SpendLimitNotice`: copy only, no setting stored,
+  saying Cameron has no spending limit yet and linking the selected provider's own page on setting
+  one (all four when none is chosen; `src/lib/config/spendLimits.ts`).
 - **Step 2** is prefilled from the browser: the time zone from `Intl`, the currency from the
   locale's region (`currencyFromLocale`, a short list of regions, `USD` as the fallback). A
   prefilled value carries a "from your browser" pill, placed outside its `<label>` so the label
