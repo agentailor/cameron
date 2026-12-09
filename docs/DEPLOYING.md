@@ -381,8 +381,8 @@ provide, whatever it is:
 
 - **One copy, always on.** The scheduler and run recovery assume one process per database. A
   platform that scales to zero, or that runs two copies during a deploy, doesn't fit.
-- **The database**: `DATABASE_URL` reaching PostgreSQL 17, in a container of this stack or a
-  managed service.
+- **The database**: `DATABASE_URL` reaching PostgreSQL 17, **as a superuser for migrations**. The
+  `db-prod` container provides one. Most managed services don't (see below).
 - **The files**: the `S3_*` variables reaching an S3-compatible store that keeps each object's
   content type and download filename.
 - **The images**: built on the host (`--build`), or pulled. Each release publishes
@@ -399,12 +399,21 @@ docker compose -f compose.yaml -f compose.prebuilt.yaml --profile full up -d
 ```
 
 Set `CAMERON_IMAGE_REPO` to pull from your own registry instead (images pushed there as
-`cameron-web` and `cameron-migrate`, same tags). Your host's own changes (a managed database, a
-secrets manager) go in another overlay after these two, in your own repository: Cameron's
+`cameron-web` and `cameron-migrate`, same tags). Your host's own changes (a secrets manager,
+memory limits) go in another overlay after these two, in your own repository: Cameron's
 `compose.yaml` stays the same everywhere.
 
-**A managed database.** Point `DATABASE_URL` at it from your overlay, and drop `db-prod` or put a
-proxy in its place. `pnpm backup` notices the database isn't a Postgres container of this stack and
+**A managed database: not yet.** Migration `0006_analytics_readonly_role` revokes `EXECUTE` on
+`pg_catalog.set_config` from `PUBLIC`, so a `run_sql` query, running as the read-only
+`cameron_analytics` role, can't call `set_config('role', …)` to switch back to the app's user. Only
+a superuser can revoke it, and the migration checks the revoke took effect, refusing to continue
+otherwise (`run this migration as a superuser`). Managed services generally give no superuser
+(seen on Cloud SQL), so migrations stop there, on an empty database, before anything is written.
+Keep Postgres in `db-prod` until `run_sql` connects as its own login role, which needs no superuser.
+
+The backup is ready for that case already: point `DATABASE_URL` at the database from your overlay,
+and drop `db-prod` or put a proxy in its place. `pnpm backup` notices the database isn't a Postgres
+container of this stack and
 dumps it with the pinned postgres image on the app's network, as the app's own user, using the
 `sslmode` in `DATABASE_URL` when libpq understands it. It leaves object owners out (a managed
 service owns some objects with its own admin role) and keeps grants. The restore drill is
