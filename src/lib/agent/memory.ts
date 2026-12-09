@@ -1,4 +1,5 @@
 import { BaseMessage } from "@langchain/core/messages";
+import { releaseOf, stampReleases } from "./release";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import * as dotenv from "dotenv";
 
@@ -14,7 +15,8 @@ export function createPostgresMemory(): PostgresSaver {
   const connectionString = `${process.env.DATABASE_URL}${
     process.env.DB_SSLMODE ? `?sslmode=${process.env.DB_SSLMODE}` : ""
   }`;
-  return PostgresSaver.fromConnString(connectionString);
+  // Every checkpoint any run writes says which release wrote it (see release.ts).
+  return stampReleases(PostgresSaver.fromConnString(connectionString));
 }
 
 /**
@@ -38,6 +40,13 @@ export const getPendingInterrupts = async (threadId: string): Promise<{ value: u
   return (tuple?.pendingWrites ?? [])
     .filter(([, channel]) => channel === "__interrupt__")
     .flatMap(([, , value]) => (Array.isArray(value) ? value : [value])) as { value: unknown }[];
+};
+
+/** The release a thread's latest checkpoint was written on; null when none was recorded. */
+export const getCheckpointRelease = async (threadId: string): Promise<string | null> => {
+  await setupCheckpointer();
+  const tuple = await postgresCheckpointer.getTuple({ configurable: { thread_id: threadId } });
+  return releaseOf(tuple?.metadata);
 };
 
 /**

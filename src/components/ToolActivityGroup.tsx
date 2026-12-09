@@ -145,6 +145,12 @@ const ApprovalGate = ({
         </>
       }
     >
+      {activity.releaseChange && (
+        <p className="text-decision-foreground m-0 text-xs">
+          Asked on v{activity.releaseChange.askedOn}, you&apos;re on v
+          {activity.releaseChange.current}
+        </p>
+      )}
       {/* Never collapsed — the arguments ARE the thing being approved. */}
       <ToolArgs toolName={activity.name} args={activity.args} gate preview={activity.preview} />
 

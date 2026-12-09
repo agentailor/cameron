@@ -7,6 +7,8 @@ import * as threadRepo from "@/lib/repositories/threadRepository";
 import * as grantRepo from "@/lib/repositories/toolGrantRepository";
 import { ELICITATION_OUTCOMES_KEY } from "@/lib/agent/elicitationNotes";
 import type { ElicitationAction } from "@/lib/mcp/elicitation";
+import { getCheckpointRelease } from "@/lib/agent/memory";
+import { releaseChangeOnResume } from "@/lib/agent/release";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import { tracingEnabled } from "@/lib/tracing/config";
 import { buildAnswersResume, buildResumeCommand } from "@/services/resumeInputs";
@@ -102,6 +104,7 @@ const deps: ResumeDeps = {
         await logDecisions();
         await grantAlways();
         await threadRepo.clearRunError(threadId);
+        await releaseChangeOnResume(threadId, getCheckpointRelease);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await agent.invoke(command as any, {
           configurable: { thread_id: threadId, [ELICITATION_OUTCOMES_KEY]: outcomes },

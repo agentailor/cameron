@@ -169,6 +169,14 @@ describe("markPendingCalls", () => {
     expect((out[0].data as { pendingToolCallIds?: string[] }).pendingToolCallIds).toBeUndefined();
   });
 
+  it("carries the release change onto the paused message", () => {
+    const change = { askedOn: "11.0.0", current: "11.0.1" };
+    const out = markPendingCalls([ai("a1", ["c1"])], ["c1"], change);
+    expect((out[0].data as { releaseChange?: unknown }).releaseChange).toEqual(change);
+    const plain = markPendingCalls([ai("a1", ["c1"])], ["c1"], null);
+    expect((plain[0].data as { releaseChange?: unknown }).releaseChange).toBeUndefined();
+  });
+
   it("changes nothing when nothing is pending", () => {
     const messages = [ai("a1", ["c1"])];
     expect(markPendingCalls(messages, [])).toBe(messages);

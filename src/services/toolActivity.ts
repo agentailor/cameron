@@ -1,6 +1,7 @@
 import type { AIMessageData, MessageResponse, ToolCall } from "@/types/message";
 import type { PendingElicitation } from "@/lib/mcp/elicitation";
 import type { PendingQuestion } from "@/lib/questions/ownerQuestion";
+import type { ReleaseChange } from "@/lib/agent/release";
 import { requiresApproval } from "@/lib/agent/gatedTools";
 import { linkPreviews } from "./editPreview";
 import { linkDocumentReadings } from "./documentPreview";
@@ -32,6 +33,8 @@ export interface ToolActivity {
   isUnfinished: boolean;
   /** Pauses for approval, per `requiresApproval`: built-in writes and every MCP tool. */
   isGated: boolean;
+  /** The pause was asked on another release than the one running now. Pending calls only. */
+  releaseChange?: ReleaseChange;
   /** A question the call's server asked mid-call, waiting for the owner. */
   elicitation?: PendingElicitation;
   /** Cameron's own question (`ask_owner`) this call is waiting on. */
@@ -71,6 +74,7 @@ function mergeInto(target: MessageResponse, extra: MessageResponse): void {
   }
   if (Array.isArray(from.pendingToolCallIds) && from.pendingToolCallIds.length > 0) {
     into.pendingToolCallIds = from.pendingToolCallIds;
+    if (from.releaseChange) into.releaseChange = from.releaseChange;
   }
   if (Array.isArray(from.pendingElicitations) && from.pendingElicitations.length > 0) {
     into.pendingElicitations = from.pendingElicitations;
@@ -136,11 +140,13 @@ export function buildThreadItems(
   // pending chunk into the message that made the call, but a replayed history can carry it on a
   // separate one — reading it per message would silently lose the gate in that shape.
   const pendingCallIds = new Set<string>();
+  let releaseChange: ReleaseChange | undefined;
   for (const message of messages) {
     if (isToolMessage(message)) resultsByCallId.set(message.data.tool_call_id, message);
     else if (message.type === "ai") {
       for (const call of getToolCalls(message)) knownCallIds.add(call.id);
       for (const id of getPendingToolCallIds(message)) pendingCallIds.add(id);
+      releaseChange = (message.data as AIMessageData).releaseChange ?? releaseChange;
     }
   }
 
@@ -202,6 +208,7 @@ export function buildThreadItems(
             asking,
             questions,
             opts.settled ?? false,
+            releaseChange,
           ),
           `tools-${message.data?.id || index}`,
         );
@@ -228,6 +235,7 @@ function toActivity(
   asking: Map<string, PendingElicitation>,
   questions: Map<string, PendingQuestion>,
   settled: boolean,
+  releaseChange?: ReleaseChange,
 ): ToolActivity {
   const result = resultsByCallId.get(call.id) ?? null;
   // A result settles the question: a call that ran is no longer awaiting a decision.
@@ -242,6 +250,7 @@ function toActivity(
     isPending,
     isUnfinished: settled && result === null && !isPending && !elicitation && !question,
     isGated: requiresApproval(call.name),
+    ...(isPending && releaseChange ? { releaseChange } : {}),
     ...(elicitation ? { elicitation } : {}),
     ...(question ? { question } : {}),
   };

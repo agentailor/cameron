@@ -1,4 +1,5 @@
 import type { BaseMessage } from "@langchain/core/messages";
+import type { ReleaseChange } from "@/lib/agent/release";
 import { stripCurrentDate } from "@/lib/agent/messageContext";
 import type {
   AIMessageData,
@@ -97,6 +98,7 @@ export const __projectMessage = projectMessage;
 export function markPendingCalls(
   messages: MessageResponse[],
   pendingCallIds: string[],
+  releaseChange: ReleaseChange | null = null,
 ): MessageResponse[] {
   if (pendingCallIds.length === 0) return messages;
   const pending = new Set(pendingCallIds);
@@ -107,7 +109,14 @@ export function markPendingCalls(
     const ids = (data.tool_calls ?? []).map((c) => c.id).filter((id) => id && pending.has(id));
     if (ids.length === 0) return messages;
     const copy = [...messages];
-    copy[i] = { ...m, data: { ...data, pendingToolCallIds: ids as string[] } };
+    copy[i] = {
+      ...m,
+      data: {
+        ...data,
+        pendingToolCallIds: ids as string[],
+        ...(releaseChange ? { releaseChange } : {}),
+      },
+    };
     return copy;
   }
   return messages;

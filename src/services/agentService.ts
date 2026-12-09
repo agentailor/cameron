@@ -2,7 +2,8 @@ import { ensureAgent } from "@/lib/agent";
 import { ensureThread } from "@/lib/thread";
 import type { MessageOptions, MessageResponse } from "@/types/message";
 import * as threadRepo from "@/lib/repositories/threadRepository";
-import { getHistory, getPendingInterrupts } from "@/lib/agent/memory";
+import { getCheckpointRelease, getHistory, getPendingInterrupts } from "@/lib/agent/memory";
+import { releaseChangeOnResume, releaseChangeOf } from "@/lib/agent/release";
 import { HumanMessage } from "@langchain/core/messages";
 import { readPendingBatch } from "./approvalDecisions";
 import { readPendingElicitations, type RawInterrupt } from "./elicitationAnswers";
@@ -53,11 +54,13 @@ export async function streamResponse(params: {
   let inputs: unknown;
   let outcomes: Record<string, ElicitationAction> = {};
   if (opts?.answers) {
+    await releaseChangeOnResume(threadId, getCheckpointRelease);
     const resumed = await buildElicitationResume(agent, threadId, opts.answers);
     if (!resumed.ok) throw new Error(resumed.error);
     inputs = resumed.command;
     outcomes = resumed.outcomes;
   } else if (opts?.decisions) {
+    await releaseChangeOnResume(threadId, getCheckpointRelease);
     const resumed = await buildResumeCommand(agent, threadId, opts.decisions);
     if (!resumed.ok) throw new Error(resumed.error);
     if (params.actor) await logApprovalDecisions(resumed.decided, { threadId }, params.actor);
@@ -130,7 +133,10 @@ export async function fetchThreadHistory(threadId: string): Promise<MessageRespo
     const pendingIds = batch.actionRequests.length > 0 ? batch.pausedCalls.map((c) => c.id) : [];
     const asked = readPendingElicitations(interrupts as RawInterrupt[], history);
     const questions = readPendingQuestions(interrupts as RawInterrupt[]);
-    const messages = markPendingCalls(projectHistory(history), pendingIds);
+    // A pause from another release says so on its approval card; an unrecorded one says nothing.
+    const releaseChange =
+      pendingIds.length > 0 ? releaseChangeOf(await getCheckpointRelease(threadId)) : null;
+    const messages = markPendingCalls(projectHistory(history), pendingIds, releaseChange);
     if (asked.length > 0 || questions.length > 0) {
       const first = asked[0]?.interruptId ?? questions[0].interruptId;
       messages.push({

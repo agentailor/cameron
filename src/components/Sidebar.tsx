@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import { CAMERON_RELEASE } from "@/lib/version";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -64,6 +65,12 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, toggle, children }) => {
           </div>
 
           <div className="grow overflow-y-auto">{children}</div>
+          <p
+            className="text-muted-foreground mt-3 px-1.5 font-mono text-[11px]"
+            title="The release running"
+          >
+            v{CAMERON_RELEASE}
+          </p>
         </div>
       </motion.div>
 

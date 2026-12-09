@@ -1,3 +1,4 @@
+import type { ReleaseChange } from "@/lib/agent/release";
 import type {
   ElicitationAnswers,
   ElicitationResponses,
@@ -85,6 +86,8 @@ export interface AIMessageData {
    * the message list is not, since tool results and later AI text arrive after the call.
    */
   pendingToolCallIds?: string[];
+  /** Set with `pendingToolCallIds` when the pause was asked on another release than this one. */
+  releaseChange?: ReleaseChange;
   /**
    * Questions a connected server asked mid-call (MCP elicitation), sent once the run settles. A
    * call paused this way already passed the approval gate, so it is never in `pendingToolCallIds`.
