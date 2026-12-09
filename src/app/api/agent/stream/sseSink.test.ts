@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSseSink, type SseSink } from "./sseSink";
+
+const PING = ": ping\n\n";
 
 function open() {
   let sink!: SseSink;
@@ -57,5 +59,69 @@ describe("createSseSink", () => {
     });
     expect(sink.send({ n: 1 })).toBe(false);
     expect(sink.connected).toBe(false);
+  });
+
+  describe("heartbeat", () => {
+    afterEach(() => vi.useRealTimers());
+
+    function ping() {
+      vi.useFakeTimers();
+      const writes: string[] = [];
+      const decoder = new TextDecoder();
+      const controller = {
+        enqueue: (v: Uint8Array) => writes.push(decoder.decode(v)),
+        close: () => {},
+      } as unknown as ReadableStreamDefaultController<Uint8Array>;
+      const sink = createSseSink(controller);
+      return { sink, writes };
+    }
+
+    it("pings every 15 s while connected", () => {
+      const { writes } = ping();
+      vi.advanceTimersByTime(14_999);
+      expect(writes).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(writes).toEqual([PING]);
+      vi.advanceTimersByTime(30_000);
+      expect(writes).toHaveLength(3);
+    });
+
+    it("honors an injected interval", () => {
+      vi.useFakeTimers();
+      const writes: string[] = [];
+      createSseSink({ enqueue: (v: Uint8Array) => writes.push(String(v.length)) } as never, {
+        heartbeatMs: 100,
+      });
+      vi.advanceTimersByTime(250);
+      expect(writes).toHaveLength(2);
+    });
+
+    it("stops on disconnect", () => {
+      const { sink, writes } = ping();
+      sink.disconnect();
+      vi.advanceTimersByTime(60_000);
+      expect(writes).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("stops on close", () => {
+      const { sink, writes } = ping();
+      sink.close();
+      vi.advanceTimersByTime(60_000);
+      expect(writes).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("stops when a write fails because the stream closed", () => {
+      vi.useFakeTimers();
+      const sink = createSseSink({
+        enqueue: () => {
+          throw new TypeError("closed");
+        },
+      } as never);
+      vi.advanceTimersByTime(15_000);
+      expect(sink.connected).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });

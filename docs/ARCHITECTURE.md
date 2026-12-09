@@ -741,6 +741,12 @@ const decideToolCall = (toolCallId: string, action: "allow" | "deny") => {
 Client Request → API Route → Agent Stream → SSE Response → Client Handler
 ```
 
+**Heartbeat.** `createSseSink` (`src/app/api/agent/stream/sseSink.ts`) writes a `: ping` comment
+line every 15 s while the client is connected, so a tunnel or proxy (IAP, a reverse proxy) does not
+close a stream that is only waiting on a slow tool. The browser's `EventSource` ignores comment
+lines, so nothing reaches the chat. The timer is `unref`'d and stops on `close()`, `disconnect()`
+and a failed write.
+
 ### Message Processing
 
 #### Server Side (`/api/agent/stream/route.ts`)
