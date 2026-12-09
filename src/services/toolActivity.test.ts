@@ -430,3 +430,35 @@ describe("Cameron's questions (ask_owner)", () => {
     expect(pendingElicitationsIn([both])).toHaveLength(1);
   });
 });
+
+describe("release change on a pending call", () => {
+  const change = { askedOn: "11.0.0", current: "11.0.1" };
+  const paused = (extra: object): MessageResponse => ({
+    type: "ai",
+    data: {
+      id: "a1",
+      content: "",
+      tool_calls: [call("log_expense", "c1")],
+      pendingToolCallIds: ["c1"],
+      ...extra,
+    },
+  });
+
+  it("is exposed to the pending call's activity", () => {
+    const [group] = groups(buildThreadItems([paused({ releaseChange: change })]));
+    expect(group.activities[0].isPending).toBe(true);
+    expect(group.activities[0].releaseChange).toEqual(change);
+  });
+
+  it("is absent when the pause recorded no release change", () => {
+    const [group] = groups(buildThreadItems([paused({})]));
+    expect(group.activities[0].releaseChange).toBeUndefined();
+  });
+
+  it("is not on a call that already has a result", () => {
+    const [group] = groups(
+      buildThreadItems([paused({ releaseChange: change }), toolResult("c1", "log_expense")]),
+    );
+    expect(group.activities[0].releaseChange).toBeUndefined();
+  });
+});

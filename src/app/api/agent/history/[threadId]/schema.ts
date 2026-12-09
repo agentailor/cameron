@@ -11,6 +11,10 @@ const HistoryMessageData = z
       .array(z.string())
       .optional()
       .openapi({ description: "Tool calls the approval gate paused" }),
+    releaseChange: z
+      .object({ askedOn: z.string(), current: z.string() })
+      .optional()
+      .openapi({ description: "With pendingToolCallIds: the pause was asked on another release" }),
     tool_call_id: z.string().optional().openapi({ description: "Tool messages only" }),
     name: z.string().optional().openapi({ description: "Tool messages only" }),
     status: z.string().optional().openapi({ description: "Tool messages only" }),

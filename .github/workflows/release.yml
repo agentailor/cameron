@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      # The tag must be v + CAMERON_RELEASE (src/lib/version.ts): no release or images otherwise.
+      - run: node scripts/check-release-tag.mjs "$GITHUB_REF_NAME"
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: npx tsc --noEmit

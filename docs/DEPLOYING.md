@@ -69,8 +69,12 @@ dev link could reach the production container.
 
 ## Health
 
-`GET /api/health` returns `200 {"ok":true}` when the database answers a trivial query within two
-seconds, `503 {"ok":false}` otherwise, and nothing else: no versions, no config, no data. The
+`GET /api/health` returns `200 {"ok":true,"version":"11.0.1"}` when the database answers a trivial
+query within two seconds, `503 {"ok":false,"version":"11.0.1"}` otherwise, and nothing else: no
+config, no data. `version` is the release the code is (`CAMERON_RELEASE`,
+`src/lib/version.ts`), also shown at the bottom of the sidebar, so you can tell what runs without
+shell access. It is not the `CAMERON_VERSION` in `.env`, which only picks an image tag (it can be
+a commit while testing); the two agree on a release image. The
 `web` service's compose `healthcheck` calls it with busybox `wget`, so `docker compose ps` shows
 `healthy` or `unhealthy`. It is one of the few paths open without signing in
 ([SIGN_IN.md](SIGN_IN.md#what-stays-open)).
@@ -356,6 +360,19 @@ The object store, `versity/versitygw` ([why](MOVING_TO_VERSITYGW.md#why-versityg
 on the same data: read its release notes, then run `pnpm backup` and the restore drill. Keep its
 data on a Docker named volume: it stores each file's content type and download filename in
 extended attributes, which a bind mount on a filesystem without them would lose.
+
+## Releases and paused runs
+
+`CAMERON_RELEASE` is bumped by hand in each release, and the release workflow fails the tag
+unless it is `v` + that value (`scripts/check-release-tag.mjs`, tested), so the tag, the images
+and the version Cameron reports cannot drift.
+
+Every checkpoint a run writes carries the release in its metadata (`cameronRelease`). When you
+resume a run that paused on an approval (or a server question) after an upgrade, Cameron reads the
+release from the thread's latest checkpoint; if it differs it logs `thread <id> resumes on release
+<to>, paused on <from>` and the approval card says "Asked on v<from>, you're on v<to>". Nothing is
+refused: the pending call runs as it was asked. A pause written before this was recorded has no
+release and shows nothing.
 
 ## On another host
 

@@ -165,6 +165,20 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
   `/api` 401 is seen; the chat's `EventSource`, which can't read a status, asks
   `GET /api/auth/session` after a dropped connection. Don't add per-call-site 401 handling.
 
+### Release marker (v11.0.1)
+
+- **`CAMERON_RELEASE`** (`src/lib/version.ts`, import-free, bumped by hand each release; not
+  `CAMERON_VERSION`, the `.env` image-tag variable) is shown at the bottom of the sidebar and
+  returned by `GET /api/health` as `version`. `release.yml` runs `scripts/check-release-tag.mjs`
+  and fails unless the tag is `v` + it.
+- **Every checkpoint records it**: `stampReleases` (`src/lib/agent/release.ts`) wraps the Postgres
+  saver's `put` so metadata carries `cameronRelease`. Run `config.metadata` is not used: LangGraph JS
+  doesn't persist it on a checkpoint. A resume (chat decisions or answers, a task run's server-owned
+  resume) reads the latest checkpoint's release before running (`releaseChangeOnResume`) and logs
+  from → to; `fetchThreadHistory` puts `releaseChange` on the paused message and the approval card
+  shows "Asked on vX, you're on vY". A checkpoint with no release is unknown: nothing shown.
+  **Recorded only, nothing is refused.**
+
 ### Request hardening (v11, [docs/REQUEST_HARDENING.md](docs/REQUEST_HARDENING.md))
 
 - **Same-origin `/api`, in the proxy**: any non-GET/HEAD `/api` request, and the stream GET with
