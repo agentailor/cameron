@@ -1,8 +1,10 @@
 import React, { useEffect } from "react";
-import { X } from "lucide-react";
+import { PanelLeftClose } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { CAMERON_RELEASE } from "@/lib/version";
+import { SidebarNav } from "@/components/shell/SidebarNav";
+import { SidebarSettings } from "@/components/shell/SidebarSettings";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -10,7 +12,7 @@ interface SidebarProps {
   children?: React.ReactNode;
 }
 
-/** The chat list. App-level navigation lives in the header (`shell/AppHeader`). */
+/** App navigation on top, then the chat list, with Settings pinned at the bottom. */
 const Sidebar: React.FC<SidebarProps> = ({ isOpen, toggle, children }) => {
   // Close sidebar on escape key press
   useEffect(() => {
@@ -36,7 +38,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, toggle, children }) => {
         }`}
       >
         <div className="flex h-full w-64 shrink-0 flex-col overflow-hidden px-3 py-4">
-          <div className="mb-4 flex items-center justify-between px-1.5">
+          <div className="mb-3 flex items-center justify-between px-1.5">
             <Link href="/" className="flex items-center gap-2">
               <svg
                 width="16"
@@ -57,20 +59,25 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, toggle, children }) => {
             </Link>
             <button
               onClick={toggle}
-              className="text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer rounded-full p-1.5 transition-colors md:hidden"
-              aria-label="Close sidebar"
+              className="text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer rounded-lg p-1.5 transition-colors"
+              aria-label="Hide sidebar"
             >
-              <X size={18} />
+              <PanelLeftClose size={18} />
             </button>
           </div>
 
-          <div className="grow overflow-y-auto">{children}</div>
-          <p
-            className="text-muted-foreground mt-3 px-1.5 font-mono text-[11px]"
-            title="The release running"
-          >
-            v{CAMERON_RELEASE}
-          </p>
+          <SidebarNav />
+          <div className="bg-border/70 mx-2.5 mt-2 h-px" aria-hidden />
+          <div className="min-h-0 grow overflow-y-auto">{children}</div>
+          <div className="border-border/70 -mx-3 mt-2 flex items-center gap-1 border-t px-3 pt-2">
+            <SidebarSettings />
+            <p
+              className="text-muted-foreground px-1.5 font-mono text-[11px]"
+              title="The release running"
+            >
+              v{CAMERON_RELEASE}
+            </p>
+          </div>
         </div>
       </motion.div>
 

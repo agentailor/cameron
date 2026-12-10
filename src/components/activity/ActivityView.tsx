@@ -22,7 +22,7 @@ import type {
 const SOURCES: { id: ActivitySource; label: string }[] = [
   { id: "all", label: "All" },
   { id: "chat", label: "Chats" },
-  { id: "task", label: "Tasks" },
+  { id: "task", label: "Automated tasks" },
   { id: "email", label: "Email" },
 ];
 

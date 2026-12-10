@@ -9,20 +9,23 @@ place, and so new screens use one style instead of being restyled later.
 `src/app/(app)/layout.tsx` wraps every app page in `AppShell` (`src/components/shell/`). The route
 group only shares the layout; URLs are unchanged.
 
-- **The header carries app-level navigation**: the mark in an ink square, the **Home** and
-  **Activity** and **Tasks** tabs, the needs-you count and **Settings**. Home is `/` and is active
-  on chat threads too; Activity is `/activity`; Tasks is `/tasks`. Nothing follows the Settings
-  icon: there is no status dot or "local" label.
-- **The sidebar is the chat list only.** The old footer of page links moved into the header. A
-  task run's thread is not a chat and isn't listed (docs/TASKS.md).
-- **Needs you** counts every paused task run, the only "waiting on the owner" the server knows
-  today. It reads `GET /api/home` with Home's own query (`HOME_QUERY_KEY`, polled every 30 s), so
-  the count and Home's Needs you never disagree, and it always links to Home. The endpoint lists
-  paused runs by status with no limit, unlike `/api/tasks`' latest 50. Chats left on an approval
-  are not counted: nothing stores that per thread yet.
-- **Settings** is one link (a gear, active on `/settings/*`); the header shows
-  `/ settings / <section>` on those pages. Sign-out is in
-  Settings, under Security. The sections are listed under [Settings](#settings).
+- **The sidebar carries app-level navigation** (v11.1): the mark, a quiet **New chat** row, then
+  **Home**, **Activity**, **Automated tasks** (`/tasks`) and **Connections**
+  (`/settings/connections`), a hairline, the chat list, and **Settings** pinned at the bottom with
+  the release. Home is `/` and is active on chat threads too. Which row is current is
+  `src/components/shell/navPaths.ts`. A task run's thread is not a chat and isn't listed
+  (docs/TASKS.md).
+- **A slim top strip** (`TopBar`) holds the notification bell on the right, so it stays when the
+  sidebar is closed; closed, it also shows the sidebar toggle and the mark on the left. There is no
+  header band, status dot or "local" label.
+- **The bell** (`NotificationsBell`) is the needs-you count as a badge and a popover: every paused
+  run first (an amber dot), then the latest three finished runs, each linking to its run page, and
+  **View all activity**. It reads `GET /api/home` with Home's own query (`HOME_QUERY_KEY`, polled
+  every 30 s), so the count and Home's Needs you never disagree. The endpoint lists paused runs
+  by status with no limit. Chats left on an approval are not counted: nothing stores that per
+  thread yet.
+- **Settings** is one link (a gear, active on `/settings/*`). Sign-out is in Settings, under
+  Security. The sections are listed under [Settings](#settings).
 - The shell persists across navigation, so the mobile sidebar overlay closes on every route
   change instead of on remount.
 
@@ -147,10 +150,12 @@ adopted with `replaceState`, and the same `Thread` shows the conversation with n
   last-seen time is written at most every five minutes and is per device, so any count would be
   a guess.
 - **Since you were away**: the latest five runs that aren't paused (not filtered by time), with
-  **All activity →** to `/activity`. Each shows its status, time, what it
-  wrote (`writesLine`: "wrote nothing", "3 written · 2 without asking", failures always named)
-  and its summary, or a failed run's error. They link to the run page.
-- **Coming up** (with **Tasks →**): enabled tasks, soonest first, a date box and their next run; the number of tasks turned
+  **All activity →** to `/activity`. Each is one line: status dot, name, what it wrote
+  (`writesLine`: "wrote nothing", "3 written · 2 without asking", failures always named), its summary
+  or a failed run's error cut to 60 characters (`ROW_DESCRIPTION_MAX`, full text on hover) and the
+  time. They link to the run page. The column is 720px wide, the groups are stacked, and clear space
+  sits above the message box.
+- **Coming up** (with **Automated tasks →**): at most five enabled tasks, soonest first, a date box and their next run; the number of tasks turned
   off is a footnote.
 - **The message box** is pinned at the bottom, with no example prompts (a new owner has **Get
   started** instead). Its toolbar carries the

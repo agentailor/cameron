@@ -3,9 +3,9 @@ import { ReactNode, useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ThreadList } from "@/components/ThreadList";
 import Sidebar from "@/components/Sidebar";
-import { AppHeader } from "./AppHeader";
+import { TopBar } from "./TopBar";
 
-/** Every app page: the chat list on the left, the header and the page on the right. */
+/** Every app page: the chat list on the left, the top strip and the page on the right. */
 export function AppShell({ children }: { children: ReactNode }) {
   // Closed on mobile, where the sidebar overlays the page. Resolved after mount for hydration.
   const [isSidebarOpen, setSidebarOpen] = useState(true);
@@ -24,7 +24,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </Sidebar>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <AppHeader toggleSidebar={toggleSidebar} isSidebarOpen={isSidebarOpen} />
+        <TopBar toggleSidebar={toggleSidebar} isSidebarOpen={isSidebarOpen} />
         <div className="relative min-h-0 flex-1">{children}</div>
       </div>
     </div>
