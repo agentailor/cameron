@@ -118,10 +118,17 @@ describe("the approval gate is not reachable from a request", () => {
       expect(source, path).not.toContain("preApproved");
       expect(source, path).not.toContain("grantedTools");
     }
-    // Chat has none; a task run's resume takes the run's own, plus what the owner chose to
+    // Chat's are the owner's stored ones, read server-side per message (never from the request;
+    // the request may only ask to add one, checked against the approved calls); a task run's resume takes the run's own, plus what the owner chose to
     // always allow, which is refused unless each is an approved call of this pause and grantable.
     const service = await read("../../services/agentService.ts");
-    expect(service).not.toContain("preApprovedTools:");
+    expect(service).toContain("const granted = await chatGrantedTools()");
+    expect(service).toContain("preApprovedTools: granted");
+    expect(service).not.toContain("opts?.preApproved");
+    // The gate sees the same grants on a resume as when it paused; an added one applies after.
+    const refusal = service.indexOf("alwaysAllowChatRefusal(");
+    expect(refusal, "always-allow is checked").toBeGreaterThan(-1);
+    expect(service.indexOf("inputs = resumed.command", refusal)).toBeGreaterThan(refusal);
     const resume = await read("../tasks/resumeRun.ts");
     expect(resume).toContain("const runGrants = await grantsForThread(threadId)");
     expect(resume).toContain("preApprovedTools: [...new Set([...runGrants, ...alwaysAllow])]");

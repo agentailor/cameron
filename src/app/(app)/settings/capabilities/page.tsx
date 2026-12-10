@@ -1,4 +1,5 @@
 import { listCapabilities } from "@/lib/agent/capabilities";
+import { ChatGrants } from "@/components/settings/ChatGrants";
 import { ConnectedServersLink } from "@/components/connections/ConnectedServersLink";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { Panel, panelRow, tagClass } from "@/components/ui/panel";
@@ -46,6 +47,7 @@ export default async function CapabilitiesPage() {
           </ul>
         </Panel>
       ))}
+      <ChatGrants />
     </SettingsSection>
   );
 }

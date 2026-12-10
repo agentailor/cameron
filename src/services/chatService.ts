@@ -89,6 +89,7 @@ export function createMessageStream(
   const params = new URLSearchParams({ content: message, threadId });
   if (opts?.tools?.length) params.set("tools", opts.tools.join(","));
   if (opts?.decisions) params.set("decisions", JSON.stringify(opts.decisions));
+  if (opts?.alwaysAllow?.length) params.set("alwaysAllow", JSON.stringify(opts.alwaysAllow));
   if (opts?.answers) params.set("answers", JSON.stringify(opts.answers));
   if (opts?.attachments && opts.attachments.length > 0) {
     // Serialize attachments as JSON string for query parameter

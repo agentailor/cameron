@@ -401,7 +401,7 @@ LangChain.
   and Delete (`DELETE /api/tasks/{name}`: runs, their records, both thread stores, setting,
   grants; refused while a run is open). See [docs/TASKS.md](docs/TASKS.md#on-the-tasks-page).
 - **Grants** ([docs/GRANTS.md](docs/GRANTS.md)): a `tool_grant` row lets a tool run without
-  pausing within a scope: `task`, or `channel` (email; Cameron's own writes only, set on `/settings/email`). Every built-in write is grantable except
+  pausing within a scope: `task`, `channel` (email; Cameron's own writes only, set on `/settings/email`) or `chat` (one scope for every conversation, `src/lib/chat/chatGrants.ts`: read per message, edited on `/settings/capabilities` or by **Always allow in chat** on an approval card, which applies from the next message). Every built-in write is grantable except
   `delete_transaction` (a hard delete), `create_task` and `update_task` (a run never creates or
   changes tasks), barred in
   `pausesFor`; MCP tools are granted one by one

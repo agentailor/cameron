@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "./ui/button";
 import Link from "next/link";
-import { ArrowUp, Loader2, Paperclip, X } from "lucide-react";
+import { ArrowUp, KeyRound, Loader2, Paperclip, X } from "lucide-react";
 import { MessageOptions, FileAttachment } from "@/types/message";
 import { useModelSettings } from "@/hooks/useModelSettings";
 import { MAX_ATTACHMENTS } from "@/lib/storage/validation";
@@ -211,6 +211,15 @@ export const MessageInput = ({
                 <span className="truncate">{model || "Choose a model"}</span>
               </Link>
             )}
+
+            <Link
+              href="/settings/capabilities#chat-grants-label"
+              title="Tools Cameron may use in chat without asking"
+              className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] transition-colors"
+            >
+              <KeyRound aria-hidden className="h-3.5 w-3.5" />
+              grants
+            </Link>
 
             <Button
               type="button"

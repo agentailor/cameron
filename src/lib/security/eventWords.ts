@@ -45,7 +45,7 @@ export const EVENT_WORDS: Record<SecurityEventKind, Words> = {
       return { text: `Denied ${tool}${d.withReason === true ? " (with a reason)" : ""}` };
     }
     return {
-      text: `Approved ${tool}${d.alwaysAllow === true ? " (always allow for the task)" : ""}`,
+      text: `Approved ${tool}${d.alwaysAllow === true ? " (always allowed)" : ""}`,
     };
   },
 };

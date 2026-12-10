@@ -1,4 +1,6 @@
 import { ensureAgent } from "@/lib/agent";
+import { decisionOf } from "@/lib/agent/denyReason";
+import { addChatGrants, alwaysAllowChatRefusal, chatGrantedTools } from "@/lib/chat/chatGrants";
 import { ensureThread } from "@/lib/thread";
 import type { MessageOptions, MessageResponse } from "@/types/message";
 import * as threadRepo from "@/lib/repositories/threadRepository";
@@ -38,15 +40,26 @@ export async function streamResponse(params: {
 
   // No approval-bypass is threaded through from the request. The gate is Cameron's first rule,
   // so it is not something a client can turn off — `bypassApprovalForEval` exists only for the
-  // eval harness, which calls the agent factory directly. Chat has no grants: a task run's thread
-  // is resumed from its run page (lib/tasks/resumeRun.ts), and the stream route refuses it.
+  // eval harness, which calls the agent factory directly. Chat's grants are the owner's stored
+  // ones, read here and never taken from the request. A request may only ask to ADD one for a
+  // call it approves ("always allow", checked below, applied from the next message): the gate
+  // must see the same grants on the resume as when it paused, or its batch would misalign.
+  // A task run's thread is resumed from its run page (lib/tasks/resumeRun.ts), and the stream
+  // route refuses it.
+  const granted = await chatGrantedTools();
   const agent = await ensureAgent({
     model: opts?.model,
     provider: opts?.provider,
     tools: opts?.tools,
     // The owner is here: the chat is where tasks are drafted.
     ownerTasks: true,
-    // Chat has no grants: a gated write that returned was approved by the owner.
+    preApprovedTools: granted,
+    // Only read for a call just approved on a card; a forged id matches no call.
+    ...(opts?.decisions && {
+      approvedCallIds: Object.keys(opts.decisions).filter(
+        (id) => decisionOf(opts.decisions![id]) === "allow",
+      ),
+    }),
     recordWrites: { origin: "chat", threadId },
   });
 
@@ -63,7 +76,16 @@ export async function streamResponse(params: {
     await releaseChangeOnResume(threadId, getCheckpointRelease);
     const resumed = await buildResumeCommand(agent, threadId, opts.decisions);
     if (!resumed.ok) throw new Error(resumed.error);
-    if (params.actor) await logApprovalDecisions(resumed.decided, { threadId }, params.actor);
+    const always = [...new Set(opts.alwaysAllow ?? [])];
+    const refusal = alwaysAllowChatRefusal(always, resumed.approved);
+    if (refusal) throw new Error(`${refusal} Nothing was resumed.`);
+    if (params.actor) {
+      await logApprovalDecisions(resumed.decided, { threadId }, params.actor, always);
+    }
+    if (always.length > 0) {
+      const added = await addChatGrants(always);
+      if (!added.ok) throw new Error(`${added.error} Nothing was resumed.`);
+    }
     inputs = resumed.command;
   } else {
     inputs = {

@@ -33,6 +33,11 @@ export interface MessageOptions {
   decisions?: Record<string, DecisionInput>;
   /** Resume a call a server paused with a question: answers keyed by interrupt id. */
   answers?: ElicitationAnswers;
+  /**
+   * With `decisions`: tools of approved calls that chat may run without asking from the next
+   * message on ("Always allow in chat"). Checked on the server before anything resumes.
+   */
+  alwaysAllow?: string[];
   attachments?: FileAttachment[];
   /** Client-only: send into this thread instead of the hook's current one. Never serialized. */
   targetThreadId?: string;
@@ -143,10 +148,12 @@ export interface ToolApprovalCallbacks {
   undecided: number;
   /** Gated calls in the current batch, decided or not. */
   batchSize: number;
-  /** Approve, and grant the tool to the task from now on. Set on a task run's page only. */
+  /** Approve, and grant the tool from now on: to the task (a run's page) or to chat. */
   onApproveAlways?: (toolCallId: string) => void;
-  /** Whether a call of this tool may be always allowed (grantable now, a task's run). */
+  /** Whether a call of this tool may be always allowed (grantable now). */
   canAlwaysAllow?: (toolName: string) => boolean;
+  /** Where "always allow" applies, shown on its button. Defaults to "for this task". */
+  alwaysAllowScope?: "task" | "chat";
 }
 
 /** The chat's side of a server's question (MCP elicitation); see ElicitationCard. */

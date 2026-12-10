@@ -177,11 +177,17 @@ const ApprovalGate = ({
             <button
               type="button"
               onClick={() => onApproveAlways(activity.callId)}
-              title={`Approve, and let ${activity.name} run without asking in this task's runs, this one included. Undo on the task's page.`}
+              title={
+                callbacks.alwaysAllowScope === "chat"
+                  ? `Approve, and let ${activity.name} run without asking in chat from your next message. Undo under Settings → What Cameron can do.`
+                  : `Approve, and let ${activity.name} run without asking in this task's runs, this one included. Undo on the task's page.`
+              }
               className={quietDecisionButton}
             >
               <CheckCheck className="h-3.5 w-3.5" aria-hidden />
-              Always allow for this task
+              {callbacks.alwaysAllowScope === "chat"
+                ? "Always allow in chat"
+                : "Always allow for this task"}
             </button>
           )}
           <button
