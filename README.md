@@ -125,7 +125,7 @@ You pick the provider and model **in the app**, not in the environment — with 
 Cameron says it's unconfigured rather than guessing. `.env` only ever holds the keys.
 
 ```bash
-git clone --branch v11 https://github.com/agentailor/cameron
+git clone --branch v11.0.1 https://github.com/agentailor/cameron
 cd cameron
 
 cp .env.example .env              # add your model API key, if your provider needs one, set
@@ -149,8 +149,9 @@ plaintext. Keep it out of your backups; lose it and you re-enter those credentia
 That builds the app, waits for Postgres, applies migrations, and starts everything. Nothing else
 is needed on your machine.
 
-> **Why `--branch v11`?** Tags are the stable points — each one matches a published article and has
-> passed CI before release. `main` is the working trunk and runs ahead of the latest tag between
+> **Why `--branch v11.0.1`?** Tags are the stable points — each one matches a published article (a
+> patch such as v11.0.1 fixes that article's release) and has passed CI before release. `main` is
+> the working trunk and runs ahead of the latest tag between
 > articles, so it may carry half-finished work. Clone the [latest
 > release](https://github.com/agentailor/cameron/releases/latest) to start from something known
 > good; `git checkout main` if you want what's in flight.
@@ -163,7 +164,7 @@ which also has backups (`pnpm backup`), the steps for upgrading an existing stac
 harden the machine it runs on. Stop it with `docker compose --profile full down`; adding `-v`
 to that command **deletes your financial data**.
 
-> **Upgrading a stack that still runs MinIO** (v10 or v11)? The object store is now VersityGW, and
+> **Upgrading a stack that still runs MinIO** (v10, or v11 before v11.0.1)? The object store is now VersityGW, and
 > your uploaded files have to move across first: [docs/MOVING_TO_VERSITYGW.md](docs/MOVING_TO_VERSITYGW.md).
 
 ### Work on it (app on the host)

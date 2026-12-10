@@ -309,7 +309,7 @@ Do these in order, from your clone, before `docker compose --profile full up --b
 
 4. **Object store credentials.** Set `S3_PROD_ACCESS_KEY_ID` and `S3_PROD_SECRET_ACCESS_KEY`: they
    are VersityGW's root credentials, and a missing or default one stops production from
-   starting. If this stack still runs MinIO (v10 and v11 releases), the object store changed
+   starting. If this stack still runs MinIO (v10, and v11 before v11.0.1), the object store changed
    in this release: follow [MOVING_TO_VERSITYGW.md](MOVING_TO_VERSITYGW.md)
    before step 9.
 
