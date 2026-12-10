@@ -109,36 +109,39 @@ const NeedsYou = ({ runs, timeZone }: { runs: HomeRun[]; timeZone: string }) => 
   );
 };
 
+/** A row's description is one line of at most this many characters; the full text is on hover. */
+export const ROW_DESCRIPTION_MAX = 60;
+
+/** Rows each of Since you were away and Coming up show. */
+export const GROUP_MAX = 5;
+
 const RecentRun = ({ run, timeZone }: { run: HomeRun; timeZone: string }) => {
   const { tone, label } = RUN_STATUS[run.status];
   const at = run.finishedAt ?? run.startedAt;
+  const source = run.status === "failed" ? run.error : run.summary;
+  const full = source ? plainSummary(source, 600) : "";
+  const description = source ? plainSummary(source, ROW_DESCRIPTION_MAX) : "";
   return (
-    <Link href={runHref(run.id)} className={`${rowLink} flex gap-3`}>
-      <span className="mt-[7px]">
+    <Link href={runHref(run.id)} className={`${rowLink} flex items-baseline gap-3`}>
+      <span className="self-center">
         <StatusDot tone={tone} />
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-          <span className="text-foreground text-sm font-medium">{runTitle(run)}</span>
-          <span
-            className={`text-xs ${run.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
-          >
-            {label} · {when(at, timeZone)}
-            {run.status !== "running" && ` · ${writesLine(run.writes)}`}
-          </span>
-        </span>
-        {run.status === "failed" && run.error ? (
-          <span className="text-foreground/80 mt-1 line-clamp-2 block text-[13px] leading-relaxed break-words">
-            {run.error}
-          </span>
-        ) : (
-          run.summary && (
-            <span className="text-foreground/80 mt-1 line-clamp-2 block text-[13px] leading-relaxed">
-              {plainSummary(run.summary)}
-            </span>
-          )
-        )}
+      <span className="text-foreground shrink-0 text-sm font-medium">{runTitle(run)}</span>
+      <span
+        className={`shrink-0 text-xs ${run.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
+      >
+        {run.status === "done" ? "" : `${label} · `}
+        {run.status !== "running" && writesLine(run.writes)}
       </span>
+      {description && (
+        <span
+          title={full}
+          className={`min-w-0 flex-1 truncate text-[13px] ${run.status === "failed" ? "text-destructive/80" : "text-muted-foreground"}`}
+        >
+          {description}
+        </span>
+      )}
+      <span className="text-muted-foreground ml-auto shrink-0 text-xs">{when(at, timeZone)}</span>
     </Link>
   );
 };
@@ -154,7 +157,9 @@ const RecentRuns = ({ runs, timeZone }: { runs: HomeRun[]; timeZone: string }) =
     }
   >
     {runs.length > 0 ? (
-      runs.map((run) => <RecentRun key={run.id} run={run} timeZone={timeZone} />)
+      runs
+        .slice(0, GROUP_MAX)
+        .map((run) => <RecentRun key={run.id} run={run} timeZone={timeZone} />)
     ) : (
       <p className="border-border text-muted-foreground m-0 border-t px-3.5 py-3 text-[13px]">
         No runs have finished yet.
@@ -197,13 +202,22 @@ const ComingUp = ({
     label="Coming up"
     aside={
       <Link href="/tasks" className="hover:text-foreground">
-        Tasks →
+        Automated tasks →
       </Link>
     }
-    note={off > 0 ? `${off} ${off === 1 ? "task is" : "tasks are"} off.` : undefined}
+    note={
+      off > 0 || tasks.length > GROUP_MAX
+        ? [
+            tasks.length > GROUP_MAX ? `${tasks.length - GROUP_MAX} more scheduled.` : null,
+            off > 0 ? `${off} ${off === 1 ? "task is" : "tasks are"} off.` : null,
+          ]
+            .filter(Boolean)
+            .join(" ")
+        : undefined
+    }
   >
     {tasks.length > 0 ? (
-      tasks.map((task, i) => (
+      tasks.slice(0, GROUP_MAX).map((task, i) => (
         <Link key={task.name} href="/tasks" className={`${rowLink} flex items-center gap-3`}>
           <DateTile iso={task.nextRunAt} first={i === 0} timeZone={timeZone} />
           <span className="min-w-0">
@@ -286,23 +300,22 @@ export const Home = ({ onSend, isSending, isConfigured, starter }: EmptyThreadPr
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="px-4 pt-7 pb-4 md:px-8">
-          <div className="mx-auto flex max-w-[1040px] flex-col gap-9">
+        <div className="px-6 pt-4 pb-4 md:px-12">
+          <div className="mx-auto flex max-w-[720px] flex-col gap-9">
             <DateLine header={home.header} />
             <NeedsYou runs={home.needsYou} timeZone={home.timezone} />
-            <div className="flex flex-wrap items-start gap-x-12 gap-y-8">
-              <div className="min-w-0 flex-[2_1_440px]">
-                <RecentRuns runs={home.recent} timeZone={home.timezone} />
-              </div>
-              <div className="min-w-0 flex-[1_1_260px]">
-                <ComingUp tasks={home.comingUp} off={home.tasksOff} timeZone={home.timezone} />
-              </div>
-            </div>
+            <RecentRuns runs={home.recent} timeZone={home.timezone} />
+            <ComingUp tasks={home.comingUp} off={home.tasksOff} timeZone={home.timezone} />
           </div>
         </div>
       </div>
-      <div className="shrink-0 px-4 pt-3 pb-6 md:px-8">
-        <div className="mx-auto max-w-[1040px]">
+      {/* Clear space between the last row and the message box. */}
+      <div
+        aria-hidden
+        className="from-background pointer-events-none -mt-8 h-8 shrink-0 bg-gradient-to-t to-transparent"
+      />
+      <div className="shrink-0 px-6 pt-8 pb-6 md:px-12">
+        <div className="mx-auto max-w-[720px]">
           {isConfigured ? (
             <MessageInput onSendMessage={onSend} isLoading={isSending} initialText={starter} />
           ) : (

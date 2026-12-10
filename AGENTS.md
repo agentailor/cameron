@@ -667,14 +667,15 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
 ### Key Components Structure
 
 - **App shell** (`src/app/(app)/layout.tsx` → `src/components/shell/`, full detail in
-  [docs/UI.md](docs/UI.md)): every app page shares one `AppShell`, so the sidebar and header
-  persist across navigation (the `(app)` group adds no URL segment). **The header carries
-  app-level navigation**: the mark, the Home (`/`, also active on `/thread/*`), Activity (`/activity`) and Tasks tabs, the
-  needs-you count (every paused run from `/api/home`, Home's own query, linking to Home), the Settings link
-  (one page, a section per URL: `/settings/general`, `model`, `connections`, `email`, `memory`, and
-  under Advanced `capabilities`, `limits`, `redaction`; the old page URLs redirect;
-  registry `src/lib/settings/sections.ts`, [docs/UI.md](docs/UI.md#settings))
-  (no status dot or "local" label). **The sidebar is the chat list only.** Because the shell no longer remounts,
+  [docs/UI.md](docs/UI.md)): every app page shares one `AppShell`, so the sidebar and top strip
+  persist across navigation (the `(app)` group adds no URL segment). **The sidebar carries
+  app-level navigation**: New chat, Home (`/`, also active on `/thread/*`), Activity (`/activity`),
+  Automated tasks (`/tasks`), Connections (`/settings/connections`) and Email (`/settings/email`), then the chat list, with
+  Settings pinned at the bottom (one page, a section per URL: `/settings/general`, `model`,
+  `connections`, `email`, `memory`, and under Advanced `capabilities`, `limits`, `redaction`; the old
+  page URLs redirect; registry `src/lib/settings/sections.ts`, [docs/UI.md](docs/UI.md#settings)).
+  **The top strip holds the notification bell** (needs-you count and list, from `/api/home`, Home's
+  own query), so it stays when the sidebar is closed (no status dot or "local" label). Because the shell no longer remounts,
   the mobile overlay is closed on every pathname change.
 - **Page primitives** (`src/components/ui/panel.tsx`, borderless since v11, full detail in
   [docs/UI.md](docs/UI.md#the-page-style)): a border or fill means a separate thing you act on;

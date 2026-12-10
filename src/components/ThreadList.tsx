@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useThreads, THREADS_PAGE_SIZE } from "@/hooks/useThreads";
-import { SquarePen, Search, Loader2, Check, X, Pencil, RefreshCcw, Trash2 } from "lucide-react";
+import { Search, Loader2, Check, X, Pencil, RefreshCcw, Trash2 } from "lucide-react";
 import { useRouter, usePathname } from "next/navigation";
 import { formatThreadTime } from "@/lib/format/threadTime";
 
@@ -25,10 +25,6 @@ export function ThreadList() {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const router = useRouter();
   const pathname = usePathname();
-
-  const handleCreateThread = () => {
-    router.push("/");
-  };
 
   const filtered = threads.filter((t) => {
     if (!filter.trim()) return true;
@@ -91,16 +87,12 @@ export function ThreadList() {
   };
 
   return (
-    <nav className="border-border /60 flex h-full flex-col border-r bg-white/60 backdrop-blur-sm">
-      <div className="space-y-2 px-3 pt-3 pb-2">
+    <nav aria-label="Chats" className="flex h-full flex-col">
+      <div className="space-y-2 px-0.5 pt-2 pb-2">
         <div className="flex gap-2">
-          <button
-            onClick={handleCreateThread}
-            className="bg-primary text-primary-foreground inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors hover:brightness-110"
-          >
-            <SquarePen className="h-4 w-4" />
-            New
-          </button>
+          <span className="text-muted-foreground flex-1 px-2.5 pt-1 font-mono text-[10.5px] tracking-[0.12em] uppercase">
+            Chats
+          </span>
           <button
             onClick={handleRefresh}
             className="border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground inline-flex items-center justify-center rounded-md border px-2 py-2"
@@ -118,7 +110,7 @@ export function ThreadList() {
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Search threads..."
+            placeholder="Search chats..."
             className="border-border/70 focus:ring-brand/40 /70 /40 w-full rounded-md border bg-white/40 py-1.5 pr-2 pl-8 text-xs focus:ring-2 focus:outline-none"
           />
         </div>
