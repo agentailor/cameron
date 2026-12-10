@@ -9,7 +9,11 @@ import type {
 } from "@/types/message";
 import { createMessageStream, fetchMessageHistory } from "@/services/chatService";
 import { checkSessionAfterStreamError } from "@/lib/auth/sessionExpiry";
-import { pendingApprovalIds, pendingElicitationsIn } from "@/services/toolActivity";
+import {
+  pendingApprovalCalls,
+  pendingApprovalIds,
+  pendingElicitationsIn,
+} from "@/services/toolActivity";
 import type { ElicitationResponses, PendingElicitation } from "@/lib/mcp/elicitation";
 import { runErrorMessage, type RunError } from "@/lib/agent/runErrors";
 import { toWireDecision } from "@/lib/agent/denyReason";
@@ -28,7 +32,13 @@ export interface UseChatThreadReturn {
   refetchMessages: () => Promise<unknown>;
   /** Record one call's decision; the batch resumes once every pending call has one. */
   /** `reason`: a denial's optional note to the agent. */
-  decideToolCall: (toolCallId: string, action: ApprovalDecision, reason?: string) => void;
+  /** `always`: also let this tool run without asking in chat from the next message. */
+  decideToolCall: (
+    toolCallId: string,
+    action: ApprovalDecision,
+    reason?: string,
+    always?: boolean,
+  ) => void;
   undoToolDecision: (toolCallId: string) => void;
   decisions: Record<string, RecordedDecision>;
   /** The gated calls in the batch still to be sent, decided or not. */
@@ -257,13 +267,18 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
   );
 
   const decideToolCall = useCallback(
-    (toolCallId: string, action: ApprovalDecision, reason?: string) => {
+    (toolCallId: string, action: ApprovalDecision, reason?: string, always = false) => {
       if (!threadId || isSending || !batchIds.includes(toolCallId)) return;
 
       const note = action === "deny" ? reason?.trim() : undefined;
       const next: Record<string, RecordedDecision> = {
         ...decisions,
-        [toolCallId]: { decision: action, sent: false, ...(note && { reason: note }) },
+        [toolCallId]: {
+          decision: action,
+          sent: false,
+          ...(always && action === "allow" && { always }),
+          ...(note && { reason: note }),
+        },
       };
       if (!batchIds.every((id) => next[id])) {
         setDecisions(next);
@@ -274,6 +289,15 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
       const batch = Object.fromEntries(
         batchIds.map((id) => [id, toWireDecision(next[id].decision, next[id].reason)]),
       );
+      const names = new Map(pendingApprovalCalls(messages).map((c) => [c.callId, c.name]));
+      const alwaysAllow = [
+        ...new Set(
+          batchIds
+            .filter((id) => next[id].always && next[id].decision === "allow")
+            .map((id) => names.get(id))
+            .filter((n): n is string => !!n),
+        ),
+      ];
       const anyDenied = batchIds.some((id) => next[id].decision === "deny");
       const sent = Object.fromEntries(
         batchIds.map((id) => [
@@ -286,7 +310,11 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
       void handleStreamResponse({
         threadId,
         text: "",
-        opts: { decisions: batch },
+        opts: {
+          decisions: batch,
+          // The tools of calls approved with "Always allow in chat", once each.
+          ...(alwaysAllow.length > 0 && { alwaysAllow }),
+        },
         // Refused or failed: nothing resumed, so the batch is undecided again.
         onError: () =>
           setDecisions((d) =>
@@ -294,7 +322,7 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
           ),
       });
     },
-    [threadId, isSending, batchIds, decisions, handleStreamResponse],
+    [threadId, isSending, batchIds, decisions, messages, handleStreamResponse],
   );
 
   // Questions still to answer: an answered one stays recorded until the server asks again.

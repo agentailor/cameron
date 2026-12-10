@@ -290,8 +290,15 @@ export function pendingQuestionsIn(messages: MessageResponse[]): PendingQuestion
 
 /** Ids of the gated calls awaiting a human decision, in thread order. */
 export function pendingApprovalIds(messages: MessageResponse[]): string[] {
+  return pendingApprovalCalls(messages).map((c) => c.callId);
+}
+
+/** The gated calls awaiting a human decision, with the tool each one names. */
+export function pendingApprovalCalls(
+  messages: MessageResponse[],
+): { callId: string; name: string }[] {
   return buildThreadItems(messages)
     .flatMap((i) => (i.kind === "tools" ? i.activities : []))
     .filter((a) => a.isPending && a.isGated)
-    .map((a) => a.callId);
+    .map((a) => ({ callId: a.callId, name: a.name }));
 }

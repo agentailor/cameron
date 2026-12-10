@@ -47,10 +47,11 @@ export function isGrantable(name: string): boolean {
 
 /**
  * Grantable within a scope kind. A channel (email) may only be granted Cameron's own writes:
- * mail is untrusted input, and only built-in writes are recorded with an undo.
+ * mail is untrusted input, and only built-in writes are recorded with an undo. Tasks and chat
+ * (the owner is the one granting) may also be granted a connected server's tools.
  */
-export function isGrantableIn(kind: "task" | "channel", name: string): boolean {
-  return isGrantable(name) && (kind === "task" || isGatedTool(name));
+export function isGrantableIn(kind: "task" | "channel" | "chat", name: string): boolean {
+  return isGrantable(name) && (kind !== "channel" || isGatedTool(name));
 }
 
 /** The built-in tools the grant editor lists: every write, never-grantable ones included. */

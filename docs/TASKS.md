@@ -261,7 +261,7 @@ record of every source), one row per write, shown on the run page as **Written b
   result the model saw, a `tool_failed` one included. It records a call if `requiresApproval(name)`
   (built-in writes and every MCP tool, never a read) or it is `remember` / `forget`.
 - **Allowance.** `granted` when the run's grants let it through (`pausesFor` says no pause, the
-  gate's own rule), `approved` when the owner approved it (always, in chat: chat has no grants),
+  gate's own rule), `approved` when the owner approved it (in chat, unless the owner granted the tool to chat: see [GRANTS.md](GRANTS.md#chat)),
   `ungated` for the memory tools. A denied call never runs, so it is never recorded.
 - **Memory writes** are recorded only when they changed something: a `duplicate_title`,
   `not_found`, `memory_full` or `invalid_input` result writes no record. The middleware reads the

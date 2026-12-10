@@ -23,6 +23,9 @@ export const ApprovalDecisions = z
   .record(z.string().min(1), ApprovalDecisionParam)
   .refine((d) => Object.keys(d).length > 0, { message: "decisions must not be empty" });
 
+/** Tool names to always allow in chat, beside `decisions`. Carried JSON-encoded in `alwaysAllow`. */
+export const AlwaysAllowParam = z.array(z.string().min(1)).min(1).max(50);
+
 /** One answer per waiting server request, keyed by interrupt id, then by the server's request key. */
 export const ElicitationAnswersParam = z
   .record(

@@ -10,6 +10,9 @@ import type { ElicitationCallbacks, MessageOptions, ToolApprovalCallbacks } from
 import { useModelSettings } from "@/hooks/useModelSettings";
 import { NotConfiguredNotice } from "./NotConfiguredNotice";
 import { deriveThreadTitle } from "@/lib/format/threadTitle";
+import { useQuery } from "@tanstack/react-query";
+import { alwaysAllowable as alwaysAllowableTools } from "@/lib/tasks/grantsView";
+import { CHAT_GRANTS_QUERY_KEY, fetchChatGrants } from "@/services/chatGrantsService";
 import { ChatHero, type SendMessage } from "./home/ChatHero";
 
 export interface EmptyThreadProps {
@@ -45,16 +48,29 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
     answerElicitation,
     elicitationAnswers,
   } = useChatThread({ threadId: activeId });
+  // What the owner may always allow in chat: what the grants editor lists as grantable.
+  const { data: grants } = useQuery({
+    queryKey: CHAT_GRANTS_QUERY_KEY,
+    queryFn: fetchChatGrants,
+    refetchOnWindowFocus: false,
+  });
+  const alwaysAllowable = useMemo(
+    () => new Set(grants ? alwaysAllowableTools(grants) : []),
+    [grants],
+  );
   const approvalCallbacks = useMemo<ToolApprovalCallbacks>(
     () => ({
       onApprove: (id) => decideToolCall(id, "allow"),
+      onApproveAlways: (id) => decideToolCall(id, "allow", undefined, true),
+      canAlwaysAllow: (name) => alwaysAllowable.has(name),
+      alwaysAllowScope: "chat",
       onDeny: (id, reason) => decideToolCall(id, "deny", reason),
       onUndo: undoToolDecision,
       decisions,
       undecided: batchIds.filter((id) => !decisions[id]).length,
       batchSize: batchIds.length,
     }),
-    [decideToolCall, undoToolDecision, decisions, batchIds],
+    [decideToolCall, undoToolDecision, decisions, batchIds, alwaysAllowable],
   );
   const elicitationCallbacks = useMemo<ElicitationCallbacks>(
     () => ({

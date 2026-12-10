@@ -86,12 +86,33 @@ to show it). Many servers don't set it, so the page warns rather than refuses.
   the run's grants from its thread (`grantsForThread`). Never from the request, except a checked
   "always allow": `approvalGate.test.ts` pins that neither route can carry grants otherwise, and
   that the resume checks `alwaysAllow` before anything runs.
-  Ordinary chat has none, and the stream refuses a task's thread.
+  Chat has its own, below, and the stream refuses a task's thread.
 - **What ran under a grant is recorded**, per run, as `granted` (approved calls as `approved`),
   MCP tools included, and shown on the run page. See [TASKS.md](TASKS.md#what-a-run-wrote).
 - **A grant never answers a server's question.** A granted MCP call skips the approval gate, but
   a question its server asks mid-call (MCP elicitation) still pauses the run, with reason
   `server_request`. See [MCP_ELICITATION.md](MCP_ELICITATION.md).
+
+## Chat
+
+One scope for every conversation (`kind: "chat"`, `id: "chat"`, `src/lib/chat/chatGrants.ts`). The
+owner is in the thread, so a connected server's tools can be granted too, tool by tool, as for
+tasks; `delete_transaction`, `create_task` and `update_task` still always ask.
+
+- **Read per message.** `streamResponse` passes `chatGrantedTools()` to the agent, which is rebuilt
+  for every message, so a change applies from the next one. Nothing on the request can carry
+  grants: the stream route only accepts `alwaysAllow` beside `decisions`.
+- **Set in two places.** `/settings/capabilities` lists and edits them (`GET`/`PUT
+/api/chat/grants`, same checks as the task editor); **Always allow in chat** on an approval card
+  approves the call and adds its tool.
+- **Always allow on a card** travels as `alwaysAllow` (tool names) on the resuming stream request.
+  `streamResponse` refuses it, before resuming anything, unless each tool is a call the owner
+  approved in this pause (`alwaysAllowChatRefusal`) and grantable now (`addChatGrants`, all or
+  none). The security log marks those approvals `alwaysAllow`.
+- **It applies from the next message, not the rest of the turn.** The resume's gate has to see the
+  grants it paused with: its batch is aligned by position, and a tool newly granted would change
+  which calls it asks about. The call just approved is recorded `approved` (`approvedCallIds`),
+  later ones `granted`.
 
 ## Mixed steps
 
@@ -102,7 +123,7 @@ refused every resume.
 
 ## Not yet
 
-- Grants for chat or a single thread (a new scope kind).
+- Grants for a single thread (chat's are one scope for every conversation).
 - Conditions on a call ("import up to 10 rows", "expenses up to €100"), checked against the call's
   real arguments. That deliberately changes the rule that approval never depends on arguments,
   which exists so a _model-written_ flag can't decide approval; an owner-set bound is different.

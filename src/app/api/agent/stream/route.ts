@@ -4,7 +4,7 @@ import * as threadRepo from "@/lib/repositories/threadRepository";
 import type { FileAttachment, DecisionInput } from "@/types/message";
 import { createSseSink, type SseSink } from "./sseSink";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
-import { ApprovalDecisions, ElicitationAnswersParam } from "./schema";
+import { AlwaysAllowParam, ApprovalDecisions, ElicitationAnswersParam } from "./schema";
 import { requireOwner } from "@/lib/auth/requireOwner";
 import { actorOf } from "@/lib/security/approvalLog";
 
@@ -61,6 +61,21 @@ export async function GET(req: NextRequest) {
     else decisionsError = "Invalid approval decisions; nothing was resumed.";
   }
 
+  // Tools to always allow in chat, only meaningful beside decisions; the service checks them.
+  let alwaysAllow: string[] | undefined;
+  const alwaysAllowParam = searchParams.get("alwaysAllow");
+  if (alwaysAllowParam !== null) {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(alwaysAllowParam);
+    } catch {
+      raw = undefined;
+    }
+    const parsed = AlwaysAllowParam.safeParse(raw);
+    if (parsed.success && decisionsParam !== null) alwaysAllow = parsed.data;
+    else decisionsError = "Invalid always-allow request; nothing was resumed.";
+  }
+
   let answers: ElicitationAnswers | undefined;
   const answersParam = searchParams.get("answers");
   if (answersParam !== null) {
@@ -104,6 +119,7 @@ export async function GET(req: NextRequest) {
               provider,
               tools,
               decisions,
+              alwaysAllow,
               answers,
               attachments,
             },
