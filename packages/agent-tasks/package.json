@@ -10,7 +10,7 @@
     "./testing": "./src/testing.ts"
   },
   "dependencies": {
-    "cron-parser": "5.10.4",
+    "cron-parser": "5.10.7",
     "yaml": "2.9.1"
   }
 }
