@@ -69,7 +69,7 @@ it was revoked, and the IP address (see below) and user agent it was created fro
 | Absolute lifetime | 30 days from sign-in (`SESSION_MAX_AGE_MS`)                   |
 | Idle timeout      | 7 days without a request (`SESSION_IDLE_MS`)                  |
 | Last-used writes  | at most every 5 minutes per session (`LAST_SEEN_THROTTLE_MS`) |
-| Sign-out          | Settings → Security → Sign out: revoked, the cookie cleared   |
+| Sign-out          | Sidebar account menu, or Settings → Security → Sign out: revoked, the cookie cleared   |
 
 The constants are in `src/lib/auth/session.ts`. The cookie is `HttpOnly`, `SameSite=Lax`,
 `Path=/`, and `Secure` with a `__Host-` prefix (`__Host-cameron_session`) when `CAMERON_APP_URL`

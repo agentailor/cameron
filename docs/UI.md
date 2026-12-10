@@ -24,8 +24,10 @@ group only shares the layout; URLs are unchanged.
   every 30 s), so the count and Home's Needs you never disagree. The endpoint lists paused runs
   by status with no limit. Chats left on an approval are not counted: nothing stores that per
   thread yet.
-- **Settings** is one link (a gear, active on `/settings/*`). Sign-out is in Settings, under
-  Security. The sections are listed under [Settings](#settings).
+- **The account row** at the bottom of the sidebar (`SidebarAccount`) shows the owner's address and
+  opens a menu: Settings, Security & sessions, **Sign out** (this session; the same form POST as on
+  Security) and the release. With no sign-in configured it is a plain Settings link. The chat list
+  has no refresh button: it refetches itself. The sections are listed under [Settings](#settings).
 - The shell persists across navigation, so the mobile sidebar overlay closes on every route
   change instead of on remount.
 

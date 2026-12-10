@@ -155,7 +155,7 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
   everywhere; no sessions without sign-in). Routes: `DELETE /api/auth/sessions/{id}` (refuses the
   current session and anything not an active session of the owner), `POST /api/auth/sign-out-all`
   (`revokeAllActive`, one transaction), `GET /api/security/events`. Active means `sessionState`.
-  The header has no sign-out button. [docs/SIGN_IN.md](docs/SIGN_IN.md#managing-sessions)
+  Sign out is in the sidebar's account menu (`SidebarAccount`) and on that page. [docs/SIGN_IN.md](docs/SIGN_IN.md#managing-sessions)
 - **Sign-in is rate-limited** in memory (`rateLimit.ts`): per `X-Forwarded-For` address (its last
   entry) only with `CAMERON_TRUST_PROXY=true`, else one global bucket; same rule for the IP in the
   log. Outcomes are logged (`sign_in`, `sign_in_refused`, `sign_in_failed`, `sign_out`); never

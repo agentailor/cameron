@@ -2,7 +2,8 @@ import { listCapabilities } from "@/lib/agent/capabilities";
 import { ChatGrants } from "@/components/settings/ChatGrants";
 import { ConnectedServersLink } from "@/components/connections/ConnectedServersLink";
 import { SettingsSection } from "@/components/settings/SettingsSection";
-import { Panel, panelRow, tagClass } from "@/components/ui/panel";
+import { CapabilityCard } from "@/components/settings/CapabilityCard";
+import { Panel } from "@/components/ui/panel";
 import { requireOwnerPage } from "@/lib/auth/requireOwner";
 
 export default async function CapabilitiesPage() {
@@ -15,39 +16,34 @@ export default async function CapabilitiesPage() {
       id="capabilities"
       summary={
         <>
-          Cameron&apos;s built-in tools. Anything that changes your ledger stops and asks you first:
-          Cameron never writes to it without your approval. Preferences Cameron remembers are shown
-          in the chat as they&apos;re saved, and you can forget them in Memory.
+          Cameron&apos;s built-in tools; click (i) on one to see what it does. Anything that changes
+          your ledger stops and asks you first: Cameron never writes to it without your approval.
+          Preferences Cameron remembers are shown in the chat as they&apos;re saved, and you can
+          forget them in Memory.
           <ConnectedServersLink />
         </>
       }
     >
+      <ChatGrants />
       {groups.map((group, i) => (
         <Panel key={group} id={`group-${i}`} label={group}>
-          <ul>
+          <ul className="m-0 grid list-none grid-cols-1 gap-2 px-3.5 pt-1 sm:grid-cols-2">
             {capabilities
               .filter((c) => c.group === group)
               .map((c) => (
-                <li key={c.name} className={panelRow}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <code className="text-foreground font-mono text-sm font-medium">{c.name}</code>
-                    <span className={tagClass(c.gated ? "waiting" : "neutral")}>
-                      {c.gated
-                        ? "Needs approval"
-                        : c.announced
-                          ? "Shown when it runs"
-                          : "Read-only"}
-                    </span>
-                  </div>
-                  <p className="text-muted-foreground mt-1.5 text-[13px] leading-relaxed">
-                    {c.description}
-                  </p>
-                </li>
+                <CapabilityCard
+                  key={c.name}
+                  name={c.name}
+                  gated={c.gated}
+                  badge={
+                    c.gated ? "Needs approval" : c.announced ? "Shown when it runs" : "Read-only"
+                  }
+                  description={c.description}
+                />
               ))}
           </ul>
         </Panel>
       ))}
-      <ChatGrants />
     </SettingsSection>
   );
 }

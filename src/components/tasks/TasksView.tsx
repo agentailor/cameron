@@ -15,7 +15,7 @@ import { Panel, RUN_STATUS, Status, StatusDot, panelRow, tagClass } from "@/comp
 import { runTitle } from "@/lib/tasks/runSource";
 import type { TaskLimitsView, TaskRunView, TaskView } from "@/types/task";
 import { LimitInputs, toRequest, useDrafts } from "./LimitInputs";
-import { TaskGrants } from "./TaskGrants";
+import { TaskGrantsPanel, TaskGrantsToggle } from "./TaskGrants";
 import { DeleteOwnTask, OwnTaskEditor } from "./OwnTaskEditor";
 import { runHref, runNotice } from "./runNotice";
 import {
@@ -36,6 +36,13 @@ function inheritedOf(limits: TaskLimitsView, field: "timeoutMinutes" | "maxRetri
 const retries = (n: number) => (n === 1 ? "1 retry" : `${n} retries`);
 
 const smallButton = `${secondaryButton} bg-card h-8 px-2.5 py-0 text-xs`;
+/** Run now: the one dark button on a task. */
+const runButton =
+  "bg-foreground text-background hover:bg-foreground/85 inline-flex h-8 cursor-pointer items-center gap-2 rounded-md px-3 text-xs font-medium transition-colors disabled:cursor-default disabled:opacity-60";
+/** A task's settings and actions: outlined, readable, clearly clickable. */
+const chip =
+  "border-border bg-card text-foreground hover:bg-accent inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors disabled:cursor-default disabled:opacity-50";
+const dangerChip = `${chip} text-destructive hover:bg-destructive/10 hover:border-destructive/30`;
 
 /** A task's own timeout and retries; empty inherits the value for all tasks. */
 const TaskLimitsEditor = ({
@@ -189,6 +196,7 @@ const TaskItem = ({
   const [editing, setEditing] = useState(false);
   // Your own tasks only: editing the text, or confirming a delete.
   const [own, setOwn] = useState<"edit" | "delete" | null>(null);
+  const [grantsOpen, setGrantsOpen] = useState(false);
   const timeout = task.limits.timeoutMinutes ?? inheritedOf(limits, "timeoutMinutes");
   const maxRetries = task.limits.maxRetries ?? inheritedOf(limits, "maxRetries");
   const ownLimits = task.limits.timeoutMinutes !== null || task.limits.maxRetries !== null;
@@ -227,7 +235,7 @@ const TaskItem = ({
             )}
           </div>
           <p className="text-foreground/80 mt-1 text-[13px] leading-relaxed">{task.description}</p>
-          <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs">
+          <div className="text-foreground/70 mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs">
             <span title={`${task.schedule} · ${task.timezone}`}>
               {metaLine(task, task.nextRunAt ? when(task.nextRunAt) : null)}
             </span>
@@ -244,60 +252,13 @@ const TaskItem = ({
               </span>
             )}
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
-            <button
-              type="button"
-              onClick={() => setEditing((e) => !e)}
-              aria-expanded={editing}
-              className={linkButton}
-            >
-              <SlidersHorizontal className="h-3 w-3" />
-              {timeout} min · {retries(maxRetries)}
-              {ownLimits ? "" : " (all tasks)"}
-            </button>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={task.emailSummary}
-              aria-label={`Email ${task.name}'s summary`}
-              onClick={() => act("email")}
-              disabled={busy !== null}
-              className={linkButton}
-              title="Email this task's summary when a run finishes (needs email on, in Settings)"
-            >
-              <Mail className="h-3 w-3" />
-              summary by email: {task.emailSummary ? "on" : "off"}
-            </button>
-            {task.origin === "own" && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setOwn((m) => (m === "edit" ? null : "edit"))}
-                  aria-expanded={own === "edit"}
-                  className={linkButton}
-                >
-                  <Pencil className="h-3 w-3" />
-                  edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOwn((m) => (m === "delete" ? null : "delete"))}
-                  aria-expanded={own === "delete"}
-                  className={linkButton}
-                >
-                  <Trash2 className="h-3 w-3" />
-                  delete
-                </button>
-              </>
-            )}
-          </div>
         </div>
         <div className="flex shrink-0 items-center gap-2.5">
           <button
             type="button"
             onClick={() => act("run")}
             disabled={busy !== null}
-            className={smallButton}
+            className={runButton}
           >
             {busy === "run" ? (
               <Loader2 className="h-3 w-3 animate-spin" />
@@ -325,12 +286,60 @@ const TaskItem = ({
           </button>
         </div>
       </div>
+      <div className="border-border/70 mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
+        <button
+          type="button"
+          onClick={() => setEditing((e) => !e)}
+          aria-expanded={editing}
+          className={chip}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          {timeout} min · {retries(maxRetries)}
+          {ownLimits ? "" : " (all tasks)"}
+        </button>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={task.emailSummary}
+          aria-label={`Email ${task.name}'s summary`}
+          onClick={() => act("email")}
+          disabled={busy !== null}
+          className={chip}
+          title="Email this task's summary when a run finishes (needs email on, in Settings)"
+        >
+          <Mail className="h-3.5 w-3.5" />
+          Email summary: {task.emailSummary ? "on" : "off"}
+        </button>
+        <TaskGrantsToggle task={task} open={grantsOpen} onToggle={() => setGrantsOpen((o) => !o)} />
+        {task.origin === "own" && (
+          <span className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOwn((m) => (m === "edit" ? null : "edit"))}
+              aria-expanded={own === "edit"}
+              className={chip}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={() => setOwn((m) => (m === "delete" ? null : "delete"))}
+              aria-expanded={own === "delete"}
+              className={dangerChip}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          </span>
+        )}
+      </div>
       {failed && <p className="text-destructive mt-2 text-xs">{failed}</p>}
       {started && <StartedRun run={lastRun?.id === started.id ? lastRun : started} />}
       {editing && <TaskLimitsEditor task={task} limits={limits} onDone={() => setEditing(false)} />}
       {own === "edit" && <OwnTaskEditor task={task} onDone={() => setOwn(null)} />}
       {own === "delete" && <DeleteOwnTask task={task} onDone={() => setOwn(null)} />}
-      <TaskGrants task={task} />
+      <TaskGrantsPanel task={task} open={grantsOpen} onClose={() => setGrantsOpen(false)} />
     </li>
   );
 };

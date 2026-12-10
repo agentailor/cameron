@@ -233,48 +233,62 @@ export const GrantEditor = ({
   );
 };
 
+/** The chip class the grants toggle shares with the task's other actions; amber = it stops nothing. */
+export const grantsChip =
+  "bg-decision text-decision-foreground hover:bg-decision/70 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors";
+
+/** The button that says what this task runs without asking. Opens {@link TaskGrantsPanel}. */
+export const TaskGrantsToggle = ({
+  task,
+  open,
+  onToggle,
+}: {
+  task: TaskView;
+  open: boolean;
+  onToggle: () => void;
+}) => {
+  const pendingSuggestions = task.suggestedGrants.filter((t) => !task.grantedTools.includes(t));
+  const count = task.grantedTools.length;
+  return (
+    <button type="button" onClick={onToggle} aria-expanded={open} className={grantsChip}>
+      <KeyRound className="h-3.5 w-3.5" />
+      {count === 0
+        ? "Every write asks first"
+        : `${count} tool${count === 1 ? "" : "s"} run without asking`}
+      {pendingSuggestions.length > 0 && ` · ${pendingSuggestions.length} suggested`}
+    </button>
+  );
+};
+
 /**
  * The tools this task runs without stopping for approval. Granted per task, from its next run;
  * Cameron's own writes included, except the hard delete. See docs/GRANTS.md.
  */
-export const TaskGrants = ({ task }: { task: TaskView }) => {
-  const [open, setOpen] = useState(false);
+export const TaskGrantsPanel = ({
+  task,
+  open,
+  onClose,
+}: {
+  task: TaskView;
+  open: boolean;
+  onClose: () => void;
+}) => {
   const { data, isPending, isError } = useQuery({
     queryKey: grantsQueryKey(task.name),
     queryFn: () => fetchGrants(task.name),
     enabled: open,
   });
-  const pendingSuggestions = task.suggestedGrants.filter((t) => !task.grantedTools.includes(t));
-  const count = task.grantedTools.length;
-
+  if (!open) return null;
   return (
-    <div className="mt-2">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className={linkButton}
-      >
-        <KeyRound className="h-3 w-3" />
-        {count === 0
-          ? "every write and server tool asks first"
-          : `${count} tool${count === 1 ? "" : "s"} run without asking`}
-        {pendingSuggestions.length > 0 && ` · ${pendingSuggestions.length} suggested`}
-      </button>
-      {open && (
-        <div className="border-border mt-3 space-y-2 border-t pt-3">
-          <p className="text-muted-foreground text-xs leading-relaxed">
-            Tools this task may use without stopping for your approval, from its next run. Grant
-            only what you trust it to do while you&apos;re away. A server&apos;s tools are granted
-            one by one: one it adds later asks first until you grant it.
-          </p>
-          {isPending && <p className="text-muted-foreground text-xs">Loading…</p>}
-          {isError && <p className="text-destructive text-xs">Couldn&apos;t load the tools.</p>}
-          {data && (
-            <GrantEditor key={JSON.stringify(data)} view={data} onDone={() => setOpen(false)} />
-          )}
-        </div>
-      )}
+    <div className="border-border mt-3 space-y-2 border-t pt-3">
+      <p className="text-muted-foreground text-xs leading-relaxed">
+        Tools this task may use without stopping for your approval, from its next run. Grant only
+        what you trust it to do while you&apos;re away. A server&apos;s tools are granted one by
+        one: one it adds later asks first until you grant it.
+      </p>
+      {isPending && <p className="text-muted-foreground text-xs">Loading…</p>}
+      {isError && <p className="text-destructive text-xs">Couldn&apos;t load the tools.</p>}
+      {data && <GrantEditor key={JSON.stringify(data)} view={data} onDone={onClose} />}
     </div>
   );
 };
