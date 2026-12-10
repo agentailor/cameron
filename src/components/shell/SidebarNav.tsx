@@ -1,9 +1,15 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, CalendarClock, House, MessageSquarePlus, Plug } from "lucide-react";
+import { Activity, CalendarClock, House, Mail, MessageSquarePlus, Plug } from "lucide-react";
 import type { ComponentType } from "react";
-import { isActivityPath, isConnectionsPath, isHomePath, isTasksPath } from "./navPaths";
+import {
+  isActivityPath,
+  isConnectionsPath,
+  isEmailPath,
+  isHomePath,
+  isTasksPath,
+} from "./navPaths";
 
 const row = "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors";
 const idle = "text-muted-foreground hover:bg-accent hover:text-foreground";
@@ -53,6 +59,7 @@ export const SidebarNav = () => {
         icon={Plug}
         active={isConnectionsPath(pathname)}
       />
+      <Item href="/settings/email" label="Email" icon={Mail} active={isEmailPath(pathname)} />
     </nav>
   );
 };

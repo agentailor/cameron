@@ -10,8 +10,8 @@ place, and so new screens use one style instead of being restyled later.
 group only shares the layout; URLs are unchanged.
 
 - **The sidebar carries app-level navigation** (v11.1): the mark, a quiet **New chat** row, then
-  **Home**, **Activity**, **Automated tasks** (`/tasks`) and **Connections**
-  (`/settings/connections`), a hairline, the chat list, and **Settings** pinned at the bottom with
+  **Home**, **Activity**, **Automated tasks** (`/tasks`), **Connections**
+  (`/settings/connections`) and **Email** (`/settings/email`), a hairline, the chat list, and **Settings** pinned at the bottom with
   the release. Home is `/` and is active on chat threads too. Which row is current is
   `src/components/shell/navPaths.ts`. A task run's thread is not a chat and isn't listed
   (docs/TASKS.md).

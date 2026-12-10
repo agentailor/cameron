@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isActivityPath, isConnectionsPath, isHomePath, isTasksPath } from "./navPaths";
+import {
+  isActivityPath,
+  isConnectionsPath,
+  isEmailPath,
+  isHomePath,
+  isTasksPath,
+} from "./navPaths";
 
 describe("navPaths", () => {
   it("treats a chat thread as Home", () => {
@@ -18,5 +24,7 @@ describe("navPaths", () => {
   it("marks Connections only on its own settings section", () => {
     expect(isConnectionsPath("/settings/connections")).toBe(true);
     expect(isConnectionsPath("/settings/model")).toBe(false);
+    expect(isEmailPath("/settings/email")).toBe(true);
+    expect(isEmailPath("/settings/emailx")).toBe(false);
   });
 });

@@ -670,7 +670,7 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   [docs/UI.md](docs/UI.md)): every app page shares one `AppShell`, so the sidebar and top strip
   persist across navigation (the `(app)` group adds no URL segment). **The sidebar carries
   app-level navigation**: New chat, Home (`/`, also active on `/thread/*`), Activity (`/activity`),
-  Automated tasks (`/tasks`) and Connections (`/settings/connections`), then the chat list, with
+  Automated tasks (`/tasks`), Connections (`/settings/connections`) and Email (`/settings/email`), then the chat list, with
   Settings pinned at the bottom (one page, a section per URL: `/settings/general`, `model`,
   `connections`, `email`, `memory`, and under Advanced `capabilities`, `limits`, `redaction`; the old
   page URLs redirect; registry `src/lib/settings/sections.ts`, [docs/UI.md](docs/UI.md#settings)).

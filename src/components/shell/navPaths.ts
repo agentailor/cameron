@@ -7,3 +7,5 @@ export const isTasksPath = (pathname: string) =>
   pathname === "/tasks" || pathname.startsWith("/tasks/");
 export const isConnectionsPath = (pathname: string) =>
   pathname === "/settings/connections" || pathname.startsWith("/settings/connections/");
+export const isEmailPath = (pathname: string) =>
+  pathname === "/settings/email" || pathname.startsWith("/settings/email/");
