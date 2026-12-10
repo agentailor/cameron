@@ -1,6 +1,6 @@
 # Moving production from MinIO to VersityGW
 
-For a production stack that still runs MinIO (Cameron v10 and v11). A fresh install needs none
+For a production stack that still runs MinIO (Cameron v10, and v11 before v11.0.1). A fresh install needs none
 of this. The rest of running Cameron is in [DEPLOYING.md](DEPLOYING.md).
 
 ## Why VersityGW
