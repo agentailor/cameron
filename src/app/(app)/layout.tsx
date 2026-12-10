@@ -5,6 +5,6 @@ import { requireOwnerPage } from "@/lib/auth/requireOwner";
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  await requireOwnerPage();
-  return <AppShell>{children}</AppShell>;
+  const owner = await requireOwnerPage();
+  return <AppShell ownerEmail={owner.email ?? null}>{children}</AppShell>;
 }

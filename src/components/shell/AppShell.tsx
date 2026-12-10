@@ -6,7 +6,13 @@ import Sidebar from "@/components/Sidebar";
 import { TopBar } from "./TopBar";
 
 /** Every app page: the chat list on the left, the top strip and the page on the right. */
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+  ownerEmail,
+}: {
+  children: ReactNode;
+  ownerEmail: string | null;
+}) {
   // Closed on mobile, where the sidebar overlays the page. Resolved after mount for hydration.
   const [isSidebarOpen, setSidebarOpen] = useState(true);
 
@@ -19,7 +25,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="bg-background flex h-screen overflow-hidden">
-      <Sidebar isOpen={isSidebarOpen} toggle={toggleSidebar}>
+      <Sidebar isOpen={isSidebarOpen} toggle={toggleSidebar} ownerEmail={ownerEmail}>
         <ThreadList />
       </Sidebar>
 

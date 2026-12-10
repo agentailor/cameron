@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { PanelLeftOpen } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { NotificationsBell } from "./NotificationsBell";
 
 /**
@@ -23,7 +23,7 @@ export const TopBar = ({
         aria-label="Show sidebar"
         aria-expanded={isSidebarOpen}
       >
-        <PanelLeftOpen className="h-[18px] w-[18px]" />
+        <ChevronRight className="h-[18px] w-[18px]" />
       </button>
       <Link href="/" aria-label="Cameron home" className="flex items-center gap-2">
         <svg

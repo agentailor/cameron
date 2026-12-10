@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useThreads, THREADS_PAGE_SIZE } from "@/hooks/useThreads";
-import { Search, Loader2, Check, X, Pencil, RefreshCcw, Trash2 } from "lucide-react";
+import { Search, Loader2, Check, X, Pencil, Trash2 } from "lucide-react";
 import { useRouter, usePathname } from "next/navigation";
 import { formatThreadTime } from "@/lib/format/threadTime";
 
@@ -20,7 +20,6 @@ export function ThreadList() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [savingRename, setSavingRename] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const router = useRouter();
@@ -61,15 +60,6 @@ export function ThreadList() {
     }
   };
 
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await refetchThreads();
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
   const handleDeleteThread = async (threadId: string) => {
     if (!confirm("Are you sure you want to delete this thread? This action cannot be undone.")) {
       return;
@@ -93,17 +83,6 @@ export function ThreadList() {
           <span className="text-muted-foreground flex-1 px-2.5 pt-1 font-mono text-[10.5px] tracking-[0.12em] uppercase">
             Chats
           </span>
-          <button
-            onClick={handleRefresh}
-            className="border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground inline-flex items-center justify-center rounded-md border px-2 py-2"
-            title="Refresh"
-          >
-            {refreshing ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <RefreshCcw className="h-4 w-4" />
-            )}
-          </button>
         </div>
         <div className="group relative">
           <Search className="text-muted-foreground absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2" />
