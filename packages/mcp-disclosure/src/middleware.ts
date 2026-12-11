@@ -88,6 +88,12 @@ export interface DisclosureMiddlewareConfig {
   servers: DisclosureServer[];
   /** Supplies the real tool when one is called — typically from a {@link McpConnectionPool}. */
   resolveTool: ResolveMcpTool;
+  /**
+   * Says what a tool call's thrown error means, for the app, which knows its transport; this
+   * package does not. Return `"auth_required"` when the server rejected the call for want of
+   * credentials (the app should record that too), or `null` to leave the error as it is.
+   */
+  classifyError?: (serverId: string, error: unknown) => Promise<"auth_required" | null>;
   options?: Partial<DisclosureOptions>;
   log?: (line: string) => void;
 }
@@ -359,6 +365,15 @@ export function mcpServerDisclosureMiddleware(config: DisclosureMiddlewareConfig
     }
     try {
       return await handler({ ...request, tool: resolved.tool });
+    } catch (error) {
+      // A server can accept the connection and then refuse the call itself (a 401). Anything
+      // else, interrupts included, goes on as thrown.
+      const kind = await config.classifyError?.(server.id, error).catch(() => null);
+      if (kind === "auth_required") {
+        log(`[mcp-disclosure] ${server.name}: auth_required during a tool call`);
+        return errorMessage(request, authRequired(server));
+      }
+      throw error;
     } finally {
       resolved.release?.();
     }

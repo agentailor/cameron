@@ -50,6 +50,17 @@ export function needsAuth(server: MCPServer): boolean {
   );
 }
 
+/**
+ * Records that the server asked for credentials, so the Connections page offers Connect. Used
+ * when connecting fails and when a call is refused after a connection that worked.
+ */
+export async function recordAuthFailure(server: MCPServer): Promise<void> {
+  const lost = server.oauthStatus === OAuthStatus.CONNECTED;
+  await mcpServerRepo
+    .setOAuthStatus(server.id, lost ? OAuthStatus.EXPIRED : OAuthStatus.REQUIRED)
+    .catch(() => {});
+}
+
 /** Connects to one server and lists its tools. Throws {@link ConnectError}. */
 export async function openSession(server: MCPServer): Promise<McpSession> {
   // The one place a stdio process is spawned, for the agent and the probe alike.
@@ -106,11 +117,7 @@ export async function openSession(server: MCPServer): Promise<McpSession> {
     await client.close().catch(() => {});
     if (error instanceof ConnectError) throw error;
     if (server.type === "http" && isAuthFailure(error)) {
-      // Record what the server said, so the Connections page offers Connect.
-      const lost = server.oauthStatus === OAuthStatus.CONNECTED;
-      await mcpServerRepo
-        .setOAuthStatus(server.id, lost ? OAuthStatus.EXPIRED : OAuthStatus.REQUIRED)
-        .catch(() => {});
+      await recordAuthFailure(server);
       throw new ConnectError("auth_required", "This server needs sign-in: use Connect first.");
     }
     throw new ConnectError(

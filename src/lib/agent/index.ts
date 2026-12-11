@@ -28,7 +28,7 @@ import { toolFailureMiddleware } from "./toolFailures";
 import { alwaysAllowNoteMiddleware } from "./alwaysAllowNotes";
 import { elicitationNoteMiddleware } from "./elicitationNotes";
 import { loadDisclosureServers } from "@/lib/mcp/catalog";
-import { createToolResolver } from "@/lib/mcp/pool";
+import { createErrorClassifier, createToolResolver } from "@/lib/mcp/pool";
 import { approvalGateMiddleware } from "./approvalGate";
 import { snapshotOf, writeRecorderMiddleware } from "./writeRecorder";
 import * as writeRecordRepo from "@/lib/repositories/writeRecordRepository";
@@ -37,7 +37,11 @@ import { AGENT_RECURSION_LIMIT } from "./recursion";
 
 async function loadStoredMcp() {
   const { servers, records, catalogs } = await loadDisclosureServers();
-  return { servers, resolveTool: createToolResolver(records, catalogs) };
+  return {
+    servers,
+    resolveTool: createToolResolver(records, catalogs),
+    classifyError: createErrorClassifier(records),
+  };
 }
 
 /**

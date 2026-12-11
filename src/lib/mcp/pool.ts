@@ -5,7 +5,10 @@ import {
   type ResolveMcpTool,
   type ServerCatalogEntry,
 } from "@agentailor/mcp-disclosure";
-import { ConnectError, openSession } from "@/lib/mcp/connector";
+
+type ClassifyMcpError = (serverId: string, error: unknown) => Promise<"auth_required" | null>;
+import { ConnectError, openSession, recordAuthFailure } from "@/lib/mcp/connector";
+import { isAuthFailure } from "@/lib/mcp/authFailure";
 import { refreshCatalogFromManifest } from "@/lib/mcp/catalog";
 import { redactingTool } from "@/lib/mcp/redactResults";
 import type { MCPServer } from "@/types/mcp";
@@ -56,6 +59,21 @@ export function createToolResolver(
         message: error instanceof Error ? error.message : String(error),
       };
     }
+  };
+}
+
+/**
+ * The middleware's `classifyError`: an HTTP server that took the connection and then refused a
+ * tool call with a 401 (Google's Gmail server does) needs sign-in like one refused at connect
+ * time, so the model gets `auth_required` and Connections offers Connect.
+ */
+export function createErrorClassifier(servers: MCPServer[]): ClassifyMcpError {
+  const byId = new Map(servers.map((s) => [s.id, s]));
+  return async (serverId, error) => {
+    const server = byId.get(serverId);
+    if (!server || server.type !== "http" || !isAuthFailure(error)) return null;
+    await recordAuthFailure(server);
+    return "auth_required";
   };
 }
 

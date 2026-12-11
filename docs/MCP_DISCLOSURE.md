@@ -190,7 +190,7 @@ A server needs the user when it is an OAuth server whose status is `REQUIRED` or
   that in its summary. Making "blocked" a pause is left to the agent's own signal (a question
   tool), not to code reacting to each connection error.
 
-- **Expires mid-thread** — a tool call gets the same `auth_required` result.
+- **Expires mid-thread** — a tool call gets the same `auth_required` result. So does a server that accepts the connection and then refuses the call with a 401: the app supplies `classifyError`, which maps it and records the status so Connections offers Connect.
 
 The user reconnects on the Connections page and asks again. Resuming the run in place (an
 interrupt carrying the authorization URL, with a Connect button in the chat) is deferred.
