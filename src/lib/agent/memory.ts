@@ -1,6 +1,8 @@
 import { BaseMessage } from "@langchain/core/messages";
 import { releaseOf, stampReleases } from "./release";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
+import { Pool } from "pg";
+import { TimedConnectClient } from "@/lib/database/connectTimeout";
 import * as dotenv from "dotenv";
 
 if (process.env.NODE_ENV !== "test") {
@@ -16,7 +18,9 @@ export function createPostgresMemory(): PostgresSaver {
     process.env.DB_SSLMODE ? `?sslmode=${process.env.DB_SSLMODE}` : ""
   }`;
   // Every checkpoint any run writes says which release wrote it (see release.ts).
-  return stampReleases(PostgresSaver.fromConnString(connectionString));
+  // Its own pool, with the same connect limit as the app's (src/lib/database/db.ts).
+  const pool = new Pool({ connectionString, Client: TimedConnectClient });
+  return stampReleases(new PostgresSaver(pool));
 }
 
 /**
