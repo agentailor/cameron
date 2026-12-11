@@ -73,7 +73,10 @@ to show it). Many servers don't set it, so the page warns rather than refuses.
   editor could grant has a third button, **Always allow for this task** (`alwaysAllowable` on
   `GET /api/tasks/runs/{id}`: the grantable built-in writes and the tools servers list now). It
   approves the call and grants the tool to the task, **this run included**, so a run logging ten
-  invoices asks once. The resume carries `alwaysAllow` (tool names) beside the decisions;
+  invoices asks once. The agent is told too (`alwaysAllowNoteMiddleware`: a `[cameron]` message
+  before the model's next call names each tool just granted, so the report says which changes ran
+  without asking; a message of its own, never text added to a tool result, which the write recorder
+  and undo parse). The resume carries `alwaysAllow` (tool names) beside the decisions;
   `alwaysAllowRefusal` refuses the whole resume, before the claim, unless the run is a task's and
   each tool is an approved call of this pause and grantable now (`grantRefusal`). After the claim
   the grant is added beside the task's own (`addGrants`, never a replace) and to the run's

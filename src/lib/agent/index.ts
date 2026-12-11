@@ -25,6 +25,7 @@ import { mcpServerDisclosureMiddleware } from "@agentailor/mcp-disclosure";
 import { invalidToolCallMiddleware } from "./invalidToolCalls";
 import { contextEditingMiddleware } from "./contextEditing";
 import { toolFailureMiddleware } from "./toolFailures";
+import { alwaysAllowNoteMiddleware } from "./alwaysAllowNotes";
 import { elicitationNoteMiddleware } from "./elicitationNotes";
 import { loadDisclosureServers } from "@/lib/mcp/catalog";
 import { createToolResolver } from "@/lib/mcp/pool";
@@ -136,6 +137,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
     ...recorder,
     toolFailureMiddleware(),
     elicitationNoteMiddleware(),
+    alwaysAllowNoteMiddleware(),
     disclosure,
     invalidToolCallMiddleware(),
     contextEditingMiddleware(),
