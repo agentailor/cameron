@@ -47,13 +47,13 @@ docker compose --profile full up      # http://localhost:3200
 Before the first start, set these in `.env` (production refuses to start without them and lists
 every problem at once):
 
-| Variable                                                                    | What                                                                                         |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `CAMERON_SECRET_KEY`                                                        | Encrypts connection credentials. `openssl rand -base64 32`; lose it and you re-enter them.   |
-| `PROD_CAMERON_APP_URL` | Where you reach Cameron. Defaults to `http://localhost:3200`; set it to your https origin when hosted ([docs/APP_URL.md](docs/APP_URL.md)). |
-| `POSTGRES_PROD_PASSWORD`, `S3_PROD_ACCESS_KEY_ID`, `S3_PROD_SECRET_ACCESS_KEY` | Credentials for the production database and file store. No defaults.                      |
-| `CAMERON_OIDC_*`, `CAMERON_OWNERS`                                          | Owner sign-in: an OpenID Connect client plus your email ([docs/SIGN_IN.md](docs/SIGN_IN.md)). Redirect URI: `<app URL>/api/auth/callback`. |
-| Your provider's API key                                                     | Only if it needs one. The provider and model are chosen in the app, never in `.env`.         |
+| Variable                                                                       | What                                                                                                                                        |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CAMERON_SECRET_KEY`                                                           | Encrypts connection credentials. `openssl rand -base64 32`; lose it and you re-enter them.                                                  |
+| `PROD_CAMERON_APP_URL`                                                         | Where you reach Cameron. Defaults to `http://localhost:3200`; set it to your https origin when hosted ([docs/APP_URL.md](docs/APP_URL.md)). |
+| `POSTGRES_PROD_PASSWORD`, `S3_PROD_ACCESS_KEY_ID`, `S3_PROD_SECRET_ACCESS_KEY` | Credentials for the production database and file store. No defaults.                                                                        |
+| `CAMERON_OIDC_*`, `CAMERON_OWNERS`                                             | Owner sign-in: an OpenID Connect client plus your email ([docs/SIGN_IN.md](docs/SIGN_IN.md)). Redirect URI: `<app URL>/api/auth/callback`.  |
+| Your provider's API key                                                        | Only if it needs one. The provider and model are chosen in the app, never in `.env`.                                                        |
 
 On first visit you pick the model, confirm currency and time zone, and **Get started with
 Cameron** walks you through your first records.
@@ -84,17 +84,17 @@ month?"_, or drop in a CSV export.
 
 ## Documentation
 
-| Start here                                  | For                                                                    |
-| ------------------------------------------- | ---------------------------------------------------------------------- |
-| [DEPLOYING.md](docs/DEPLOYING.md)           | Production stack, backups, restore, upgrading, hardening               |
-| [SIGN_IN.md](docs/SIGN_IN.md)               | Owner sign-in and sessions                                             |
-| [SECURITY.md](docs/SECURITY.md)             | Threat model and what is enforced where                                |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md)     | System overview, data flow, schema, project structure, scripts         |
-| [TASKS.md](docs/TASKS.md) · [GRANTS.md](docs/GRANTS.md) | Scheduled tasks, and what may run without asking                |
-| [CHANNELS.md](docs/CHANNELS.md)             | Email in and out                                                       |
-| [SKILLS.md](docs/SKILLS.md) · [MEMORY.md](docs/MEMORY.md) | Skills and remembered preferences                        |
-| [OAUTH.md](docs/OAUTH.md) · [MCP_DISCLOSURE.md](docs/MCP_DISCLOSURE.md) | MCP connections                                    |
-| [OBSERVABILITY.md](docs/OBSERVABILITY.md) · [API.md](docs/API.md) · [TESTING.md](docs/TESTING.md) | Tracing, OpenAPI, tests and evals |
+| Start here                                                                                        | For                                                            |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| [DEPLOYING.md](docs/DEPLOYING.md)                                                                 | Production stack, backups, restore, upgrading, hardening       |
+| [SIGN_IN.md](docs/SIGN_IN.md)                                                                     | Owner sign-in and sessions                                     |
+| [SECURITY.md](docs/SECURITY.md)                                                                   | Threat model and what is enforced where                        |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md)                                                           | System overview, data flow, schema, project structure, scripts |
+| [TASKS.md](docs/TASKS.md) · [GRANTS.md](docs/GRANTS.md)                                           | Scheduled tasks, and what may run without asking               |
+| [CHANNELS.md](docs/CHANNELS.md)                                                                   | Email in and out                                               |
+| [SKILLS.md](docs/SKILLS.md) · [MEMORY.md](docs/MEMORY.md)                                         | Skills and remembered preferences                              |
+| [OAUTH.md](docs/OAUTH.md) · [MCP_DISCLOSURE.md](docs/MCP_DISCLOSURE.md)                           | MCP connections                                                |
+| [OBSERVABILITY.md](docs/OBSERVABILITY.md) · [API.md](docs/API.md) · [TESTING.md](docs/TESTING.md) | Tracing, OpenAPI, tests and evals                              |
 
 Everything else is in [`docs/`](docs/). [AGENTS.md](AGENTS.md) holds the conventions for coding
 agents working in this repo.
