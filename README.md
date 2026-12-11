@@ -1,11 +1,8 @@
 # Cameron
 
-> **A personal finance agent you own and run yourself.** Built in public alongside the
-> [Agentailor](https://blog.agentailor.com) blog — one tagged release per article.
+**Cameron is a finance-first agent you own and run yourself, built in public.**
 
-![Cameron — approval gate](docs/images/hero-approval.png)
-
-_Cameron asks before it writes. Every time, for every capability._
+![Cameron's Automated tasks page: runs waiting for approval and the owner's scheduled tasks](docs/images/automated-tasks.png)
 
 [![Release](https://img.shields.io/github/v/release/agentailor/cameron?label=release&color=f59e0b&logo=github)](https://github.com/agentailor/cameron/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/agentailor/cameron/ci.yml?label=ci&logo=github)](https://github.com/agentailor/cameron/actions)
@@ -14,286 +11,110 @@ _Cameron asks before it writes. Every time, for every capability._
 [![LangGraph](https://img.shields.io/badge/LangGraph.js-1.4-green?logo=langchain)](https://langchain-ai.github.io/langgraphjs/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16+-blue?logo=postgresql)](https://www.postgresql.org/)
 
----
+- **Money:** imports bank exports, reads receipts and invoices, and answers questions about your spending.
+- **Connections:** MCP servers, with their credentials encrypted.
+- **Channels:** email it a receipt or a question, and it replies when it's done.
+- **Tasks:** a weekly digest, or tasks of your own, run on a schedule.
+- **Memory:** remembers your preferences across conversations.
+- **Skills:** instructions loaded on demand from [`skills/`](skills/), so know-how costs nothing until it's used ([docs/SKILLS.md](docs/SKILLS.md)).
 
-## What Cameron is
+## Three rules it never relaxes
 
-Cameron tracks spending, imports bank exports, answers questions about where the money went, and
-— over the arc of the series — learns to build its own capabilities. It runs on your machine,
-against your Postgres, with your API key.
+1. It never moves money or changes financial records without your explicit approval.
+2. Every capability passes the same approval gate. Reads run freely; a write runs without asking only where you granted it ahead of time, for one task, for email, or for chat.
+3. All financial data stays on infrastructure you control.
 
-It's built for two audiences at once: the **owner**, who dogfoods it daily on real finances, and
-the **reader**, a developer learning agent engineering by running Cameron against seed data.
-
-### Three rules, never relaxed
-
-1. **Cameron never moves money or mutates financial records without explicit human approval.**
-2. **Every capability passes the same approval gate** — built-in, skill, connector, or
-   self-written. No exceptions: only reads that change nothing run freely, and a write runs
-   without asking only where the owner granted it ahead of time, for one task or for email.
-3. **All financial data stays on infrastructure the owner controls.**
-
-These aren't aspirations. Rule 1 is enforced by a human-in-the-loop interrupt in the graph; rule 2
-by one module, `gatedTools.ts`, that the gate and the capabilities page both read: a tool pauses
-unless it is a listed read; rule 3 by the fact that nothing ships to a hosted backend — the
-database is yours.
-
-Rule 3 has one condition: **the model provider sees what Cameron sends it** — your messages, the
-results of the queries it runs, the documents and emails it reads. With a hosted model, that
-share leaves your infrastructure. The rule holds fully only with a local model, through the
-`openai-compatible` provider. What Cameron defends against, and what it leaves to you:
-[docs/SECURITY.md](docs/SECURITY.md).
-
----
-
-## What it looks like
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/images/approval-gate.png" alt="Approval gate" width="440" />
-      <br /><strong>The approval gate</strong>
-      <br />Nothing is written until you approve it.
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/images/run-sql.png" alt="SQL tool call" width="440" />
-      <br /><strong>Ask anything, in SQL</strong>
-      <br />Read-only queries, shown as written and as run.
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/images/capabilities.png" alt="Capabilities page" width="440" />
-      <br /><strong>Every capability, listed</strong>
-      <br />What Cameron can do, and what needs your approval.
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/images/csv-import.png" alt="CSV import" width="440" />
-      <br /><strong>Import your bank export</strong>
-      <br />Cameron proposes the mapping; you confirm it.
-    </td>
-  </tr>
-</table>
-
----
-
-## Skills: instructions loaded on demand
-
-Cameron's know-how doesn't all live in the system prompt. A **skill** is a folder in
-[`skills/`](skills/) holding a `SKILL.md` — instructions in the
-[AgentSkills](https://agentskills.io/specification) format. Only each skill's name and description
-sit in the prompt; the agent calls `load_skill` to pull the full body into context when it decides
-the skill is relevant. That's progressive disclosure: the instructions cost you nothing until
-they're being used.
-
-![Cameron drawing a report from the expense-reporter skill](docs/images/cameron-report-exporter.png)
-
-_Asked for an evolution chart, Cameron loads `expense-reporter`, queries the monthly totals, and
-draws the chart the skill told it to pick._
-
-Adding one is a file, not a code change — create `skills/<name>/SKILL.md` with `name` and
-`description` frontmatter and restart. An invalid skill is dropped and logged; the valid ones still
-load, and an empty `skills/` directory is not an error.
-
-**Reading a skill approves nothing it tells you to do.** `load_skill` is read-only, so it
-auto-approves — but the instructions it returns reach mutating tools through the same gate as
-everything else. Rule 2 holds: the approval boundary does not move because the agent read
-something first.
-
-See [docs/SKILLS.md](docs/SKILLS.md) for the validation rules, the failure policy, and why
-`skills/` (shipped product code) is not `.agents/skills/` (gitignored dev tooling).
-
----
+Rule 3 has one condition: the model provider sees what Cameron sends it (your messages, query
+results, the documents and emails it reads). It holds fully only with a local model through the
+`openai-compatible` provider. The threat model: [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Quick start
 
-### Prerequisites
-
-Install these before you start:
-
-- **[Git](https://git-scm.com/downloads)** and **[Docker](https://docs.docker.com/get-docker/)**
-  with Compose, for either way of running Cameron.
-- **A model to talk to**: an API key for Anthropic, OpenAI or Google, or any **OpenAI-compatible**
-  endpoint (Ollama, vLLM, LM Studio, Groq, OpenRouter, DeepSeek). A local runtime needs no key at
-  all; you point Cameron at its base URL in Settings.
-- **[Node 20+](https://nodejs.org/) and [pnpm](https://pnpm.io/installation)**, only to run the app
-  on the host. This is also the path that can load sample data.
+**You need:** [Git](https://git-scm.com/downloads) and [Docker](https://docs.docker.com/get-docker/)
+with Compose; a model (an Anthropic, OpenAI or Google API key, or any OpenAI-compatible endpoint
+such as Ollama, vLLM, Groq or OpenRouter, where a local one needs no key); and, only to run on the
+host, [Node 20+](https://nodejs.org/) and [pnpm](https://pnpm.io/installation).
 
 ### Run it (Docker only)
-
-You pick the provider and model **in the app**, not in the environment — with nothing chosen
-Cameron says it's unconfigured rather than guessing. `.env` only ever holds the keys.
 
 ```bash
 git clone --branch v11.0.1 https://github.com/agentailor/cameron
 cd cameron
-
-cp .env.example .env              # add your model API key, if your provider needs one, set
-                                  # CAMERON_SECRET_KEY (openssl rand -base64 32), the
-                                  # production credentials (POSTGRES_PROD_PASSWORD,
-                                  # S3_PROD_ACCESS_KEY_ID, S3_PROD_SECRET_ACCESS_KEY), and
-                                  # owner sign-in (CAMERON_OIDC_*, CAMERON_OWNERS)
-docker compose --profile full up  # http://localhost:3200
+cp .env.example .env
+docker compose --profile full up      # http://localhost:3200
 ```
 
-**Only you can use it.** Production refuses to start without sign-in: create an OpenID Connect
-client at a provider you already use, with `<your Cameron URL>/api/auth/callback` as its redirect
-URI, and list your email in `CAMERON_OWNERS` ([docs/SIGN_IN.md](docs/SIGN_IN.md)). On first visit
-you choose the model, then confirm your currency and time zone, and **Get started with Cameron**
-walks you through bringing in your first records.
+Before the first start, set these in `.env` (production refuses to start without them and lists
+every problem at once):
 
-`CAMERON_SECRET_KEY` encrypts the credentials you give MCP servers (env vars, headers, OAuth
-tokens) before they reach the database. Without it, saving one fails rather than storing it in
-plaintext. Keep it out of your backups; lose it and you re-enter those credentials.
+| Variable                                                                    | What                                                                                         |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `CAMERON_SECRET_KEY`                                                        | Encrypts connection credentials. `openssl rand -base64 32`; lose it and you re-enter them.   |
+| `PROD_CAMERON_APP_URL` | Where you reach Cameron. Defaults to `http://localhost:3200`; set it to your https origin when hosted ([docs/APP_URL.md](docs/APP_URL.md)). |
+| `POSTGRES_PROD_PASSWORD`, `S3_PROD_ACCESS_KEY_ID`, `S3_PROD_SECRET_ACCESS_KEY` | Credentials for the production database and file store. No defaults.                      |
+| `CAMERON_OIDC_*`, `CAMERON_OWNERS`                                          | Owner sign-in: an OpenID Connect client plus your email ([docs/SIGN_IN.md](docs/SIGN_IN.md)). Redirect URI: `<app URL>/api/auth/callback`. |
+| Your provider's API key                                                     | Only if it needs one. The provider and model are chosen in the app, never in `.env`.         |
 
-That builds the app, waits for Postgres, applies migrations, and starts everything. Nothing else
-is needed on your machine.
+On first visit you pick the model, confirm currency and time zone, and **Get started with
+Cameron** walks you through your first records.
 
-> **Why `--branch v11.0.1`?** Tags are the stable points — each one matches a published article (a
-> patch such as v11.0.1 fixes that article's release) and has passed CI before release. `main` is
-> the working trunk and runs ahead of the latest tag between
-> articles, so it may carry half-finished work. Clone the [latest
-> release](https://github.com/agentailor/cameron/releases/latest) to start from something known
-> good; `git checkout main` if you want what's in flight.
+This is the stack that holds your real records: its own Postgres (`127.0.0.1:5546`) and object
+store (`127.0.0.1:9102`), on separate volumes from the dev stack. Stop it with
+`docker compose --profile full down`. **Never add `-v`: it deletes your financial data.** Back up
+with `pnpm backup`. Upgrading, backups, restore and hardening: [docs/DEPLOYING.md](docs/DEPLOYING.md).
+Upgrading from MinIO? [docs/MOVING_TO_VERSITYGW.md](docs/MOVING_TO_VERSITYGW.md).
 
-This is the stack that holds your real financial records — its Postgres (`:5546`) and VersityGW
-object store (`:9102`) are separate containers on separate volumes from the dev stack below, so working on
-Cameron can't disturb your data. They listen on `127.0.0.1` only, the stack has no default
-credentials, and it refuses to start misconfigured: see [docs/DEPLOYING.md](docs/DEPLOYING.md),
-which also has backups (`pnpm backup`), the steps for upgrading an existing stack, and how to
-harden the machine it runs on. Stop it with `docker compose --profile full down`; adding `-v`
-to that command **deletes your financial data**.
-
-> **Upgrading a stack that still runs MinIO** (v10, or v11 before v11.0.1)? The object store is now VersityGW, and
-> your uploaded files have to move across first: [docs/MOVING_TO_VERSITYGW.md](docs/MOVING_TO_VERSITYGW.md).
+> Clone a tag, not `main`. Each tag passed CI and matches a published article; `main` is the
+> working trunk and may carry half-finished work.
 
 ### Work on it (app on the host)
 
-Use this path to change Cameron, or to try it on sample data. From your clone:
-
 ```bash
 pnpm install
-cp .env.example .env       # add your model API key and a CAMERON_SECRET_KEY
-docker compose up -d       # dev dependencies — Postgres :5544, S3 object store :9100
+cp .env.example .env       # add your model key and a CAMERON_SECRET_KEY
+docker compose up -d       # disposable dev deps: Postgres :5544, S3 :9100
 pnpm db:migrate
-pnpm db:seed               # optional: sample categories and about six weeks of transactions
-pnpm dev                   # http://localhost:3100
+pnpm db:seed               # optional: sample categories and ~6 weeks of transactions
+pnpm dev                   # http://localhost:3100, open to this machine only
 ```
 
-This stack is disposable: it serves `mydb_dev` on its own volumes, and `docker compose down -v`
-resets it without touching anything above.
-
-Then ask it something — _"what did I spend on dining last month?"_ — or drop in a CSV export and
-let it propose a column mapping.
-
-The tests are free and offline: `pnpm test` runs with no model, no network and no database.
-
----
-
-## Built in public, one tag per article
-
-Cameron ships as a linear series of tagged releases — `v1`, `v2`, `v3`, … — one (or two) per
-article. Reading about a topic? Check out the tag for the article that taught it:
-`git checkout v1`. The release badge above points at the newest tag, and
-[`release.yml`](.github/workflows/release.yml) gates every `v*` tag on the test suite and a
-typecheck, so a tag is a point that built and passed.
-
-`main` is where the next version is assembled, so it sits **ahead** of the newest tag and can carry
-work that isn't finished yet. That's what a trunk is for — but it means the tag, not `main`, is the
-place to start if you want Cameron to behave the way an article describes.
-
-The series opens with **[`v1`: Cameron is born](https://github.com/agentailor/cameron/releases/tag/v1)**
-— the persona and hard rules, a transaction store you own, approval-gated finance tools, and CSV
-import. It's the first release where Cameron stops being a generic chat starter and becomes
-itself.
-
-📖 **[Follow the series →](https://blog.agentailor.com/cameron)**
-
----
+Without sign-in variables, dev is open to localhost only. `pnpm test` is free and offline: no
+model, network or database. Then ask it something, like _"what did I spend on dining last
+month?"_, or drop in a CSV export.
 
 ## Documentation
 
-The technical detail lives in [`docs/`](docs/) rather than here:
+| Start here                                  | For                                                                    |
+| ------------------------------------------- | ---------------------------------------------------------------------- |
+| [DEPLOYING.md](docs/DEPLOYING.md)           | Production stack, backups, restore, upgrading, hardening               |
+| [SIGN_IN.md](docs/SIGN_IN.md)               | Owner sign-in and sessions                                             |
+| [SECURITY.md](docs/SECURITY.md)             | Threat model and what is enforced where                                |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md)     | System overview, data flow, schema, project structure, scripts         |
+| [TASKS.md](docs/TASKS.md) · [GRANTS.md](docs/GRANTS.md) | Scheduled tasks, and what may run without asking                |
+| [CHANNELS.md](docs/CHANNELS.md)             | Email in and out                                                       |
+| [SKILLS.md](docs/SKILLS.md) · [MEMORY.md](docs/MEMORY.md) | Skills and remembered preferences                        |
+| [OAUTH.md](docs/OAUTH.md) · [MCP_DISCLOSURE.md](docs/MCP_DISCLOSURE.md) | MCP connections                                    |
+| [OBSERVABILITY.md](docs/OBSERVABILITY.md) · [API.md](docs/API.md) · [TESTING.md](docs/TESTING.md) | Tracing, OpenAPI, tests and evals |
 
-| Doc                                               | What's in it                                                                                                                                            |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md)           | System overview, agent workflow, data flow, database schema, MCP integration, approval process, streaming, **project structure**, **available scripts** |
-| [SKILLS.md](docs/SKILLS.md)                       | How skills load, the validation rules, and how they're packaged for production                                                                          |
-| [ONBOARDING.md](docs/ONBOARDING.md)               | First run and the getting-started conversation: what it does, and its known limits                                                                      |
-| [TESTING.md](docs/TESTING.md)                     | Why the unit suite stays free and offline, and what belongs in evals instead                                                                            |
-| [API.md](docs/API.md)                             | The generated OpenAPI spec, served at `/api/openapi` and browsable at `/api-docs`                                                                       |
-| [OAUTH.md](docs/OAUTH.md)                         | OAuth for MCP servers that need it                                                                                                                      |
-| [APP_URL.md](docs/APP_URL.md)                     | `CAMERON_APP_URL`, the address Cameron builds OAuth redirects and email links from; upgrading from `NEXT_PUBLIC_APP_URL`                                |
-| [MCP_DISCLOSURE.md](docs/MCP_DISCLOSURE.md)       | Progressive disclosure: a server catalog instead of every MCP tool on every turn (POC)                                                                  |
-| [TASKS.md](docs/TASKS.md)                         | Scheduled tasks: the built-in files and your own, drafting one in chat, runs, questions, resuming, what a run wrote and its undo                        |
-| [GRANTS.md](docs/GRANTS.md)                       | Which tools a task or email may run without asking, what can never be granted, and "always allow" from a paused run                                     |
-| [SECURITY.md](docs/SECURITY.md)                   | The threat model, what is enforced where, the prompt-injection layers, what's out of scope, and how to report a vulnerability                           |
-| [SIGN_IN.md](docs/SIGN_IN.md)                     | Owner sign-in with OpenID Connect: setup, who counts as the owner, sessions, signing out everywhere                                                     |
-| [REQUEST_HARDENING.md](docs/REQUEST_HARDENING.md) | Same-origin requests, the security headers, and what is off on a hosted install                                                                         |
-| [SECURITY_LOG.md](docs/SECURITY_LOG.md)           | The insert-only log of sign-ins, sessions and approval decisions                                                                                        |
-| [DEPLOYING.md](docs/DEPLOYING.md)                 | The production stack: required settings, backups and the restore drill, upgrading, and hardening advice                                                 |
-| [PRIVACY.md](docs/PRIVACY.md)                     | What Cameron redacts before the model reads it: links and email addresses, per surface                                                                  |
-| [CHANNELS.md](docs/CHANNELS.md)                   | Email: what Cameron reads and sends, setup, who counts as you, what email never does, where your mail goes                                              |
-| [EMAIL_PROVIDERS.md](docs/EMAIL_PROVIDERS.md)     | Adding an email provider other than Resend: the adapter contract and the tests it must pass                                                             |
-| [OBSERVABILITY.md](docs/OBSERVABILITY.md)         | OpenTelemetry tracing to a self-hosted backend (Phoenix by default), what a trace contains, and swapping backends                                       |
-| [eval/README.md](eval/README.md)                  | The paid, non-deterministic eval suite — never in CI                                                                                                    |
+Everything else is in [`docs/`](docs/). [AGENTS.md](AGENTS.md) holds the conventions for coding
+agents working in this repo.
 
-[AGENTS.md](AGENTS.md) carries the conventions a coding agent needs to work in this repo.
+## Built in public
 
----
-
-## Built on a starter
-
-The foundation Cameron builds on — the chat loop, streaming, persistence, dynamic MCP tool
-loading, human-in-the-loop approvals, and multi-model support — comes from
-[`fullstack-langgraph-nextjs-agent`](https://github.com/agentailor/fullstack-langgraph-nextjs-agent),
-a generic LangGraph.js + Next.js agent starter.
-
-That inherited base is referred to as **v0** throughout these docs. It is not a Cameron release
-and carries no `v0` tag — Cameron's own history starts at `v1`. The starter keeps its job as the
-reusable scaffold; full credit and thanks to it.
-
-Cameron is part of **[Agentailor](https://agentailor.com)**, the hub for developers building AI
-agents. It's the Path 1 flagship — _build it yourself, own every layer_.
-
----
+One tagged release per article, from [`v1`](https://github.com/agentailor/cameron/releases/tag/v1)
+on: **[follow the series](https://blog.agentailor.com/cameron)**. Cameron grew from the
+[`fullstack-langgraph-nextjs-agent`](https://github.com/agentailor/fullstack-langgraph-nextjs-agent)
+starter and is part of **[Agentailor](https://agentailor.com)**.
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a PR:
+Issues and pull requests are welcome. Before opening one, run `pnpm test`, `npx tsc --noEmit` and
+`pnpm format`. New tools ship with their test in the same commit ([TESTING.md](docs/TESTING.md)).
 
-```bash
-pnpm test          # must pass, and must stay free/offline
-npx tsc --noEmit   # must be clean
-pnpm format        # Prettier
-```
-
-New tools ship with their test in the same commit — see [TESTING.md](docs/TESTING.md) for why
-that rule exists.
-
----
-
-## Need help taking this to production?
-
-I help teams design and optimize LangGraph-based AI agents (RAG, memory, latency, architecture).
-If you're building something serious on top of this and want hands-on help,
-[DM me on LinkedIn](https://www.linkedin.com/in/ali-ibrahim-junior/) — happy to jump on a short
-call.
-
----
+Need help taking an agent like this to production?
+[DM me on LinkedIn](https://www.linkedin.com/in/ali-ibrahim-junior/).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
-
-### Acknowledgments
-
-- [`fullstack-langgraph-nextjs-agent`](https://github.com/agentailor/fullstack-langgraph-nextjs-agent) — the starter Cameron's v0 foundation is seeded from
-- [LangChain](https://github.com/langchain-ai) for LangGraph.js
-- [Model Context Protocol](https://modelcontextprotocol.io/) for the tool integration standard
-- [Next.js](https://nextjs.org/) for the framework
-
----
-
-**Follow Cameron as it grows, one release at a time.** →
-[the series](https://blog.agentailor.com/cameron)
+MIT, see [LICENSE](LICENSE). Thanks to [LangChain](https://github.com/langchain-ai) for LangGraph.js,
+the [Model Context Protocol](https://modelcontextprotocol.io/) and [Next.js](https://nextjs.org/).
