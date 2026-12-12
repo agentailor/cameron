@@ -77,18 +77,11 @@ export async function startTasks() {
 export async function startChannels() {
   const { startNotifier } = await import("./lib/channels/notifier");
   const { failInterruptedChannelRuns } = await import("./lib/repositories/taskRepository");
+  const { recoverInterruptedRuns } = await import("./lib/channels/recoverRuns");
   // A channel run runs in this process; one still running at startup lost it (the scheduler
   // recovers task runs only). Not awaited: `register()` holds every request until it returns, so
   // a database that is slow to answer must not keep the server (and /api/health) from serving.
-  // `before` is fixed now, so a run started meanwhile is never failed by it.
-  failInterruptedChannelRuns(
-    new Date(),
-    "Interrupted: Cameron restarted while this run was working.",
-  )
-    .then((failed) => {
-      if (failed > 0) console.warn(`[channels] Marked ${failed} interrupted email run(s) failed.`);
-    })
-    .catch((error) => console.error("[channels] Failing interrupted runs failed:", error));
+  void recoverInterruptedRuns(failInterruptedChannelRuns, new Date());
   startNotifier();
   const { startInbox } = await import("./lib/channels/inbox");
   startInbox();
