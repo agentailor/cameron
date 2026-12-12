@@ -30,6 +30,9 @@ createAgent({
 });
 ```
 
+An optional `classifyError(serverId, error)` says what an error thrown by a tool call means: return
+`"auth_required"` and the model gets the same answer as for a server that needs signing in.
+
 - `types.ts` — catalog entry, server, options + defaults, `McpSession`, `ResolveMcpTool`
 - `catalog.ts` — normalize/hash `tools/list`, summaries, `refreshServerCatalog`
 - `catalogTools.ts` — stand-in tools from the catalog, schemas unchanged

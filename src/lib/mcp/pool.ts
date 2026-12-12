@@ -5,13 +5,13 @@ import {
   type ResolveMcpTool,
   type ServerCatalogEntry,
 } from "@agentailor/mcp-disclosure";
-
-type ClassifyMcpError = (serverId: string, error: unknown) => Promise<"auth_required" | null>;
 import { ConnectError, openSession, recordAuthFailure } from "@/lib/mcp/connector";
 import { isAuthFailure } from "@/lib/mcp/authFailure";
 import { refreshCatalogFromManifest } from "@/lib/mcp/catalog";
 import { redactingTool } from "@/lib/mcp/redactResults";
 import type { MCPServer } from "@/types/mcp";
+
+type ClassifyMcpError = (serverId: string, error: unknown) => Promise<"auth_required" | null>;
 
 // On globalThis so dev hot reload reuses the pool instead of leaking connections (and processes).
 const globalForPool = globalThis as typeof globalThis & { __mcpPool?: McpConnectionPool };
