@@ -17,6 +17,13 @@ import { requireOwner } from "@/lib/auth/requireOwner";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+/** Statuses that say the server has asked for sign-in before. */
+const SIGN_IN_RECORDED = new Set<string>([
+  OAuthStatus.REQUIRED,
+  OAuthStatus.EXPIRED,
+  OAuthStatus.CONNECTED,
+]);
+
 interface CheckOAuthResponse {
   serverId: string;
   requiresAuth: boolean;
@@ -80,7 +87,8 @@ export async function GET(
     ? { requiresAuth: true }
     : await detectOAuthRequirement(serverUrl);
 
-  if (!detection.requiresAuth) {
+  // A refused tool call can have recorded a sign-in need the probe doesn't see: try it anyway.
+  if (!detection.requiresAuth && !SIGN_IN_RECORDED.has(server.oauthStatus ?? "")) {
     await updateServerOAuthStatus(serverId, OAuthStatus.NOT_REQUIRED);
     return NextResponse.json({
       serverId,
@@ -126,12 +134,27 @@ export async function GET(
     });
   } catch (error) {
     console.error("[OAuth API] Error:", error);
+    const reason = error instanceof Error ? error.message : "Failed to generate authorization URL";
+    // It answers the probe and offers no sign-in, so it may use a key instead. Left REQUIRED, it
+    // would stay blocked after the owner fixed the key.
+    if (!detection.requiresAuth && !detection.error) {
+      await updateServerOAuthStatus(serverId, OAuthStatus.NOT_REQUIRED);
+      return NextResponse.json({
+        serverId,
+        requiresAuth: false,
+        connected: false,
+        oauthStatus: OAuthStatus.NOT_REQUIRED,
+        error:
+          "This server refused a tool call, but signing in couldn't start. If it uses a key, " +
+          `check its headers; if it needs your own OAuth client, add one with Edit. (${reason})`,
+      });
+    }
     return NextResponse.json({
       serverId,
       requiresAuth: true,
       connected: false,
       oauthStatus: OAuthStatus.REQUIRED,
-      error: error instanceof Error ? error.message : "Failed to generate authorization URL",
+      error: reason,
     });
   }
 }

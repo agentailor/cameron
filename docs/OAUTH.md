@@ -14,7 +14,7 @@ implemented in Cameron.
 3. If required, the user is redirected to the authorization server
 4. Upon successful authorization, tokens are stored and the server becomes usable
 
-A connection that later fails with a 401 (an `UnauthorizedError` or HTTP 401 anywhere in the
+A connection or a tool call that later fails with a 401 (an `UnauthorizedError` or HTTP 401 anywhere in the
 error's cause chain, `src/lib/mcp/authFailure.ts`) records `REQUIRED` — or `EXPIRED` for a server
 that was `CONNECTED` — and reports `auth_required`, so the page offers Connect again.
 
@@ -110,7 +110,7 @@ Columns on `mcp_server` (`src/lib/database/schema.ts`):
 A server with a pre-registered client skips detection: it is `REQUIRED` until connected. A probe
 can't be relied on for every server — some answer `initialize` and `tools/list` without
 credentials and return 401 only on `tools/call`, so a probe records `NOT_REQUIRED` and Connect
-never shows.
+doesn't show until a call is refused.
 
 Otherwise, on save and again when the user clicks "Connect", the app sends a GET to the MCP
 server (5s timeout). If the server responds with:
@@ -118,7 +118,10 @@ server (5s timeout). If the server responds with:
 - **401 Unauthorized** → OAuth is required; the `WWW-Authenticate` header's `resource_metadata`
   and `scope` are kept for the next step. `realm` is not used as a fallback: it can name the
   authorization server, not the resource metadata.
-- **any other status** → OAuth is not required
+- **any other status** → OAuth is not required, unless the server is already `REQUIRED`,
+  `EXPIRED` or `CONNECTED` (a refused call records it): Connect then tries the sign-in anyway. If
+  that can't start, the status goes back to `NOT_REQUIRED` and the card says why, so a server that
+  uses a key isn't left blocked
 - **no response** → `UNKNOWN`
 
 ### 2. Registration and authorization (the SDK's `auth()`)

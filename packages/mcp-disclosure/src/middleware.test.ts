@@ -6,7 +6,12 @@ import type { ChatResult } from "@langchain/core/outputs";
 import { MemorySaver } from "@langchain/langgraph";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import { z } from "zod";
-import { hiddenToolsHint, mcpServerDisclosureMiddleware, MAX_LOAD_LIMIT } from "./middleware";
+import {
+  hiddenToolsHint,
+  mcpServerDisclosureMiddleware,
+  MAX_LOAD_LIMIT,
+  type DisclosureMiddlewareConfig,
+} from "./middleware";
 import { makeServer } from "./testing";
 import type { DisclosureOptions, DisclosureServer, ResolveMcpTool } from "./types";
 
@@ -85,10 +90,12 @@ function build(
   {
     options = {},
     resolveTool = fakeResolver,
+    classifyError,
     using = servers,
   }: {
     options?: Partial<DisclosureOptions>;
     resolveTool?: ResolveMcpTool;
+    classifyError?: DisclosureMiddlewareConfig["classifyError"];
     using?: DisclosureServer[];
   } = {},
 ) {
@@ -100,7 +107,9 @@ function build(
     tools: [fakeTool("log_expense")],
     systemPrompt: "You are Cameron.",
     checkpointer: new MemorySaver(),
-    middleware: [mcpServerDisclosureMiddleware({ servers: using, resolveTool, options, log })],
+    middleware: [
+      mcpServerDisclosureMiddleware({ servers: using, resolveTool, classifyError, options, log }),
+    ],
   });
   const run = (thread: string, content = "hi") =>
     agent.invoke(
@@ -457,6 +466,40 @@ describe("connecting on demand", () => {
     const result = toolResult(await run("t1"));
     expect(result).toMatchObject({ ok: false, error: "auth_required" });
     expect(result.message).toContain("Connections page");
+  });
+
+  describe("a server that refuses the call itself", () => {
+    const throwing =
+      (error: Error): ResolveMcpTool =>
+      async () => ({
+        ok: true,
+        tool: tool(
+          async () => {
+            throw error;
+          },
+          { name: "notes_search_notes", description: "x", schema: z.object({}) },
+        ),
+      });
+
+    it("answers auth_required when the app classifies the error as a 401", async () => {
+      const classifyError = vi.fn(async () => "auth_required" as const);
+      const { run } = build([{ tools: [["notes_search_notes", {}]] }], {
+        resolveTool: throwing(new Error("Error POSTing to endpoint (HTTP 401)")),
+        classifyError,
+      });
+      const result = toolResult(await run("t1"));
+      expect(result).toMatchObject({ ok: false, error: "auth_required", server: "notes" });
+      expect(result.message).toContain("Connections page");
+      expect(classifyError).toHaveBeenCalledWith(expect.any(String), expect.any(Error));
+    });
+
+    it("leaves any other failure as thrown", async () => {
+      const { run } = build([{ tools: [["notes_search_notes", {}]] }], {
+        resolveTool: throwing(new Error("boom")),
+        classifyError: async () => null,
+      });
+      await expect(run("t1")).rejects.toThrow("boom");
+    });
   });
 
   it("refuses a tool the catalog does not list, without connecting", async () => {
