@@ -540,7 +540,9 @@ database client, no LangChain, no dependencies.
   filters `source_kind = 'task'`** (`listRunning`, `hasOpenRun`, the outbox's
   `listNotifiable`): the scheduler would otherwise recover an email run as a task whose file is
   gone. **So email runs recover themselves**: `startChannels` fails every channel run still
-  `running` from before boot (`failInterruptedChannelRuns`), or it would stay running forever.
+  `running` from before boot (`failInterruptedChannelRuns`, retried until the database
+  answers: `recoverRuns.ts`), or it would stay running forever. Nothing in `register()` waits on the
+  database: Next.js serves no request until it returns.
   The slot index is partial, so `claimRun`'s ON CONFLICT names its predicate. Grants and
   limits follow the source (`grantScopeOf`, `policyForRun`); `/activity` lists email
   runs, and the run page, Home, Activity and `/tasks`' waiting runs label them (`runSource.ts`, `runTitle`); per-task

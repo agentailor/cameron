@@ -1,5 +1,6 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { TimedConnectClient } from "./connectTimeout";
 import * as schema from "./schema";
 
 /**
@@ -15,7 +16,9 @@ const globalForDb = globalThis as unknown as {
   db?: NodePgDatabase<typeof schema>;
 };
 
-const pool = globalForDb.pool || new Pool({ connectionString: process.env.DATABASE_URL });
+const pool =
+  globalForDb.pool ||
+  new Pool({ connectionString: process.env.DATABASE_URL, Client: TimedConnectClient });
 
 export const db = globalForDb.db || drizzle(pool, { schema });
 

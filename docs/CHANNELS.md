@@ -188,7 +188,8 @@ None of these tables is granted to `cameron_analytics`, so `run_sql` can't read 
   (`NEXT_MANUAL_SIG_HANDLE`, set in the Docker image), the scheduler, the inbox and the outbox
   stop together within the same grace period.
 - **A run cut off by a restart** is marked failed at the next start
-  (`failInterruptedChannelRuns`), since email runs run inside the process.
+  (`failInterruptedChannelRuns`), since email runs run inside the process. If the database isn't
+  answering yet, it retries in the background until it does, without delaying startup.
 
 ## Not in v9
 
