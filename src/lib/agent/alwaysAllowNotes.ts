@@ -1,55 +1,86 @@
 import { createMiddleware } from "langchain";
-import { HumanMessage, type BaseMessage } from "@langchain/core/messages";
+import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from "@langchain/core/messages";
 import { getConfig } from "@langchain/langgraph";
 
 /**
- * "Always allow for this task" adds grants in the middle of a run. The gate knows at once; the
- * agent's framing was written when the run started, so without this it would keep believing
- * every write asks first and report them all as approved. The resume passes the tools just
- * granted under this configurable key, and before the model is next called a short message names
- * them.
- *
- * A message of its own, never text added to a tool result: the write recorder, undo and the
- * failure check parse those results as JSON. It comes before the model's next call, so it
- * follows the answers to the paused calls and the thread's order stays valid; it is saved with
- * the thread, so a later resume still shows it, and each tool is named once.
+ * "Always allow for this task" adds grants in the middle of a run, but the run's framing was
+ * written when it started, so the agent must be told. The gate marks the paused message with the
+ * tools granted on it (saved with the thread, so later pauses keep it), and each model request
+ * gets a note after that step's results. The note itself is never saved. See docs/GRANTS.md.
  */
-export const ALWAYS_ALLOW_KEY = "cameron_always_allow_tools";
+export const ALWAYS_ALLOW_KEY = "cameron_always_allow";
 
-export const alwaysAllowNote = (tool: string) =>
-  `[cameron] The owner chose "Always allow" for \`${tool}\` on this task: from now on it runs ` +
-  "without asking. In your report, say which changes you made without asking.";
-
-function toolsFrom(configurable: unknown): readonly string[] {
-  const value = (configurable as Record<string, unknown> | undefined)?.[ALWAYS_ALLOW_KEY];
-  return Array.isArray(value) ? (value as string[]) : [];
+/** What a resume granted, and the calls it decided: they identify the step that paused. */
+export interface AlwaysAllowed {
+  tools: readonly string[];
+  callIds: readonly string[];
 }
 
-function currentTools(runtimeConfigurable: unknown): readonly string[] {
-  const fromRuntime = toolsFrom(runtimeConfigurable);
-  if (fromRuntime.length > 0) return fromRuntime;
+const MARK = "cameron_always_allowed";
+
+export const alwaysAllowNote = (tools: readonly string[]) =>
+  `[cameron] The owner chose "Always allow" on this task for ${tools.map((t) => `\`${t}\``).join(", ")}. ` +
+  "Every later call runs without asking them. In your report, say which changes you made without " +
+  "asking.";
+
+function allowedFrom(configurable: unknown): AlwaysAllowed | undefined {
+  return (configurable as Record<string, AlwaysAllowed | undefined> | undefined)?.[
+    ALWAYS_ALLOW_KEY
+  ];
+}
+
+function currentAllowed(runtime: unknown): AlwaysAllowed | undefined {
+  const fromRuntime = allowedFrom(
+    (runtime as { configurable?: unknown } | undefined)?.configurable,
+  );
+  if (fromRuntime) return fromRuntime;
   try {
-    return toolsFrom(getConfig()?.configurable);
+    return allowedFrom(getConfig()?.configurable);
   } catch {
-    return []; // outside a runnable context
+    return undefined; // outside a runnable context
   }
 }
 
-const textOf = (message: BaseMessage) =>
-  typeof message.content === "string" ? message.content : JSON.stringify(message.content);
+/** The tools this resume granted on this message's calls; none for any other message. */
+export function grantedOnResume(message: AIMessage | undefined, runtime: unknown): string[] {
+  const allowed = currentAllowed(runtime);
+  const calls = message?.tool_calls ?? [];
+  if (!allowed || !calls.some((c) => c.id && allowed.callIds.includes(c.id))) return [];
+  return allowed.tools.filter((tool) => calls.some((c) => c.name === tool));
+}
+
+/** Records the grant on the gate's own update, so it costs no graph step. */
+export function markGranted<T>(update: T, tools: readonly string[]): T {
+  const message = (update as { messages?: BaseMessage[] } | undefined)?.messages?.[0];
+  if (tools.length > 0 && message) {
+    message.additional_kwargs = { ...message.additional_kwargs, [MARK]: [...tools] };
+  }
+  return update;
+}
+
+function withNotes(messages: BaseMessage[]): BaseMessage[] {
+  const out: BaseMessage[] = [];
+  let granted: string[] = [];
+  const flush = () => {
+    if (granted.length > 0) out.push(new HumanMessage(alwaysAllowNote(granted)));
+    granted = [];
+  };
+  for (const message of messages) {
+    // After every result of the marked step, or the calls and their results would be split.
+    if (!ToolMessage.isInstance(message)) flush();
+    out.push(message);
+    const mark = AIMessage.isInstance(message) ? message.additional_kwargs?.[MARK] : undefined;
+    if (Array.isArray(mark)) granted = mark as string[];
+  }
+  flush();
+  return out;
+}
 
 export function alwaysAllowNoteMiddleware() {
   return createMiddleware({
     name: "AlwaysAllowNotes",
-    beforeModel: (state, runtime) => {
-      const tools = currentTools((runtime as { configurable?: unknown } | undefined)?.configurable);
-      if (tools.length === 0) return undefined;
-      const said = (state.messages as BaseMessage[]).map(textOf);
-      const notes = tools
-        .map(alwaysAllowNote)
-        .filter((note) => !said.some((text) => text.includes(note)));
-      if (notes.length === 0) return undefined;
-      return { messages: [new HumanMessage(notes.join("\n\n"))] };
-    },
+    // Not `beforeModel`: that adds a graph step per model call, out of AGENT_RECURSION_LIMIT.
+    wrapModelCall: (request, handler) =>
+      handler({ ...request, messages: withNotes(request.messages) }),
   });
 }

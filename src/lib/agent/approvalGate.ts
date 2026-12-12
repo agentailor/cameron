@@ -1,5 +1,6 @@
 import { AIMessage, type BaseMessage } from "@langchain/core/messages";
 import { createMiddleware, humanInTheLoopMiddleware } from "langchain";
+import { grantedOnResume, markGranted } from "./alwaysAllowNotes";
 import { pausesFor } from "./gatedTools";
 
 const DESCRIPTION_PREFIX = "This action needs your approval";
@@ -29,7 +30,7 @@ function gateFor(names: string[]): Hook {
  * missing from it run unreviewed — such as an MCP tool loaded mid-thread. See docs/MCP_DISCLOSURE.md.
  */
 export function approvalGateMiddleware(options: { preApproved?: readonly string[] } = {}) {
-  const preApproved: ReadonlySet<string> = new Set(options.preApproved ?? []);
+  const grants = options.preApproved ?? [];
   return createMiddleware({
     name: "ApprovalGate",
     afterModel: {
@@ -39,6 +40,10 @@ export function approvalGateMiddleware(options: { preApproved?: readonly string[
         const last = [...messages].reverse().find((m) => AIMessage.isInstance(m)) as
           | AIMessage
           | undefined;
+        // A tool granted on this resume was still gated when the step paused: gate it here too, or
+        // the owner's decisions no longer line up with the calls that asked for them.
+        const justGranted = grantedOnResume(last, runtime);
+        const preApproved = new Set(grants.filter((tool) => !justGranted.includes(tool)));
         const names = [
           ...new Set(
             (last?.tool_calls ?? []).map((c) => c.name).filter((n) => pausesFor(n, preApproved)),
@@ -46,7 +51,7 @@ export function approvalGateMiddleware(options: { preApproved?: readonly string[
         ];
         if (names.length === 0) return;
         // Same names on resume (the node re-runs on the same message), so the interrupt matches.
-        return (await gateFor(names)(state, runtime)) as never;
+        return markGranted(await gateFor(names)(state, runtime), justGranted) as never;
       },
     },
   });

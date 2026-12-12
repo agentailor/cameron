@@ -112,6 +112,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
   // Context editing is innermost, so retries are trimmed too; it never touches the saved thread.
   // Tool failures is outermost, so it catches a throw from any tool or middleware below it.
   // Elicitation notes mark a result whose server request the owner declined.
+  // Always-allow notes tell the agent which tools the owner granted in the middle of its run.
   // Every write is recorded where it returns (chat, task and email runs, memory writes too);
   // outermost, so it sees the final result.
   const recorder =
