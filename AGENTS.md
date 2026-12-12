@@ -412,7 +412,9 @@ LangChain.
   task run's approval card) is the one way a request adds grants mid-run: `alwaysAllow` on the
   resume, refused before the claim unless each tool is an approved, grantable call of this pause
   in a task's run (`alwaysAllowRefusal`), then added to the task's grants and the run's own, so
-  the rest of this run doesn't ask again.
+  the rest of this run doesn't ask again. The gate marks the paused message with the grant, and
+  `alwaysAllowNoteMiddleware` tells the agent in each request (never saved, and in `wrapModelCall`:
+  a `beforeModel` hook would cost every run a graph step per model call).
 - **Off until the owner enables it** (`task_setting`); slots before `enabled_at` never run. Run now
   works either way. `/tasks` lists tasks and runs **waiting for you**; run history is `/activity`.
 - **A run is the same agent and approval gate on a new thread** (`executeTask` in

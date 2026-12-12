@@ -73,7 +73,12 @@ to show it). Many servers don't set it, so the page warns rather than refuses.
   editor could grant has a third button, **Always allow for this task** (`alwaysAllowable` on
   `GET /api/tasks/runs/{id}`: the grantable built-in writes and the tools servers list now). It
   approves the call and grants the tool to the task, **this run included**, so a run logging ten
-  invoices asks once. The resume carries `alwaysAllow` (tool names) beside the decisions;
+  invoices asks once. The agent is told too, so its report says which changes ran without asking
+  (`alwaysAllowNotes.ts`): the gate marks the paused message with the tools just granted, and every
+  model request gets a `[cameron]` note after that step's results. The mark is saved with the
+  thread, so a later pause or a recovery keeps it; the note is not, so it isn't in the transcript.
+  On that resume the gate still treats the tool as gated for the paused step, so the owner's
+  decisions match the calls they were made for. The resume carries `alwaysAllow` (tool names) beside the decisions;
   `alwaysAllowRefusal` refuses the whole resume, before the claim, unless the run is a task's and
   each tool is an approved call of this pause and grantable now (`grantRefusal`). After the claim
   the grant is added beside the task's own (`addGrants`, never a replace) and to the run's

@@ -5,6 +5,7 @@ import * as taskRepo from "@/lib/repositories/taskRepository";
 import type { AppRun } from "@/lib/repositories/taskRepository";
 import * as threadRepo from "@/lib/repositories/threadRepository";
 import * as grantRepo from "@/lib/repositories/toolGrantRepository";
+import { ALWAYS_ALLOW_KEY, type AlwaysAllowed } from "@/lib/agent/alwaysAllowNotes";
 import { ELICITATION_OUTCOMES_KEY } from "@/lib/agent/elicitationNotes";
 import type { ElicitationAction } from "@/lib/mcp/elicitation";
 import { getCheckpointRelease } from "@/lib/agent/memory";
@@ -40,6 +41,7 @@ const deps: ResumeDeps = {
     // `ask_owner` call couldn't resume.
     const runGrants = await grantsForThread(threadId);
     const alwaysAllow = "decisions" in input ? [...new Set(input.alwaysAllow ?? [])] : [];
+    const decidedIds = "decisions" in input ? Object.keys(input.decisions) : [];
     const agent = await ensureAgent({
       preApprovedTools: [...new Set([...runGrants, ...alwaysAllow])],
       recordWrites: {
@@ -107,7 +109,16 @@ const deps: ResumeDeps = {
         await releaseChangeOnResume(threadId, getCheckpointRelease);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await agent.invoke(command as any, {
-          configurable: { thread_id: threadId, [ELICITATION_OUTCOMES_KEY]: outcomes },
+          configurable: {
+            thread_id: threadId,
+            [ELICITATION_OUTCOMES_KEY]: outcomes,
+            ...(alwaysAllow.length > 0 && {
+              [ALWAYS_ALLOW_KEY]: {
+                tools: alwaysAllow,
+                callIds: decidedIds,
+              } satisfies AlwaysAllowed,
+            }),
+          },
           signal: AbortSignal.timeout(timeoutMs ?? DEFAULT_TASK_POLICY.timeoutMs),
           ...(tracingEnabled() ? { callbacks: [new GenAiTracer()] } : {}),
         });
