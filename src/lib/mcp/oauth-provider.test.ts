@@ -206,5 +206,46 @@ describe("ServerOAuthProvider", () => {
       const basic = Buffer.from(`${google.clientId}:${google.clientSecret}`).toString("base64");
       expect(headers.get("authorization")).toBe(`Basic ${basic}`);
     });
+
+    it("names a refused client instead of the missing verifier", async () => {
+      store.verifier = "v";
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const fetchFn = vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("/.well-known/oauth-authorization-server")) {
+          const { origin } = new URL(url);
+          return Response.json({
+            issuer: origin,
+            authorization_endpoint: `${origin}/auth`,
+            token_endpoint: `${origin}/token`,
+            response_types_supported: ["code"],
+            code_challenge_methods_supported: ["S256"],
+          });
+        }
+        if (url.endsWith("/token")) {
+          // As the real repository does: dropping the sign-in drops the verifier.
+          store.verifier = null;
+          return Response.json(
+            {
+              error: "invalid_client",
+              error_description: "The provided client secret is invalid.",
+            },
+            { status: 401 },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      });
+
+      await expect(
+        auth(new ServerOAuthProvider(server), {
+          serverUrl: server.url!,
+          authorizationCode: "code-1",
+          fetchFn: fetchFn as unknown as typeof fetch,
+        }),
+      ).rejects.toThrow("refused the OAuth client");
+      expect(store.cleared).toContain("signin");
+      expect(store.cleared).not.toContain("client");
+      warn.mockRestore();
+    });
   });
 });
