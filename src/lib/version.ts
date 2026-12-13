@@ -4,4 +4,4 @@
  * that `.env` variable picks which image tag `compose.prebuilt.yaml` runs, which can be a commit.
  * Keep this file import-free: the sidebar (client), the health route and the release script read it.
  */
-export const CAMERON_RELEASE = "11.1.0";
+export const CAMERON_RELEASE = "11.1.1";

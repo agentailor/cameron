@@ -164,7 +164,7 @@ describe("permanentFailureOf", () => {
   it("returns running out of steps, and a missing model, as failures not worth retrying", () => {
     expect(permanentFailureOf(named("GraphRecursionError"))).toEqual({
       status: "failed",
-      error: "Ran out of steps (limit 50).",
+      error: "Ran out of steps (limit 200).",
     });
     expect(permanentFailureOf(named("ModelNotConfiguredError", "No model."))).toEqual({
       status: "failed",
