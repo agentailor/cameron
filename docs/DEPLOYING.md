@@ -69,8 +69,8 @@ dev link could reach the production container.
 
 ## Health
 
-`GET /api/health` returns `200 {"ok":true,"version":"11.0.1"}` when the database answers a trivial
-query within two seconds, `503 {"ok":false,"version":"11.0.1"}` otherwise, and nothing else: no
+`GET /api/health` returns `200 {"ok":true,"version":"11.1.0"}` when the database answers a trivial
+query within two seconds, `503 {"ok":false,"version":"11.1.0"}` otherwise, and nothing else: no
 config, no data. `version` is the release the code is (`CAMERON_RELEASE`,
 `src/lib/version.ts`), also shown at the bottom of the sidebar, so you can tell what runs without
 shell access. It is not the `CAMERON_VERSION` in `.env`, which only picks an image tag (it can be
