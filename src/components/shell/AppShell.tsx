@@ -24,7 +24,7 @@ export function AppShell({
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
 
   return (
-    <div className="bg-background flex h-screen overflow-hidden">
+    <div className="bg-background flex h-dvh overflow-hidden">
       <Sidebar isOpen={isSidebarOpen} toggle={toggleSidebar} ownerEmail={ownerEmail}>
         <ThreadList />
       </Sidebar>
