@@ -26,7 +26,8 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, toggle, ownerEmail, children 
 
   return (
     <>
-      {/* Sidebar */}
+      {/* On mobile it overlays the page: an opaque background (--sidebar is translucent in the light
+          theme), and dvh, since 100vh runs under the browser bar and hides the account row. */}
       <motion.div
         initial={false}
         animate={{
@@ -34,7 +35,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, toggle, ownerEmail, children 
           width: isOpen ? 256 : 0,
         }}
         transition={{ duration: 0.3, ease: "easeInOut" }}
-        className={`border-sidebar-border bg-sidebar fixed top-0 left-0 z-30 h-screen overflow-hidden border-r md:sticky ${
+        className={`border-sidebar-border bg-background md:bg-sidebar fixed top-0 left-0 z-30 h-dvh overflow-hidden border-r md:sticky ${
           isOpen ? "flex" : "hidden md:flex"
         }`}
       >
