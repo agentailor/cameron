@@ -72,7 +72,9 @@ export function mergeOAuthClient(
   patch: OAuthClientPatch,
 ): PreregisteredClient {
   const clientSecret =
-    patch.clientSecret === undefined ? existing?.clientSecret : patch.clientSecret || undefined;
+    patch.clientSecret === undefined
+      ? existing?.clientSecret
+      : patch.clientSecret?.trim() || undefined;
   const scope = normalizeScope(patch.scope);
   const params = patch.authorizationParams ?? {};
   return {

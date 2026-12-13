@@ -25,6 +25,8 @@ export class ServerOAuthProvider implements OAuthClientProvider {
   private readonly client: ClientSource;
   /** Set when the SDK asks to send the user to the authorization server. */
   pendingAuthorizationUrl?: URL;
+  /** The authorization server refused the owner's client during this sign-in. */
+  private clientRejected = false;
 
   constructor(server: MCPServer) {
     this.serverId = server.id;
@@ -87,10 +89,18 @@ export class ServerOAuthProvider implements OAuthClientProvider {
   }
 
   async saveCodeVerifier(verifier: string): Promise<void> {
+    this.clientRejected = false;
     await mcpServerRepo.saveCodeVerifier(this.serverId, verifier);
   }
 
   async codeVerifier(): Promise<string> {
+    // The SDK retries once after a refused client, when the verifier is already gone. Name the
+    // refusal: "no verifier" would hide the cause.
+    if (this.clientRejected) {
+      throw new Error(
+        "The authorization server refused the OAuth client. Check this server's client ID and secret, then connect again.",
+      );
+    }
     const verifier = await mcpServerRepo.getCodeVerifier(this.serverId);
     if (!verifier) {
       throw new Error("No code verifier stored");
@@ -103,7 +113,10 @@ export class ServerOAuthProvider implements OAuthClientProvider {
   ): Promise<void> {
     // Discovery results are not cached here, so there is nothing to drop for that scope.
     if (scope === "discovery") return;
-    if (scope === "all" || scope === "client") return this.client.invalidate(scope);
+    if (scope === "all" || scope === "client") {
+      this.clientRejected = this.client.kind === "preregistered";
+      return this.client.invalidate(scope);
+    }
     await mcpServerRepo.clearOAuthCredentials(this.serverId, scope);
   }
 }

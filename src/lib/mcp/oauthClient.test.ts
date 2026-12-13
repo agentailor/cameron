@@ -41,6 +41,12 @@ describe("mergeOAuthClient", () => {
     );
   });
 
+  it("trims a pasted secret", () => {
+    expect(mergeOAuthClient(stored, { clientId: "a", clientSecret: " new\n" }).clientSecret).toBe(
+      "new",
+    );
+  });
+
   it("takes scope and params from the write, not the stored client", () => {
     expect(mergeOAuthClient(stored, { clientId: "a" })).toEqual({
       clientId: "a",

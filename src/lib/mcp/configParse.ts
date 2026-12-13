@@ -137,14 +137,12 @@ const hasOAuthInput = (o: OAuthDraft) =>
 
 function oauthFromDraft(o: OAuthDraft): OAuthClientInput | null {
   if (!o.clientId.trim()) return null;
+  // Trimmed here too, so a field holding only spaces keeps the stored secret.
+  const clientSecret = o.clientSecret.trim();
   return {
     clientId: o.clientId.trim(),
-    ...(o.clientSecret
-      ? { clientSecret: o.clientSecret }
-      : o.removeSecret
-        ? { clientSecret: null }
-        : {}),
-    hasStoredSecret: o.secretStored && !o.removeSecret && !o.clientSecret,
+    ...(clientSecret ? { clientSecret } : o.removeSecret ? { clientSecret: null } : {}),
+    hasStoredSecret: o.secretStored && !o.removeSecret && !clientSecret,
     scope: normalizeScope(o.scope) ?? "",
     authorizationParams: toRecord(o.params),
   };

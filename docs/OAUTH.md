@@ -164,7 +164,8 @@ expects. It:
 When the SDK finds stored credentials rejected it calls `invalidateCredentials(scope)`. Tokens
 and verifier scopes clear their columns (`clearOAuthCredentials`). `client` and `all` go to the
 `ClientSource`: a dynamic one drops its registration (`REQUIRED`); a pre-registered one keeps the
-owner's client and drops only the sign-in. `discovery` is a no-op — nothing is cached.
+owner's client and drops only the sign-in, and the SDK's one retry then fails with an error that
+names the refused client. `discovery` is a no-op — nothing is cached.
 
 Editing a server's client — a different client id, scope or authorization parameter, or adding
 or removing the client — clears the tokens and sets `REQUIRED` (`sameSignIn` in
@@ -310,6 +311,14 @@ under the server's **OAuth client** ([Pre-registered clients](#pre-registered-cl
 
 The redirect URI on the OAuth client doesn't match Cameron's callback URL exactly (scheme, host,
 port, path). Copy it from `/settings/connections`.
+
+### "The authorization server refused the OAuth client"
+
+The client ID or secret saved in Cameron is wrong, disabled or deleted on the authorization
+server, or the client may not use this sign-in. Edit the server, paste the full secret and Connect
+again. Some consoles, Google's included, show a secret in full only when it is created; if you no
+longer have it, add a second one and leave the first enabled while anything else uses it. The
+server's own words are in the logs, after `[mcp-sdk] OAuth "invalid_client"`.
 
 ### "This sign-in is unknown or already used"
 
