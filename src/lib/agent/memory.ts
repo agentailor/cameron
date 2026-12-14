@@ -29,6 +29,7 @@ export function createPostgresMemory(): PostgresSaver {
  * @returns An array of messages associated with the thread.
  */
 export const getHistory = async (threadId: string): Promise<BaseMessage[]> => {
+  await setupCheckpointer();
   const history = await postgresCheckpointer.get({
     configurable: { thread_id: threadId },
   });
@@ -40,6 +41,7 @@ export const getHistory = async (threadId: string): Promise<BaseMessage[]> => {
  * reloaded thread show its approval card without building the agent.
  */
 export const getPendingInterrupts = async (threadId: string): Promise<{ value: unknown }[]> => {
+  await setupCheckpointer();
   const tuple = await postgresCheckpointer.getTuple({ configurable: { thread_id: threadId } });
   return (tuple?.pendingWrites ?? [])
     .filter(([, channel]) => channel === "__interrupt__")
