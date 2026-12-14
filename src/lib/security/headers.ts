@@ -18,6 +18,12 @@ export const HSTS_VALUE = "max-age=63072000";
 /** The Scalar viewer at /api-docs loads its bundle from this CDN (docs/API.md). */
 export const API_DOCS_SCRIPT_HOST = "https://cdn.jsdelivr.net";
 
+/**
+ * An exact version: without one the CDN serves whatever was published last, and the script runs on
+ * Cameron's origin. Bumped by hand; Dependabot doesn't see it (docs/API.md).
+ */
+export const API_DOCS_SCRIPT_URL = `${API_DOCS_SCRIPT_HOST}/npm/@scalar/api-reference@1.87.1/dist/browser/standalone.js`;
+
 export interface CspOptions {
   nonce: string;
   /** `next dev`: React needs eval for its error overlay. */

@@ -97,8 +97,8 @@ upgrade-insecure-requests            (only when CAMERON_APP_URL is https)
   issuer's origin; a provider whose authorization endpoint is on another origin than its issuer
   would be refused (none of the common ones are).
 - **`/api-docs`** (the Scalar viewer, development or `CAMERON_API_DOCS=true`) loads its bundle from
-  `cdn.jsdelivr.net` with the page's nonce, and its styles and fonts from there too; only that page
-  gets those two additions.
+  `cdn.jsdelivr.net`, at an exact version ([API.md](API.md)), with the page's nonce, and its styles and
+  fonts from there too; only that page gets those two additions.
 
 Checked in a browser, in `next dev` and in a production build, with no violation reported on:
 Home, a chat with a chart and SQL tool cards, `/tasks`, a run page, `/settings/connections`, `/settings`,
