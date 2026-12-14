@@ -31,7 +31,7 @@ export const SETTINGS_SECTIONS = [
     id: "connections",
     label: "Connections",
     summary:
-      "MCP servers give Cameron more tools. Cameron asks before running any of them, but only connect servers you trust. Changes apply from the next message.",
+      "The apps and services Cameron can reach. It asks before using any of their tools, so only connect servers you trust. Changes apply from your next message.",
     group: "main",
   },
   {

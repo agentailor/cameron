@@ -843,11 +843,14 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
 ### MCP Server Management
 
 - **`/settings/connections`** (`src/app/(app)/settings/connections/page.tsx`, components in `src/components/connections/`)
-  lists servers and adds/edits them inline — no dialogs. The add form sits behind an
-  `Add server` button ABOVE the list (open by default when nothing is connected), so a growing list
-  never pushes it off-screen; a filter or two-pane layout is deferred until lists actually grow. Named for connections in general, not MCP,
-  so other kinds can join it later. Stored in the DB and read by the agent on every message, so a
-  change applies from the next message with no restart.
+  is a grid of server tiles (icon, name, address, description, state, switch). A server waiting
+  on sign-in is an amber tile with its Sign in button; everything else (tools, privacy, sign-in
+  and setup, edit, remove) is on its own page, `/settings/connections/[id]` (`ServerDetail`).
+  Adding is `/settings/connections/new` (`AddConnection`): one server opens its page, a batch
+  returns to the grid. The callback URL and the stdio notice sit in a "For developers" fold.
+  A tile's state comes from the pure `serverView.ts` (`stateOf`). Named for connections in
+  general, not MCP, so other kinds can join it later. Stored in the DB and read by the agent on
+  every message, so a change applies from the next message with no restart.
 - **The form and the JSON are two views of one draft.** All conversion lives in the pure
   `src/lib/mcp/configParse.ts` (tested beside it): it reads the `mcpServers` / VS Code `servers`
   block, a bare map, a single object or a `"name": {…}` fragment, infers the transport when
