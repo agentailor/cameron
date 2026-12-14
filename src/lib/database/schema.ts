@@ -87,6 +87,30 @@ export const mcpServers = pgTable(
   ],
 );
 
+// What a server says about itself when Cameron connects (title, description, website) and the
+// icon found for it, for the Connections page. See docs/MCP_IDENTITY.md. Not granted to
+// cameron_analytics; deleting a server cascades to its row.
+export const mcpServerIdentity = pgTable("mcp_server_identity", {
+  serverId: text("server_id")
+    .primaryKey()
+    .notNull()
+    .references(() => mcpServers.id, { onDelete: "cascade" }),
+  title: text("title"),
+  description: text("description"),
+  websiteUrl: text("website_url"),
+  version: text("version"),
+  // Fingerprint of what the server sent plus its URL or command: unchanged means nothing to do.
+  infoHash: text("info_hash").notNull(),
+  // The icon's verified type and bytes (base64, at most 64 KB decoded), or null when none found.
+  iconType: text("icon_type"),
+  iconData: text("icon_data"),
+  // "server" (declared in its serverInfo) or "favicon" (its site's own icon).
+  iconSource: text("icon_source"),
+  // When an icon was last looked for, so a server without one isn't fetched on every connect.
+  iconCheckedAt: timestamp("icon_checked_at", { precision: 3, mode: "string" }).notNull(),
+  updatedAt: timestamp("updated_at", { precision: 3, mode: "string" }).notNull(),
+});
+
 // Cached `tools/list` per server, so the agent can describe a server without connecting to it.
 // See docs/MCP_DISCLOSURE.md.
 export const mcpServerCatalog = pgTable("mcp_server_catalog", {

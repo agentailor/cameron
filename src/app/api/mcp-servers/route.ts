@@ -11,7 +11,8 @@ import {
 } from "@/lib/mcp/oauthClient";
 import { mcpPool } from "@/lib/mcp/pool";
 import { toPublicServer } from "@/lib/mcp/publicServer";
-import { MCPServerType } from "@/types/mcp";
+import * as identityRepo from "@/lib/repositories/mcpServerIdentityRepository";
+import { MCPServerType, type MCPServer } from "@/types/mcp";
 import { OAuthClientBody, UpdateMCPServerBody } from "./schema";
 import { SecretDecryptError, SecretKeyError } from "@/lib/crypto/secretBox";
 import { requireOwner } from "@/lib/auth/requireOwner";
@@ -33,6 +34,11 @@ function secretError(error: unknown): NextResponse | null {
   return null;
 }
 
+/** The server as the browser sees it, with what it says about itself (its icon, its title). */
+async function withIdentity(server: MCPServer) {
+  return toPublicServer(server, await identityRepo.get(server.id));
+}
+
 type ClientRead =
   { ok: true; value: OAuthClientPatch | null | undefined } | { ok: false; error: string };
 
@@ -52,7 +58,10 @@ export async function GET() {
   if (!access.ok) return access.response;
   try {
     const servers = await mcpServerRepo.list();
-    return NextResponse.json(servers.map(toPublicServer));
+    const identities = new Map(
+      (await identityRepo.listByServerIds(servers.map((s) => s.id))).map((i) => [i.serverId, i]),
+    );
+    return NextResponse.json(servers.map((s) => toPublicServer(s, identities.get(s.id))));
   } catch (error) {
     console.error("Error fetching MCP servers:", error);
     return (
@@ -203,7 +212,7 @@ export async function PATCH(request: Request) {
       after(() => refreshCatalogQuietly(server.id));
     }
 
-    return NextResponse.json(toPublicServer(server));
+    return NextResponse.json(await withIdentity(server));
   } catch (error) {
     console.error("Error updating MCP server:", error);
     if (error instanceof ConflictError) {

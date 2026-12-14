@@ -204,6 +204,13 @@
       "when": 1796570393190,
       "tag": "0028_activity_index",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797276602234,
+      "tag": "0029_mcp_server_identity",
+      "breakpoints": true
     }
   ]
 }

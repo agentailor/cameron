@@ -19,6 +19,7 @@ export default defineConfig({
     "thread",
     "mcp_server",
     "mcp_server_catalog",
+    "mcp_server_identity",
     "category",
     "transaction",
     "config",

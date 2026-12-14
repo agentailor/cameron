@@ -5,6 +5,7 @@ const adapter = vi.hoisted(() => vi.fn());
 vi.mock("@langchain/mcp-adapters", () => ({ MCPAdapter: adapter }));
 vi.mock("@/lib/mcp/oauth-provider", () => ({ ServerOAuthProvider: class {} }));
 vi.mock("@/lib/repositories/mcpServerRepository", () => ({ setOAuthStatus: vi.fn() }));
+vi.mock("@/lib/mcp/recordIdentity", () => ({ recordServerIdentity: vi.fn() }));
 
 import { ConnectError, openSession } from "./connector";
 

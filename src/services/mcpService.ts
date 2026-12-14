@@ -22,6 +22,12 @@ export interface MCPServerView {
   oauthClient: PublicOAuthClient | null;
   redactLinks: boolean;
   redactEmails: boolean;
+  /** What the server says about itself once connected (untrusted, cleaned server-side). */
+  serverTitle: string | null;
+  serverDescription: string | null;
+  websiteUrl: string | null;
+  /** Cameron's own URL for the server's icon, or null when none was found. */
+  iconUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }

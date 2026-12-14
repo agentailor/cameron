@@ -1,4 +1,5 @@
 import type { MCPServer, MCPServerType } from "@/types/mcp";
+import type { ServerIdentity } from "@/lib/repositories/mcpServerIdentityRepository";
 import { toPublicOAuthClient, type PublicOAuthClient } from "./oauthClient";
 
 /**
@@ -24,11 +25,25 @@ export interface PublicMCPServer {
   oauthClient: PublicOAuthClient | null;
   redactLinks: boolean;
   redactEmails: boolean;
+  /** What the server says about itself (untrusted, cleaned): null until it has connected. */
+  serverTitle: string | null;
+  serverDescription: string | null;
+  websiteUrl: string | null;
+  /** Cameron's own URL for the server's icon, versioned so a new icon isn't cached; or null. */
+  iconUrl: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
-export function toPublicServer(server: MCPServer): PublicMCPServer {
+type IdentityView = Pick<
+  ServerIdentity,
+  "title" | "description" | "websiteUrl" | "iconType" | "updatedAt"
+>;
+
+export function toPublicServer(
+  server: MCPServer,
+  identity: IdentityView | null = null,
+): PublicMCPServer {
   return {
     id: server.id,
     name: server.name,
@@ -45,6 +60,12 @@ export function toPublicServer(server: MCPServer): PublicMCPServer {
     oauthClient: toPublicOAuthClient(server.oauthClient),
     redactLinks: server.redactLinks,
     redactEmails: server.redactEmails,
+    serverTitle: identity?.title ?? null,
+    serverDescription: identity?.description ?? null,
+    websiteUrl: identity?.websiteUrl ?? null,
+    iconUrl: identity?.iconType
+      ? `/api/mcp-servers/${encodeURIComponent(server.id)}/icon?v=${identity.updatedAt.getTime()}`
+      : null,
     createdAt: server.createdAt,
     updatedAt: server.updatedAt,
   };

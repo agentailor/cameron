@@ -24,6 +24,20 @@ export const API_DOCS_SCRIPT_HOST = "https://cdn.jsdelivr.net";
  */
 export const API_DOCS_SCRIPT_URL = `${API_DOCS_SCRIPT_HOST}/npm/@scalar/api-reference@1.87.1/dist/browser/standalone.js`;
 
+/**
+ * The policy for a response that is a stored file, not a page: an upload (`/api/files/<key>`)
+ * or a server's icon (`/api/mcp-servers/<id>/icon`). Their bytes come from someone else (a
+ * receipt, an MCP server's SVG), so opened in a tab nothing in them runs or loads. The routes
+ * set it too, but the proxy's header is the one that reaches the browser.
+ */
+export const STORED_FILE_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
+const STORED_FILE_PATHS = [/^\/api\/files\/[^/]+$/, /^\/api\/mcp-servers\/[^/]+\/icon$/];
+
+export function servesStoredFile(pathname: string): boolean {
+  return STORED_FILE_PATHS.some((path) => path.test(pathname));
+}
+
 export interface CspOptions {
   nonce: string;
   /** `next dev`: React needs eval for its error overlay. */

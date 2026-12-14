@@ -2,6 +2,7 @@ import { MCPAdapter } from "@langchain/mcp-adapters";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import type { McpSession, ServerManifest } from "@agentailor/mcp-disclosure";
 import { isAuthFailure } from "@/lib/mcp/authFailure";
+import { recordServerIdentity } from "@/lib/mcp/recordIdentity";
 import { ServerOAuthProvider } from "@/lib/mcp/oauth-provider";
 import * as mcpServerRepo from "@/lib/repositories/mcpServerRepository";
 import { OAuthStatus } from "@/lib/mcp/oauth-status";
@@ -89,6 +90,8 @@ export async function openSession(server: MCPServer): Promise<McpSession> {
     const loaded = await withTimeout(client.listTools());
     const sdk = await client.getClient(server.name);
     if (!sdk) throw new ConnectError("connect_failed", "Server did not connect.");
+    // Its title, description and icon, for the Connections page. Detached: never delays this.
+    void recordServerIdentity(server, sdk.getServerVersion());
 
     const tools = new Map<string, StructuredToolInterface>(loaded.map((t) => [t.name, t]));
     const closeListeners: (() => void)[] = [];
