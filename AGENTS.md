@@ -837,6 +837,8 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
   holding the messages. `DELETE /api/agent/threads` calls `deleteThreadCheckpoints(id)`
   (`src/lib/agent/memory.ts`) before `threadRepo.remove(id)`; any new deletion path must clear both,
   or the messages are orphaned. `setupCheckpointer()` in the same file is the shared setup guard.
+  **Every function there awaits it before touching the checkpointer, reads included**: an upgrade can
+  add a column its reads select, and only `setup()` adds it (`memory.test.ts`).
 
 ### MCP Server Management
 
