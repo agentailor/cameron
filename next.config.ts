@@ -5,6 +5,9 @@ import { FIXED_SECURITY_HEADERS } from "./src/lib/security/headers";
 const nextConfig: NextConfig = {
   // The floating dev badge overlaps the chat composer at the bottom of the viewport.
   devIndicators: false,
+  // Keeps `next dev` from adding upgrade instructions for coding agents to AGENTS.md; Dependabot
+  // handles Next upgrades.
+  experimental: { agentUpgrade: false },
   // Workspace packages ship TypeScript source, not a build.
   transpilePackages: [
     "@agentailor/mcp-disclosure",
