@@ -6,14 +6,22 @@ import { useRef } from "react";
 import { ChevronLeft } from "lucide-react";
 import { useMCPServers } from "@/hooks/useMCPServers";
 import { monoLabel } from "@/components/ui/panel";
+import { CallbackUrl } from "./CallbackUrl";
 import { ServerForm } from "./ServerForm";
 import { serverHref } from "./serverView";
 
 /**
  * Adding a server: the same form and JSON paste as before, on its own page. One server added
- * opens its page (where its tools and sign-in are); a pasted batch returns to the grid.
+ * opens its page (where its tools and sign-in are); a pasted batch returns to the grid. The OAuth
+ * callback URL is always shown above the form, since a client must be registered with it first.
  */
-export function AddConnection({ callbackUrl }: { callbackUrl: string | null }) {
+export function AddConnection({
+  callbackUrl,
+  callbackProblem,
+}: {
+  callbackUrl: string | null;
+  callbackProblem?: string;
+}) {
   const router = useRouter();
   const { servers, create } = useMCPServers();
   const names = servers?.map((s) => s.name) ?? [];
@@ -40,6 +48,17 @@ export function AddConnection({ callbackUrl }: { callbackUrl: string | null }) {
           </p>
         </header>
       </div>
+
+      <section className="flex flex-col gap-2">
+        <h2 className={`text-muted-foreground m-0 ${monoLabel}`}>OAuth callback URL</h2>
+        <p className="text-muted-foreground m-0 max-w-prose text-xs leading-relaxed">
+          If the server needs an OAuth client you create yourself, register this URL as its redirect
+          URI first.
+        </p>
+        <div className="max-w-2xl">
+          <CallbackUrl url={callbackUrl} problem={callbackProblem} />
+        </div>
+      </section>
 
       <section className="flex flex-col gap-3">
         <h2 className={`text-muted-foreground m-0 ${monoLabel}`}>Your own server</h2>

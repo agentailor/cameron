@@ -7,5 +7,10 @@ export const dynamic = "force-dynamic";
 export default async function AddConnectionPage() {
   await requireOwnerPage();
   const appUrl = readAppUrl();
-  return <AddConnection callbackUrl={"url" in appUrl ? oauthCallbackUrl() : null} />;
+  return (
+    <AddConnection
+      callbackUrl={"url" in appUrl ? oauthCallbackUrl() : null}
+      callbackProblem={"problem" in appUrl ? appUrl.problem : undefined}
+    />
+  );
 }
