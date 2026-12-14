@@ -5,8 +5,10 @@ import { readAppUrl } from "@/lib/config/app-url";
 import {
   FIXED_SECURITY_HEADERS,
   HSTS_VALUE,
+  STORED_FILE_CSP,
   contentSecurityPolicy,
   newNonce,
+  servesStoredFile,
 } from "@/lib/security/headers";
 import { CROSS_ORIGIN_REFUSED, checkSameOrigin, needsSameOrigin } from "@/lib/security/sameOrigin";
 
@@ -64,13 +66,15 @@ export function proxy(request: NextRequest) {
   const https = origin?.startsWith("https:") ?? false;
   const nonce = newNonce();
   const issuer = readSignInConfig(process.env)?.issuer.origin;
-  const csp = contentSecurityPolicy({
-    nonce,
-    dev: process.env.NODE_ENV === "development",
-    https,
-    formTargets: issuer ? [issuer] : [],
-    apiDocs: pathname === "/api-docs",
-  });
+  const csp = servesStoredFile(pathname)
+    ? STORED_FILE_CSP
+    : contentSecurityPolicy({
+        nonce,
+        dev: process.env.NODE_ENV === "development",
+        https,
+        formTargets: issuer ? [issuer] : [],
+        apiDocs: pathname === "/api-docs",
+      });
   const done = (response: NextResponse) => secure(response, csp, https);
 
   if (

@@ -54,6 +54,18 @@ export const MCPServerResponse = z
     redactEmails: z
       .boolean()
       .openapi({ description: "Email addresses removed from this server's results" }),
+    serverTitle: z.string().nullable().openapi({
+      description: "The display title the server gives itself when Cameron connects (untrusted)",
+    }),
+    serverDescription: z
+      .string()
+      .nullable()
+      .openapi({ description: "The server's own description of itself (untrusted)" }),
+    websiteUrl: z.string().nullable().openapi({ description: "The server's website, https only" }),
+    iconUrl: z.string().nullable().openapi({
+      description: "Where Cameron serves the server's icon (GET /api/mcp-servers/{id}/icon)",
+      example: "/api/mcp-servers/7f1c…/icon?v=1765740000000",
+    }),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   })

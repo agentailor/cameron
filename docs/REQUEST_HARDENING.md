@@ -80,6 +80,11 @@ frame-ancestors 'none';
 upgrade-insecure-requests            (only when CAMERON_APP_URL is https)
 ```
 
+- **A stored file gets its own policy**: `default-src 'none'; style-src 'unsafe-inline'; sandbox`
+  for an upload (`/api/files/<key>`) and a server's icon (`/api/mcp-servers/<id>/icon`)
+  (`servesStoredFile`, `STORED_FILE_CSP`). Their bytes come from someone else (a receipt, an MCP
+  server's SVG); opened in a tab, nothing in them runs or loads. The routes set it too, but the
+  proxy's header is the one that reaches the browser, so the proxy picks it by path.
 - **Scripts run by nonce.** The proxy makes a fresh nonce per request and puts the policy on the
   request too; Next.js reads it there and stamps the nonce on its own scripts. A nonce only
   works on a page rendered per request, so the root layout calls `connection()`: every page,

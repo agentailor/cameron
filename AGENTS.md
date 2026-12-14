@@ -870,6 +870,12 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
   spawning a process), so nothing connects on page load and no tool count is stored — a stored count
   goes stale while looking current. Failures are typed (`auth_required`, `invalid_config`, `timeout`,
   `connect_failed`), never an empty list.
+- **A server's own title and icon** ([docs/MCP_IDENTITY.md](docs/MCP_IDENTITY.md)): after every
+  connect, `openSession` hands the server's `serverInfo` to `recordServerIdentity`, detached. It
+  saves the cleaned title/description/website and an icon (declared icons, else the site's own
+  favicon) in `mcp_server_identity` (migration `0029`), fetched https-only on the server's own
+  site and checked to be an image. Served by `GET /api/mcp-servers/{id}/icon` under the
+  stored-file CSP (the proxy picks it by path, `servesStoredFile`); the API gives `iconUrl`.
 - **A server's results can be redacted** before the model reads them, per server (links and/or
   email addresses, both off by default; `mcp_server.redact_links` / `redact_emails`, migration
   `0022`, checkboxes on its card): `createToolResolver` (`pool.ts`) wraps the resolved tool in

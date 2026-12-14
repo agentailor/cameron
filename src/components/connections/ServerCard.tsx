@@ -12,6 +12,7 @@ import {
   type ServerRedaction,
 } from "@/services/mcpService";
 import { ServerForm } from "./ServerForm";
+import { ServerIcon } from "./ServerIcon";
 import { ServerTools } from "./ServerTools";
 import { chip, iconButton, secondaryButton } from "./styles";
 
@@ -91,9 +92,22 @@ export function ServerCard({
   return (
     <li className="border-border rounded-lg border bg-white">
       <div className="flex items-center gap-3 px-4 pt-3.5">
+        <ServerIcon
+          iconUrl={server.iconUrl}
+          label={server.serverTitle ?? server.name}
+          size={28}
+          muted={!server.enabled}
+        />
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {server.serverTitle && (
+            <span
+              className={`text-sm font-medium ${server.enabled ? "text-foreground" : "text-muted-foreground"}`}
+            >
+              {server.serverTitle}
+            </span>
+          )}
           <span
-            className={`font-mono text-sm font-medium ${server.enabled ? "text-foreground" : "text-muted-foreground"}`}
+            className={`font-mono text-sm ${server.serverTitle ? "text-muted-foreground" : "font-medium"} ${server.enabled ? "" : "text-muted-foreground"}`}
           >
             {server.name}
           </span>

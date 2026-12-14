@@ -50,3 +50,30 @@ describe("toPublicServer", () => {
     expect(JSON.stringify(toPublicServer(extended))).not.toContain("NEW");
   });
 });
+
+describe("toPublicServer with what the server says about itself", () => {
+  it("adds the title and a versioned icon URL on Cameron's own origin", () => {
+    const view = toPublicServer(server, {
+      title: "Gmail",
+      description: "Mail",
+      websiteUrl: "https://mail.google.com/",
+      iconType: "image/png",
+      updatedAt: new Date(1000),
+    });
+    expect(view.serverTitle).toBe("Gmail");
+    expect(view.iconUrl).toBe("/api/mcp-servers/s1/icon?v=1000");
+  });
+
+  it("has no icon URL without an icon, or before the server connected", () => {
+    expect(toPublicServer(server).iconUrl).toBeNull();
+    expect(
+      toPublicServer(server, {
+        title: null,
+        description: null,
+        websiteUrl: null,
+        iconType: null,
+        updatedAt: new Date(0),
+      }).iconUrl,
+    ).toBeNull();
+  });
+});

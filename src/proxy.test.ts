@@ -210,6 +210,18 @@ describe("proxy: security headers", () => {
     expect(proxy(send("/sign-in")).headers.get("strict-transport-security")).toBeNull();
   });
 
+  it("sandboxes stored files (uploads, server icons) instead of the page policy", () => {
+    withEnv({ ...SIGN_IN, NODE_ENV: "production" });
+    for (const path of [`/api/files/${UPLOAD}.png`, "/api/mcp-servers/s1/icon"]) {
+      const csp = proxy(send(path, { headers: { cookie: SESSION } })).headers.get(
+        "content-security-policy",
+      );
+      expect(csp, path).toBe("default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    }
+    const page = proxy(send("/api/mcp-servers", { headers: { cookie: SESSION } }));
+    expect(page.headers.get("content-security-policy")).toContain("'nonce-");
+  });
+
   it("puts the headers on its own refusals and redirects", () => {
     withEnv({ ...SIGN_IN, NODE_ENV: "production" });
     for (const res of [proxy(send("/api/home")), proxy(send("/tasks"))]) {
