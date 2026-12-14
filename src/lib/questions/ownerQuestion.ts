@@ -41,9 +41,7 @@ export interface OwnerQuestion {
 }
 
 export type OwnerAnswer =
-  | { action: "answer"; choice: string }
-  | { action: "answer"; text: string }
-  | { action: "decline" };
+  { action: "answer"; choice: string } | { action: "answer"; text: string } | { action: "decline" };
 
 /** A question a run is paused on. */
 export interface PendingQuestion {

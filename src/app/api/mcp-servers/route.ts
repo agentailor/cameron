@@ -34,8 +34,7 @@ function secretError(error: unknown): NextResponse | null {
 }
 
 type ClientRead =
-  | { ok: true; value: OAuthClientPatch | null | undefined }
-  | { ok: false; error: string };
+  { ok: true; value: OAuthClientPatch | null | undefined } | { ok: false; error: string };
 
 /** Validates an `oauthClient` body field: undefined leaves it, null removes it. */
 function readOAuthClient(raw: unknown): ClientRead {

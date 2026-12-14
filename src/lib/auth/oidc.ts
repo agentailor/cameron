@@ -114,8 +114,7 @@ export async function finishSignIn(
 }
 
 export type CallbackFailure =
-  | { kind: "refused"; reason: "invalid_token" }
-  | { kind: "failed"; error: string };
+  { kind: "refused"; reason: "invalid_token" } | { kind: "failed"; error: string };
 
 /** The library's codes for a token response or ID token that didn't validate. */
 const TOKEN_REJECTED = new Set([

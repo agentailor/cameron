@@ -69,7 +69,7 @@ function slotsOf(task: OwnTaskRow, weeks: number): Slot[] {
   });
   const end = Date.now() + weeks * 7 * 86_400_000;
   const slots: Slot[] = [];
-  for (let at = nextSlot(task.schedule, { now: new Date(), timezone: zone }); +at < end; ) {
+  for (let at = nextSlot(task.schedule, { now: new Date(), timezone: zone }); +at < end;) {
     const parts = Object.fromEntries(fmt.formatToParts(at).map((p) => [p.type, p.value]));
     slots.push({
       weekday: parts.weekday,

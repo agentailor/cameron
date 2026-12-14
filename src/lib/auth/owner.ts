@@ -1,8 +1,7 @@
 /** Who may sign in: an ID token's verified email, listed in CAMERON_OWNERS. docs/SIGN_IN.md. */
 
 export type OwnerMatch =
-  | { ok: true; email: string }
-  | { ok: false; reason: "not_owner" | "email_unverified" };
+  { ok: true; email: string } | { ok: false; reason: "not_owner" | "email_unverified" };
 
 /**
  * Verification is checked before the list, so the refusal reason never depends on whether an

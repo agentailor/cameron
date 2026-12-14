@@ -27,8 +27,7 @@ export function readPendingQuestions(interrupts: RawInterrupt[]): PendingQuestio
 }
 
 export type ResolvedQuestionAnswers =
-  | { ok: true; resume: Record<string, OwnerAnswer> }
-  | { ok: false; error: string };
+  { ok: true; resume: Record<string, OwnerAnswer> } | { ok: false; error: string };
 
 export function resolveQuestionAnswers(input: {
   pending: PendingQuestion[];

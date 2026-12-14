@@ -291,8 +291,7 @@ function decide(batch: Awaited<ReturnType<typeof pausedOn>>, decision: "allow" |
 
 const toolAnswer = (out: { messages: BaseMessage[] }, id: string) =>
   out.messages.find((m) => ToolMessage.isInstance(m) && m.tool_call_id === id) as
-    | ToolMessage
-    | undefined;
+    ToolMessage | undefined;
 
 beforeEach(() => {
   ran.length = 0;

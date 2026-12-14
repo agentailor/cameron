@@ -32,8 +32,7 @@ export interface TaskProblem {
 }
 
 export type TaskValidation =
-  | { ok: true; task: TaskDefinition }
-  | { ok: false; problems: TaskProblem[] };
+  { ok: true; task: TaskDefinition } | { ok: false; problems: TaskProblem[] };
 
 /** `tools`: a list of tool names, deduplicated. Absent is an empty list. */
 function toolList(value: unknown): string[] | string {

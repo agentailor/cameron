@@ -21,8 +21,7 @@ export interface CreateMemoryInput {
 
 /** A duplicate title is an expected outcome, not an error: the caller replaces `existing`. */
 export type CreateMemoryResult =
-  | { ok: true; memory: Memory }
-  | { ok: false; reason: "duplicate_title"; existing: Memory };
+  { ok: true; memory: Memory } | { ok: false; reason: "duplicate_title"; existing: Memory };
 
 export type UpdateMemoryResult =
   | { ok: true; memory: Memory }

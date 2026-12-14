@@ -111,8 +111,7 @@ export interface AskedQuestion {
  * for a case where the answer is the point (a decline).
  */
 export type QuestionPolicy =
-  | "simulated"
-  | { label: string; answer: (question: OwnerQuestion) => OwnerAnswer };
+  "simulated" | { label: string; answer: (question: OwnerQuestion) => OwnerAnswer };
 
 /**
  * How a case answers the approval gate. A per-call policy decides each paused call on its own,
@@ -120,9 +119,7 @@ export type QuestionPolicy =
  * deny with a reason (`{ decision: "deny", reason }`), as the card's optional note does.
  */
 export type ApprovalPolicy =
-  | "allow"
-  | "deny"
-  | { label: string; decide: (call: ToolCall) => DecisionInput };
+  "allow" | "deny" | { label: string; decide: (call: ToolCall) => DecisionInput };
 
 /**
  * Why a run produced no gradeable evidence.

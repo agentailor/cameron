@@ -15,8 +15,7 @@ export const MAX_EMAIL_ATTACHMENTS = 3;
 const READABLE = new Set(["image/png", "image/jpeg", "image/jpg", "application/pdf"]);
 
 export type AttachmentVerdict =
-  | { keep: true; contentType: string; ext: string }
-  | { keep: false; reason: string };
+  { keep: true; contentType: string; ext: string } | { keep: false; reason: string };
 
 /**
  * Whether an attachment is read: a PDF or an image within the upload limits, from a message the

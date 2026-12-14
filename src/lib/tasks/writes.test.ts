@@ -3,9 +3,7 @@ import { describeWrite, toWriteRecordView, undoWrite, type UndoDeps } from "./wr
 import type { MemorySnapshot, WriteRecord } from "@/types/writeRecord";
 
 type MemoryRestore =
-  | { status: "restored" }
-  | { status: "title_taken"; title: string }
-  | { status: "already_exists" };
+  { status: "restored" } | { status: "title_taken"; title: string } | { status: "already_exists" };
 
 const target = { id: "txn-1", version: "2026-11-29 10:00:00.000" };
 

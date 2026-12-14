@@ -38,8 +38,7 @@ export function approvalGateMiddleware(options: { preApproved?: readonly string[
       hook: async (state, runtime) => {
         const messages = (state as { messages?: BaseMessage[] }).messages ?? [];
         const last = [...messages].reverse().find((m) => AIMessage.isInstance(m)) as
-          | AIMessage
-          | undefined;
+          AIMessage | undefined;
         // A tool granted on this resume was still gated when the step paused: gate it here too, or
         // the owner's decisions no longer line up with the calls that asked for them.
         const justGranted = grantedOnResume(last, runtime);
