@@ -4,11 +4,11 @@ import type { Serialized } from "@langchain/core/load/serializable";
 import { Command, GraphInterrupt } from "@langchain/langgraph";
 import { SpanStatusCode } from "@opentelemetry/api";
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
+  TracerProvider,
   type ReadableSpan,
-} from "@opentelemetry/sdk-trace-base";
+} from "@opentelemetry/sdk-trace";
 import { GenAiTracer } from "./genAiTracer";
 import { toSemconvToolDefinitions } from "./messages";
 
@@ -24,7 +24,7 @@ const CONTENT_KEYS = [
 
 function setup(captureContent = false) {
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+  const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] });
   const tracer = new GenAiTracer({ tracer: provider.getTracer("test"), captureContent });
   const spans = () => exporter.getFinishedSpans();
   const byName = (name: string) => spans().find((s) => s.name === name) as ReadableSpan;
