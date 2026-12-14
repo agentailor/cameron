@@ -5,12 +5,7 @@
  */
 
 export type VerifiedType =
-  | "image/png"
-  | "image/jpeg"
-  | "application/pdf"
-  | "text/markdown"
-  | "text/plain"
-  | "text/csv";
+  "image/png" | "image/jpeg" | "application/pdf" | "text/markdown" | "text/plain" | "text/csv";
 
 /** The extension a stored key gets for each verified type. */
 export const EXTENSION_OF: Record<VerifiedType, string> = {

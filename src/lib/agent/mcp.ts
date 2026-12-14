@@ -2,15 +2,10 @@ import { ConnectError, openSession } from "@/lib/mcp/connector";
 import type { MCPServer, MCPTool } from "@/types/mcp";
 
 export type ServerToolsError =
-  | "auth_required"
-  | "invalid_config"
-  | "timeout"
-  | "connect_failed"
-  | "stdio_disabled";
+  "auth_required" | "invalid_config" | "timeout" | "connect_failed" | "stdio_disabled";
 
 export type ServerToolsResult =
-  | { ok: true; tools: MCPTool[] }
-  | { ok: false; error: ServerToolsError; message: string };
+  { ok: true; tools: MCPTool[] } | { ok: false; error: ServerToolsError; message: string };
 
 /**
  * Connects to ONE server (enabled or not) and lists its tools, then closes the connection.

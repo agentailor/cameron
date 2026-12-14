@@ -51,9 +51,7 @@ export interface TaskRun {
 
 /** What an executor reports when it returns. */
 export type ExecutionOutcome =
-  | { status: "done" }
-  | { status: "paused"; reason: string }
-  | { status: "failed"; error: string };
+  { status: "done" } | { status: "paused"; reason: string } | { status: "failed"; error: string };
 
 /** A change the app records later, e.g. after a paused run is resumed in a chat. */
 export type RunUpdate = { status: "running" } | ExecutionOutcome;

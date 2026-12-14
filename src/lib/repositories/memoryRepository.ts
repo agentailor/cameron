@@ -120,9 +120,7 @@ export async function removeMany(ids: string[]): Promise<Pick<Memory, "id" | "ti
 }
 
 export type RestoreMemoriesResult =
-  | { status: "restored" }
-  | { status: "title_taken"; title: string }
-  | { status: "already_exists" };
+  { status: "restored" } | { status: "title_taken"; title: string } | { status: "already_exists" };
 
 /**
  * Put deleted memories back as they were (id, text, dates), all or none. Refused, writing

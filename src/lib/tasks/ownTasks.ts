@@ -21,8 +21,7 @@ const builtInNameMessage = (name: string) =>
   `"${name}" is a built-in task: it can't be changed, and a new task needs another name.`;
 
 export type OwnTaskCheck =
-  | { ok: true; task: TaskDefinition }
-  | { ok: false; problems: OwnTaskProblem[] };
+  { ok: true; task: TaskDefinition } | { ok: false; problems: OwnTaskProblem[] };
 
 /**
  * Whether a draft can be stored as a new task: valid (`validateTask`), a name no built-in task

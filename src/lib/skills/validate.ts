@@ -31,8 +31,7 @@ function unquote(raw: string): string {
 }
 
 export type FrontmatterResult =
-  | { ok: true; frontmatter: Record<string, string>; body: string }
-  | { ok: false; error: string };
+  { ok: true; frontmatter: Record<string, string>; body: string } | { ok: false; error: string };
 
 /**
  * Split a SKILL.md into its frontmatter map and body.

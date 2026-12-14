@@ -72,8 +72,7 @@ export async function create(task: TaskDefinition): Promise<OwnTask> {
 }
 
 export type GuardedTaskUpdate =
-  | { status: "updated"; removedGrants: string[] }
-  | { status: "not_found" | "stale" };
+  { status: "updated"; removedGrants: string[] } | { status: "not_found" | "stale" };
 
 /**
  * Replace a task's definition if it is still at `version`, and delete its grants, in one

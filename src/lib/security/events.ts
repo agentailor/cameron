@@ -90,11 +90,7 @@ export interface CheckedSecurityEvent {
 }
 
 export type SecurityEventRefusal =
-  | "unknown_kind"
-  | "invalid_detail"
-  | "detail_too_large"
-  | "invalid_session_id"
-  | "invalid_ip";
+  "unknown_kind" | "invalid_detail" | "detail_too_large" | "invalid_session_id" | "invalid_ip";
 
 export type CheckSecurityEventResult =
   | { ok: true; event: CheckedSecurityEvent }

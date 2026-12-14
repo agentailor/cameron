@@ -67,8 +67,7 @@ export function readPendingBatch(snapshot: GraphSnapshot): PendingBatch {
 
   const messages = snapshot.values?.messages ?? [];
   const paused = [...messages].reverse().find((m) => AIMessage.isInstance(m)) as
-    | AIMessage
-    | undefined;
+    AIMessage | undefined;
 
   const actionRequests = (pending?.actionRequests ?? []).map((a) => ({
     name: a.name,

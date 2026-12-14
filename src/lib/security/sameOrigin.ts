@@ -20,8 +20,7 @@ export function needsSameOrigin(
 }
 
 export type SameOriginVerdict =
-  | { ok: true }
-  | { ok: false; reason: "cross_site" | "origin_mismatch" | "no_origin" };
+  { ok: true } | { ok: false; reason: "cross_site" | "origin_mismatch" | "no_origin" };
 
 /**
  * `Sec-Fetch-Site: same-origin`, or, from a browser that doesn't send it, an `Origin` equal to the

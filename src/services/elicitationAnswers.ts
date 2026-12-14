@@ -59,8 +59,7 @@ export function readPendingElicitations(
   if (asked.length === 0) return [];
 
   const lastAi = [...messages].reverse().find((m) => AIMessage.isInstance(m)) as
-    | AIMessage
-    | undefined;
+    AIMessage | undefined;
   const answered = new Set(
     messages.filter((m) => ToolMessage.isInstance(m)).map((m) => (m as ToolMessage).tool_call_id),
   );

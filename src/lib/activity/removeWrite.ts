@@ -12,8 +12,7 @@ export interface RemoveWriteDeps {
 }
 
 export type RemoveWriteResult =
-  | { ok: true; fileKeys: string[] }
-  | { ok: false; error: "not_found"; message: string };
+  { ok: true; fileKeys: string[] } | { ok: false; error: "not_found"; message: string };
 
 export async function removeWriteRecord(
   deps: RemoveWriteDeps,

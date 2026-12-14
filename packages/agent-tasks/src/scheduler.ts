@@ -55,8 +55,7 @@ export interface SchedulerOptions {
 }
 
 export type RunNowResult =
-  | { ok: true; run: TaskRun }
-  | { ok: false; error: "unknown_task" | "busy" };
+  { ok: true; run: TaskRun } | { ok: false; error: "unknown_task" | "busy" };
 
 export interface Scheduler {
   /**

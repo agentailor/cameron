@@ -130,8 +130,7 @@ export type UndoRefusal =
   | "memory_full";
 
 export type UndoResult =
-  | { ok: true; write: WriteRecord }
-  | { ok: false; error: UndoRefusal; message: string };
+  { ok: true; write: WriteRecord } | { ok: false; error: UndoRefusal; message: string };
 
 export interface UndoDeps {
   getWrite(id: string): Promise<WriteRecord | null>;

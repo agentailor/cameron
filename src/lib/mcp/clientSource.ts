@@ -32,9 +32,7 @@ function dynamicClient(serverId: string, redirectUrl: string): ClientSource {
     kind: "dynamic",
     async information() {
       const stored = (await mcpServerRepo.getClientInfo(serverId)) as
-        | (OAuthClientInformation & { redirect_uris?: unknown })
-        | null
-        | undefined;
+        (OAuthClientInformation & { redirect_uris?: unknown }) | null | undefined;
       if (!stored) return undefined;
       // Registered for another callback (the old per-server URL, or a changed app URL): the
       // authorization server would refuse it, so let the SDK register again.

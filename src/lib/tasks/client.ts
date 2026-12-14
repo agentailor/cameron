@@ -167,8 +167,7 @@ export async function editTaskText(
 }
 
 export type TaskDeleteResult =
-  | { ok: true }
-  | { ok: false; error: string; openRunId: string | null };
+  { ok: true } | { ok: false; error: string; openRunId: string | null };
 
 export async function deleteTask(name: string): Promise<TaskDeleteResult> {
   try {

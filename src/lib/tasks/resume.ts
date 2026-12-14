@@ -25,8 +25,7 @@ export type ResumeResult = { ok: true } | { ok: false; code: ResumeRefusalCode; 
 
 /** What a validated resume runs; `prepare` builds it before anything is claimed. */
 export type PreparedResume =
-  | { ok: true; execute: () => Promise<void> }
-  | { ok: false; error: string };
+  { ok: true; execute: () => Promise<void> } | { ok: false; error: string };
 
 export interface ResumeDeps {
   getRun(runId: string): Promise<TaskRun | null>;
