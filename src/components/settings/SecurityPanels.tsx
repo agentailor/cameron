@@ -5,6 +5,7 @@ import { Panel, StatusDot, columnLabel, panelRow } from "@/components/ui/panel";
 import { SECURITY_LOG_PAGE } from "@/lib/security/logPage";
 import { groupRows, type LogRow } from "@/lib/security/eventWords";
 import { activeAgo, formatWhen } from "@/lib/security/formatTime";
+import { clearAllDrafts } from "@/lib/chat/drafts";
 
 export interface SessionView {
   id: string;
@@ -94,7 +95,7 @@ const SessionsPanel = ({
       id="sessions"
       label="SESSIONS"
       aside={
-        <form method="post" action="/api/auth/sign-out">
+        <form method="post" action="/api/auth/sign-out" onSubmit={() => clearAllDrafts()}>
           <button type="submit" className={quietButton}>
             Sign out
           </button>
@@ -231,6 +232,7 @@ const DangerZone = () => {
         setWorking(false);
         return;
       }
+      clearAllDrafts();
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load drops the signed-out page's data
       window.location.assign("/sign-in");
     } catch {

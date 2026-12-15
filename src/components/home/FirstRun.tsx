@@ -336,11 +336,13 @@ export const GetStarted = ({
   onSend,
   isSending,
   starter,
+  draftKey,
 }: {
   greeting: string;
   onSend: SendMessage;
   isSending: boolean;
   starter?: string;
+  draftKey: string;
 }) => (
   <div className="flex flex-1 items-center justify-center overflow-y-auto">
     <div className="w-full max-w-3xl px-4 py-8">
@@ -370,7 +372,12 @@ export const GetStarted = ({
           Start
         </button>
       </div>
-      <MessageInput onSendMessage={onSend} isLoading={isSending} initialText={starter} />
+      <MessageInput
+        onSendMessage={onSend}
+        isLoading={isSending}
+        initialText={starter}
+        draftKey={draftKey}
+      />
     </div>
   </div>
 );

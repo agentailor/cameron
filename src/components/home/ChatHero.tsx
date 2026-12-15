@@ -11,11 +11,13 @@ export const ChatHero = ({
   isSending,
   isConfigured,
   starter,
+  draftKey,
 }: {
   onSend: SendMessage;
   isSending: boolean;
   isConfigured: boolean;
   starter?: string;
+  draftKey: string;
 }) => (
   <div className="flex flex-1 items-center justify-center">
     <div className="w-full max-w-3xl px-4">
@@ -32,7 +34,12 @@ export const ChatHero = ({
         </p>
       </div>
       {isConfigured ? (
-        <MessageInput onSendMessage={onSend} isLoading={isSending} initialText={starter} />
+        <MessageInput
+          onSendMessage={onSend}
+          isLoading={isSending}
+          initialText={starter}
+          draftKey={draftKey}
+        />
       ) : (
         <NotConfiguredNotice />
       )}

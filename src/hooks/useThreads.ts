@@ -10,6 +10,7 @@ import {
   type ThreadPage,
 } from "@/services/chatService";
 import { useActiveThreadId } from "./useActiveThreadId";
+import { clearDraft } from "@/lib/chat/drafts";
 
 /** Threads fetched per page. Small on purpose: the sidebar is a recency list, not an archive. */
 export const THREADS_PAGE_SIZE = 10;
@@ -95,6 +96,7 @@ export function useThreads(): UseThreadsReturn {
         router.push("/");
       }
       queryClient.removeQueries({ queryKey: ["messages", threadId] });
+      clearDraft(threadId);
     },
     [queryClient, router, activeThreadId],
   );
