@@ -8,6 +8,7 @@ import {
   ServerToolsError,
   setServerEnabled,
   setServerRedaction,
+  signOutServer,
   updateServer,
   type MCPServerView,
   type ServerRedaction,
@@ -63,6 +64,14 @@ export function useMCPServers() {
     onSettled: refresh,
   });
 
+  const signOut = useMutation({
+    mutationFn: (id: string) => signOutServer(id),
+    onSuccess: (_, id) => {
+      resetTools(id);
+      return refresh();
+    },
+  });
+
   const remove = useMutation({
     mutationFn: (id: string) => deleteServer(id),
     onSuccess: (_, id) => {
@@ -79,6 +88,7 @@ export function useMCPServers() {
     update: (id: string, input: ServerInput) => update.mutateAsync({ id, input }),
     setEnabled: (id: string, enabled: boolean) => toggle.mutateAsync({ id, enabled }),
     setRedaction: (id: string, redaction: ServerRedaction) => redact.mutate({ id, redaction }),
+    signOut: signOut.mutateAsync,
     remove: remove.mutateAsync,
     refresh,
   };

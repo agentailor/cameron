@@ -93,6 +93,7 @@ function Loaded({
   const [editing, setEditing] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
   const { signIn, signingIn, toggle, error, setError } = useServerActions(server, {
     onToggle: (enabled) => actions.setEnabled(server.id, enabled),
     onChecked: actions.refresh,
@@ -114,6 +115,19 @@ function Loaded({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't remove it");
       setRemoving(false);
+    }
+  };
+
+  const signedIn = server.type === "http" && server.oauthStatus === OAuthStatus.CONNECTED;
+  const disconnect = async () => {
+    setDisconnecting(true);
+    setError(null);
+    try {
+      await actions.signOut(server.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't disconnect it");
+    } finally {
+      setDisconnecting(false);
     }
   };
 
@@ -327,8 +341,21 @@ function Loaded({
           ) : (
             <>
               <span className="text-muted-foreground flex-1 text-[13px]">
-                Remove this connection. Cameron loses its tools from your next message.
+                {signedIn
+                  ? "Disconnect signs Cameron out and keeps the connection; Remove deletes it."
+                  : "Remove this connection. Cameron loses its tools from your next message."}
               </span>
+              {signedIn && (
+                <button
+                  type="button"
+                  onClick={disconnect}
+                  disabled={disconnecting}
+                  className={`${secondaryButton} px-2.5 py-1 text-xs`}
+                >
+                  {disconnecting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Disconnect
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setConfirmRemove(true)}

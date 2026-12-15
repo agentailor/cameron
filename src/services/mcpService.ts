@@ -80,6 +80,10 @@ export type ServerRedaction = Partial<Pick<MCPServerView, "redactLinks" | "redac
 export const setServerRedaction = (id: string, redaction: ServerRedaction) =>
   send<MCPServerView>("/api/mcp-servers", json("PATCH", { id, ...redaction }));
 
+/** Deletes the server's tokens: Cameron must sign in again before using it. */
+export const signOutServer = (id: string) =>
+  send<MCPServerView>(`/api/mcp-servers/${encodeURIComponent(id)}/sign-out`, { method: "POST" });
+
 export const deleteServer = (id: string) =>
   send<{ success: boolean }>(`/api/mcp-servers?id=${encodeURIComponent(id)}`, { method: "DELETE" });
 

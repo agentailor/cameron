@@ -848,7 +848,10 @@ cameron_analytics` migration, and `analytics.test.ts` fails if the two differ. M
   and setup, edit, remove) is on its own page, `/settings/connections/[id]` (`ServerDetail`).
   Adding is `/settings/connections/new` (`AddConnection`), with the OAuth callback URL always
   shown above the form: one server opens its page, a batch returns to the grid. The callback URL and the stdio notice sit in a "For developers" fold.
-  A tile's state comes from the pure `serverView.ts` (`stateOf`). Named for connections in
+  A tile's state comes from the pure `serverView.ts` (`stateOf`). A signed-in server's page has
+  **Disconnect** (`POST /api/mcp-servers/{id}/sign-out`): tokens and any sign-in in progress are
+  deleted (`clearOAuthCredentials(id, "signin")`), the pooled connection closed, the OAuth client
+  kept; nothing is revoked at the provider. Named for connections in
   general, not MCP, so other kinds can join it later. Stored in the DB and read by the agent on
   every message, so a change applies from the next message with no restart.
 - **The form and the JSON are two views of one draft.** All conversion lives in the pure
