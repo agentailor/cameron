@@ -128,10 +128,8 @@ describe("listCapabilities", () => {
     expect(builtin, "ask_owner is not offered to task runs").toContain(
       "...(cfg?.askOwner ? ownerQuestionTools : [])",
     );
-    // Built per agent from its own model, so it is a call, not an array.
-    expect(builtin, "document tools are not spread into builtin").toContain(
-      "...createDocumentTools(",
-    );
+    // Built per agent from the reading model (buildDocumentTools), so it is a local, not an array.
+    expect(builtin, "document tools are not spread into builtin").toContain("...documentTools");
     // ./tools/config is imported under an ALIAS because of the collision above, and it is the
     // alias that must feed `builtin` — spreading the shadowed local name is the bug this pins.
     const aliasImport = new RegExp(String.raw`configTools as (\w+) \} from "\./tools/config"`).exec(

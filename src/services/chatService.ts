@@ -53,6 +53,21 @@ export interface AgentConfig {
   model: string | null;
   baseUrl: string | null;
   providers: ProviderInfo[];
+  documentModel: DocumentModelConfig;
+}
+
+export interface ModelChoice {
+  provider: string;
+  model: string;
+  baseUrl: string | null;
+}
+
+/** Which model reads documents: saved here, else the CAMERON_DOCUMENT_MODEL_* variables, else chat. */
+export interface DocumentModelConfig {
+  saved: ModelChoice | null;
+  env: ModelChoice | null;
+  /** The variables are set but wrong: nothing is read until they are fixed or a model is saved. */
+  envError: string | null;
 }
 
 export interface ModelSettingsInput {
@@ -79,6 +94,27 @@ export async function saveModelSettings(input: ModelSettingsInput): Promise<void
     const body = await response.json().catch(() => ({}));
     throw new Error(body.error || "Failed to save model settings");
   }
+}
+
+export async function saveDocumentModel(input: ModelSettingsInput): Promise<void> {
+  const response = await fetch(`${getUrl("config")}/document-model`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...config.headers },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || "Failed to save the model for reading documents");
+  }
+}
+
+/** Back to the default: the CAMERON_DOCUMENT_MODEL_* variables, else the chat model. */
+export async function clearDocumentModel(): Promise<void> {
+  const response = await fetch(`${getUrl("config")}/document-model`, {
+    method: "DELETE",
+    headers: config.headers,
+  });
+  if (!response.ok) throw new Error("Failed to reset the model for reading documents");
 }
 
 export function createMessageStream(

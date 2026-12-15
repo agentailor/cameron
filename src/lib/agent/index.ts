@@ -2,8 +2,15 @@ import { buildSystemPrompt } from "./prompt";
 import { postgresCheckpointer, setupCheckpointer } from "./memory";
 import type { DynamicTool, StructuredToolInterface } from "@langchain/core/tools";
 import { AgentConfigOptions, sanitizeTool } from "./util";
+import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { createChatModel, needsSchemaSanitizing } from "./models";
-import { ModelNotConfiguredError, readModelSettings } from "./modelSettings";
+import {
+  ModelNotConfiguredError,
+  readDocumentModel,
+  readModelSettings,
+  type ModelSettings,
+} from "./modelSettings";
+import { DocumentModelEnvError } from "@/lib/config/documentModel";
 import type { DynamicStructuredTool } from "@langchain/core/tools";
 import { financeTools } from "./tools/finance";
 import { transactionEditTools } from "./tools/transactionEdits";
@@ -44,6 +51,27 @@ async function loadStoredMcp() {
   };
 }
 
+/** `read_document` on the model picked for documents (docs/DOCUMENTS.md, "Which model reads"). */
+async function buildDocumentTools(chat: ModelSettings, chatModel: BaseChatModel) {
+  const chatName = `${chat.provider}:${chat.model}`;
+  try {
+    const reader = await readDocumentModel(chat);
+    if (reader.source === "chat")
+      return createDocumentTools({ model: chatModel, readWith: chatName });
+    return createDocumentTools({
+      model: createChatModel({ ...reader, temperature: 1 }),
+      readWith: `${reader.provider}:${reader.model}`,
+    });
+  } catch (error) {
+    if (!(error instanceof DocumentModelEnvError)) throw error;
+    return createDocumentTools({
+      model: chatModel,
+      readWith: chatName,
+      misconfigured: error.message,
+    });
+  }
+}
+
 /**
  * Create a new agent instance with the given configuration.
  * @param cfg Configuration options for the agent
@@ -54,18 +82,23 @@ async function buildAgent(cfg?: AgentConfigOptions) {
   let provider: string;
   let modelName: string;
   let baseUrl: string | null = null;
+  let stored: ModelSettings | null = null;
   if (cfg?.provider && cfg?.model) {
     provider = cfg.provider;
     modelName = cfg.model;
     baseUrl = cfg.baseUrl ?? null;
   } else {
-    const stored = await readModelSettings();
+    stored = await readModelSettings();
     if (!stored) throw new ModelNotConfiguredError();
     provider = stored.provider;
     modelName = stored.model;
     baseUrl = stored.baseUrl;
   }
   const llm = createChatModel({ provider, model: modelName, temperature: 1, baseUrl });
+  // An explicit pair (the eval harness) reads with that same model.
+  const documentTools = stored
+    ? await buildDocumentTools(stored, llm)
+    : createDocumentTools({ model: llm, readWith: `${provider}:${modelName}` });
 
   // Built-in finance tools are registered here (server-side) so they are always present and
   // cannot be omitted by the client. MCP tools are NOT registered: the disclosure middleware shows
@@ -85,8 +118,8 @@ async function buildAgent(cfg?: AgentConfigOptions) {
     ...settingsTools,
     ...skillTools,
     ...chartTools,
-    // Documents are read by the agent's own model: the provider the owner chose.
-    ...createDocumentTools({ model: llm, readWith: `${provider}:${modelName}` }),
+    // Documents are read by the model picked for them, else the agent's own.
+    ...documentTools,
     // recall's description lists the memories saved when this message started.
     ...createMemoryTools(await memoryRepo.list()),
     ...(cfg?.askOwner ? ownerQuestionTools : []),

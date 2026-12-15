@@ -1025,6 +1025,12 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   check. Keys and the compatible endpoint's base URL are never returned by `/api/agent/config`.
 - `buildAgent` uses an explicit `cfg.provider` + `cfg.model` when given (the eval path), else the
   stored settings.
+- **Documents can be read by another model** (`read_document`, [docs/DOCUMENTS.md](docs/DOCUMENTS.md#which-model-reads)):
+  first the one picked under "Reading documents" on `/settings/model` (`document_model_*` keys, also
+  outside the catalog), then `CAMERON_DOCUMENT_MODEL_PROVIDER` / `_MODEL` / `_BASE_URL`, then the chat
+  model (`resolveDocumentModel`, `src/lib/config/documentModel.ts`). `CAMERON_DOCUMENT_MODEL_API_KEY`
+  is the reader's own key. Variables set wrong are never ignored: production refuses to start, and
+  in development `read_document` returns `reader_misconfigured`, never reading with the chat model.
 
 ### API Route Patterns
 

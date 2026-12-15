@@ -96,17 +96,17 @@ that wrap older components (Connections, Email) still use the older look.
 One page, a section per URL, `/settings/<section>` (`src/app/(app)/settings/`). The layout puts the
 section list on the left and the section's page beside it; `/settings` goes to General.
 
-| Section             | URL                      | What it holds                                                                |
-| ------------------- | ------------------------ | ---------------------------------------------------------------------------- |
-| General             | `/settings/general`      | Currency and time zone, each marked set by you or a fallback                 |
-| Model               | `/settings/model`        | Provider and model, and what the provider sees                               |
-| Connections         | `/settings/connections`  | MCP servers: a grid, a page per server (`/[id]`), an add page (`/new`)       |
-| Email               | `/settings/email`        | Addresses, alerts, what a message may do                                     |
-| Memory              | `/settings/memory`       | What Cameron remembers                                                       |
-| Security            | `/settings/security`     | Sessions, the security log, sign out everywhere                              |
-| What Cameron can do | `/settings/capabilities` | Advanced: the built-in tools and which need approval                         |
-| Task limits         | `/settings/limits`       | Advanced: runs at once, timeout and retries for every task                   |
-| Redaction           | `/settings/redaction`    | Advanced: where link and address redaction is set; it links, it sets nothing |
+| Section             | URL                      | What it holds                                                                           |
+| ------------------- | ------------------------ | --------------------------------------------------------------------------------------- |
+| General             | `/settings/general`      | Currency and time zone, each marked set by you or a fallback                            |
+| Model               | `/settings/model`        | Provider and model, an optional model for reading documents, and what the provider sees |
+| Connections         | `/settings/connections`  | MCP servers: a grid, a page per server (`/[id]`), an add page (`/new`)                  |
+| Email               | `/settings/email`        | Addresses, alerts, what a message may do                                                |
+| Memory              | `/settings/memory`       | What Cameron remembers                                                                  |
+| Security            | `/settings/security`     | Sessions, the security log, sign out everywhere                                         |
+| What Cameron can do | `/settings/capabilities` | Advanced: the built-in tools and which need approval                                    |
+| Task limits         | `/settings/limits`       | Advanced: runs at once, timeout and retries for every task                              |
+| Redaction           | `/settings/redaction`    | Advanced: where link and address redaction is set; it links, it sets nothing            |
 
 - **The registry is `src/lib/settings/sections.ts`** (a zero-import leaf): ids, labels, the group,
   the one-line summary and `LEGACY_REDIRECTS`. The nav, the header, `next.config.ts` and the

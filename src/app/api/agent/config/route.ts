@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { PROVIDERS } from "@/lib/config/modelSettings";
 import {
   ModelSettingsError,
+  readDocumentModelSettings,
   readModelSettings,
   writeModelSettings,
 } from "@/lib/agent/modelSettings";
+import { documentModelFromEnv } from "@/lib/config/documentModel";
 import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
@@ -14,13 +16,24 @@ export const runtime = "nodejs";
 export async function GET() {
   const access = await requireOwner();
   if (!access.ok) return access.response;
-  const settings = await readModelSettings();
+  const [settings, documentSaved] = await Promise.all([
+    readModelSettings(),
+    readDocumentModelSettings(),
+  ]);
+  const documentEnv = documentModelFromEnv(process.env);
   return NextResponse.json({
     configured: settings !== null,
     provider: settings?.provider ?? null,
     model: settings?.model ?? null,
     baseUrl: settings?.baseUrl ?? null,
     providers: PROVIDERS,
+    // Which model reads documents: saved here, else the CAMERON_DOCUMENT_MODEL_* variables,
+    // else the chat model. Never a key.
+    documentModel: {
+      saved: documentSaved,
+      env: documentEnv.ok ? documentEnv.value : null,
+      envError: documentEnv.ok ? null : documentEnv.error,
+    },
   });
 }
 

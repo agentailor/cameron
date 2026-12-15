@@ -5,6 +5,7 @@
 import { SECRET_KEY_ENV, parseKey } from "../crypto/secretBox";
 import { findSignInProblems } from "../auth/config";
 import { APP_URL_ENV, LEGACY_APP_URL_ENV, parseAppUrl } from "./app-url";
+import { documentModelFromEnv } from "./documentModel";
 
 type Env = Record<string, string | undefined>;
 
@@ -104,7 +105,13 @@ function signIn(env: Env): StartupProblem[] {
 }
 
 /** Every check, in the order the problems are listed. */
-const CHECKS: Check[] = [secretKey, appUrl, databaseUrl, s3Credentials, signIn];
+/** Optional, but set wrong documents would be read by a model the owner didn't pick for them. */
+function documentModel(env: Env): StartupProblem | null {
+  const parsed = documentModelFromEnv(env);
+  return parsed.ok ? null : { variable: parsed.variable, message: parsed.error };
+}
+
+const CHECKS: Check[] = [secretKey, appUrl, databaseUrl, s3Credentials, signIn, documentModel];
 
 /** Every reason production would refuse to start, all at once. Empty means it can start. */
 export function findStartupProblems(env: Env): StartupProblem[] {

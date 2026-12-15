@@ -101,15 +101,16 @@ reports `too_long` instead of a parse failure, because "retry" would hit the sam
 
 Every failure comes back as a payload the agent can act on:
 
-| `error`              | When                                                               |
-| -------------------- | ------------------------------------------------------------------ |
-| `file_unreadable`    | No such key in storage — usually an invented key                   |
-| `unsupported_type`   | Not PNG, JPEG or PDF (a CSV is pointed at `inspect_csv`)           |
-| `timeout`            | The model took longer than 90 s                                    |
-| `too_long`           | The reading didn't fit in one reply (stopped at the output limit)  |
-| `invalid_reading`    | The reply didn't parse into a reading                              |
-| `untrusted_document` | The document addresses the assistant — withheld entirely (above)   |
-| `model_cannot_read`  | Anything else from the provider — typically a model without vision |
+| `error`                | When                                                                     |
+| ---------------------- | ------------------------------------------------------------------------ |
+| `file_unreadable`      | No such key in storage — usually an invented key                         |
+| `unsupported_type`     | Not PNG, JPEG or PDF (a CSV is pointed at `inspect_csv`)                 |
+| `timeout`              | The model took longer than 90 s                                          |
+| `too_long`             | The reading didn't fit in one reply (stopped at the output limit)        |
+| `invalid_reading`      | The reply didn't parse into a reading                                    |
+| `untrusted_document`   | The document addresses the assistant — withheld entirely (above)         |
+| `model_cannot_read`    | Anything else from the provider — typically a model without vision       |
+| `reader_misconfigured` | The `CAMERON_DOCUMENT_MODEL_*` variables are set wrong; nothing was read |
 
 `model_cannot_read` names the configured model and quotes the provider's own message, rather than
 sniffing for "this model can't take images". Error text varies by provider, and a matcher would
@@ -186,10 +187,31 @@ that it names every field of the schema.
 
 ### Which model reads
 
-The **agent's own model**: the provider and model the owner picked in Settings, or the explicit
-pair the eval harness passes. `createDocumentTools({ model, readWith })` is built inside
-`buildAgent`. So a document goes to whichever provider the owner chose for chat, and no other. A
-separate document model is a possible later option, not something this version does.
+By default the **agent's own model**. The owner can pick another one for documents: a cheaper
+model, one that can see images when the chat model can't, or a local one so documents never leave
+the server. The first of these that applies reads (`resolveDocumentModel` in
+`src/lib/config/documentModel.ts`, pure and tested beside it):
+
+1. **The model picked on Settings > Model**, under "Reading documents" (`document_model_*` keys in
+   `config`, written through `PUT /api/agent/config/document-model`; `DELETE` goes back to the
+   default). Like the chat model's keys, they are outside the agent's catalog: `set_config` can't
+   reach them.
+2. **The environment**: `CAMERON_DOCUMENT_MODEL_PROVIDER`, `CAMERON_DOCUMENT_MODEL` and, for
+   `openai-compatible`, `CAMERON_DOCUMENT_MODEL_BASE_URL`.
+3. **The chat model.**
+
+`CAMERON_DOCUMENT_MODEL_API_KEY` is the reader's own key, for any provider, whichever of 1 or 2
+picked it; unset, the provider's usual variable is used. Set it when the reader is a different
+OpenAI-compatible endpoint from the chat model's, or `OPENAI_COMPATIBLE_API_KEY` goes to both.
+
+**Variables set wrong are never ignored**: half-set, an unknown provider or a compatible provider
+without a base URL. Falling back to the chat model would send documents to a provider the owner
+chose not to send them to. Production refuses to start (`startupCheck.ts`); in development
+`read_document` returns `reader_misconfigured` with the reason and reads nothing. A model picked in
+Settings still wins over broken variables.
+
+`buildDocumentTools` in `buildAgent` builds the tools on that model. The explicit pair the eval
+harness passes reads with that same pair.
 
 The file is sent as a LangChain standard content block: `{ type: "image" | "file", data, mimeType,
 metadata: { filename } }`. LangChain's Anthropic, Google and OpenAI packages each map these to their

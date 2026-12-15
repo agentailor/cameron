@@ -102,6 +102,25 @@ describe("findStartupProblems", () => {
   });
 });
 
+describe("findStartupProblems: the model for reading documents", () => {
+  it("is optional", () => {
+    expect(findStartupProblems(GOOD)).toEqual([]);
+  });
+
+  it("refuses variables set half-way, which would otherwise read with the chat model", () => {
+    expect(variables({ ...GOOD, CAMERON_DOCUMENT_MODEL: "gemini-2.5-flash" })).toEqual([
+      "CAMERON_DOCUMENT_MODEL_PROVIDER",
+    ]);
+    expect(
+      variables({
+        ...GOOD,
+        CAMERON_DOCUMENT_MODEL_PROVIDER: "openai-compatible",
+        CAMERON_DOCUMENT_MODEL: "llava",
+      }),
+    ).toEqual(["CAMERON_DOCUMENT_MODEL_BASE_URL"]);
+  });
+});
+
 describe("formatStartupProblems", () => {
   it("lists each variable, its compose name and the fix in one message", () => {
     const text = formatStartupProblems(

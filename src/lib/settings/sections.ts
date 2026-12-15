@@ -24,7 +24,8 @@ export const SETTINGS_SECTIONS = [
   {
     id: "model",
     label: "Model",
-    summary: "The one model Cameron runs on, for chat, tasks and email.",
+    summary:
+      "The model Cameron runs on, for chat, tasks and email, and the one that reads documents.",
     group: "main",
   },
   {

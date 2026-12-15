@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  clearDocumentModel,
   fetchAgentConfig,
+  saveDocumentModel,
   saveModelSettings,
   type ModelSettingsInput,
 } from "@/services/chatService";
@@ -22,8 +24,19 @@ export function useModelSettings() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEY }),
   });
 
+  // null = back to the default (the .env variables, else the chat model).
+  const documentMutation = useMutation({
+    mutationFn: (input: ModelSettingsInput | null) =>
+      input ? saveDocumentModel(input) : clearDocumentModel(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEY }),
+  });
+
   return {
     settings: query.data,
+    saveDocumentModel: documentMutation.mutateAsync,
+    isSavingDocumentModel: documentMutation.isPending,
+    documentModelError:
+      documentMutation.error instanceof Error ? documentMutation.error.message : null,
     isLoading: query.isLoading,
     save: mutation.mutateAsync,
     isSaving: mutation.isPending,
