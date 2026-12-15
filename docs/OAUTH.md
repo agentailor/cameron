@@ -173,6 +173,13 @@ or removing the client — clears the tokens and sets `REQUIRED` (`sameSignIn` i
 and an authorization parameter can decide whether a refresh token is issued at all. Kept, they would stay `CONNECTED`
 under the old consent and Connect would never show. A new secret alone keeps them.
 
+**Disconnect**, on a signed-in server's page, is the owner's own sign-out:
+`POST /api/mcp-servers/{id}/sign-out` clears the `signin` scope (tokens and any sign-in in
+progress, status `REQUIRED`), keeps the client (dynamic or pre-registered) so signing in again
+needs no setup, and closes the pooled connection that held the old token. Tokens are not revoked
+at the provider: Cameron forgets them, and a provider that lists connected apps still shows it
+until it is removed there.
+
 All OAuth helpers and types come from `@modelcontextprotocol/client` (MCP SDK v2).
 
 ## The callback URL

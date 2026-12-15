@@ -1,119 +1,97 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Check, Loader2, Plus } from "lucide-react";
 import { useMCPServers } from "@/hooks/useMCPServers";
-import { ServerCard } from "./ServerCard";
-import { ServerForm } from "./ServerForm";
-import { primaryButton } from "./styles";
+import { primaryButton } from "@/components/ui/formStyles";
+import { monoLabel } from "@/components/ui/panel";
+import { DeveloperDetails } from "./DeveloperDetails";
+import { ServerTile } from "./ServerTile";
+import { ADD_CONNECTION_HREF } from "./serverView";
 
-const sectionLabel = "text-muted-foreground text-xs font-semibold tracking-wide uppercase";
-
-export function ConnectionsView({ callbackUrl }: { callbackUrl: string | null }) {
-  const {
-    servers,
-    isLoading,
-    loadError,
-    create,
-    update,
-    setEnabled,
-    setRedaction,
-    remove,
-    refresh,
-  } = useMCPServers();
-  const [adding, setAdding] = useState(false);
-  const [added, setAdded] = useState<string | null>(null);
-
-  const names = servers?.map((s) => s.name) ?? [];
-  const empty = servers?.length === 0;
-
-  // With nothing connected, adding is the only thing to do. Latched in state rather than derived
-  // from `empty`, so the first server of a multi-server paste doesn't close the form mid-batch.
-  useEffect(() => {
-    if (empty) setAdding(true);
-  }, [empty]);
-
-  const finish = (message: string) => {
-    setAdding(false);
-    setAdded(message);
-  };
+/**
+ * The Connections page: every server as a card in a grid, a card to add one, and the developer
+ * details folded underneath. Nothing connects on load: icons and titles are what Cameron saved
+ * when it last connected.
+ */
+export function ConnectionsView({
+  callbackUrl,
+  callbackProblem,
+  stdioAllowed,
+}: {
+  callbackUrl: string | null;
+  callbackProblem?: string;
+  stdioAllowed: boolean;
+}) {
+  const { servers, isLoading, loadError, setEnabled, refresh } = useMCPServers();
+  const added = useSearchParams()?.get("added");
 
   return (
-    <section className="mt-10">
-      <div className="flex min-h-8 items-center justify-between gap-3">
-        <h2 className={sectionLabel}>MCP servers{servers?.length ? ` · ${servers.length}` : ""}</h2>
-        {!adding && !isLoading && !loadError && (
-          <button
-            type="button"
-            onClick={() => {
-              setAdded(null);
-              setAdding(true);
-            }}
-            className={primaryButton}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add server
-          </button>
-        )}
-      </div>
-
+    <div className="flex flex-col gap-9">
       {added && (
-        <div className="border-term-green/40 bg-term-green/10 mt-3 flex items-center gap-2 rounded-md border px-3 py-2">
+        <div className="border-term-green/40 bg-term-green/10 flex items-center gap-2 rounded-md border px-3 py-2">
           <Check className="text-term-green h-4 w-4 shrink-0" />
-          <p className="text-foreground text-sm">{added}</p>
+          <p className="text-foreground m-0 text-sm">
+            Added {added}. Open {added === "1 server" ? "it" : "each one"} to check it connects.
+          </p>
         </div>
       )}
 
-      {adding && (
-        <div className="border-border mt-3 rounded-lg border bg-white p-4">
-          {empty && (
-            <p className="text-muted-foreground mb-4 text-sm leading-relaxed">
-              Nothing connected yet. The quickest way to add a server is to paste the config from
-              its README.
-            </p>
+      <section className="flex flex-col gap-3.5">
+        <div className="flex min-h-9 items-center justify-between gap-3">
+          <h2 className={`text-muted-foreground m-0 ${monoLabel}`}>
+            Connected{servers?.length ? ` · ${servers.length}` : ""}
+          </h2>
+          {!!servers?.length && (
+            <Link href={ADD_CONNECTION_HREF} className={primaryButton}>
+              <Plus className="h-3.5 w-3.5" />
+              Add connection
+            </Link>
           )}
-          <ServerForm
-            existingNames={names}
-            submitLabel="Add server"
-            callbackUrl={callbackUrl}
-            onSave={async (input) => {
-              await create(input);
-            }}
-            onSaved={(input) => finish(`Added ${input.name}. Open its tools to check it connects.`)}
-            onBatchDone={(count) =>
-              finish(
-                `Added ${count} server${count === 1 ? "" : "s"}. Open their tools to check they connect.`,
-              )
-            }
-            onCancel={empty ? undefined : () => setAdding(false)}
-          />
         </div>
-      )}
 
-      {isLoading ? (
-        <p className="text-muted-foreground mt-3 inline-flex items-center gap-2 text-sm">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Loading…
-        </p>
-      ) : loadError ? (
-        <p className="text-destructive mt-3 text-sm">Couldn&apos;t load servers: {loadError}</p>
-      ) : servers?.length ? (
-        <ul className="mt-3 space-y-3">
-          {servers.map((server) => (
-            <ServerCard
-              key={server.id}
-              server={server}
-              otherNames={names.filter((n) => n !== server.name)}
-              onUpdate={(input) => update(server.id, input)}
-              onToggle={(enabled) => setEnabled(server.id, enabled)}
-              onRedact={(redaction) => setRedaction(server.id, redaction)}
-              onDelete={() => remove(server.id)}
-              onOAuthChecked={refresh}
-              callbackUrl={callbackUrl}
-            />
-          ))}
-        </ul>
-      ) : null}
-    </section>
+        {isLoading ? (
+          <p className="text-muted-foreground inline-flex items-center gap-2 text-sm">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading…
+          </p>
+        ) : loadError ? (
+          <p className="text-destructive text-sm">Couldn&apos;t load connections: {loadError}</p>
+        ) : (
+          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3.5 p-0">
+            {servers?.map((server) => (
+              <ServerTile
+                key={server.id}
+                server={server}
+                stdioAllowed={stdioAllowed}
+                onToggle={(enabled) => setEnabled(server.id, enabled)}
+                onChecked={refresh}
+              />
+            ))}
+            <li className="flex">
+              <Link
+                href={ADD_CONNECTION_HREF}
+                className="border-border text-muted-foreground hover:text-foreground hover:border-foreground/30 flex min-h-[220px] flex-1 flex-col items-center justify-center gap-2.5 rounded-2xl border-[1.5px] border-dashed p-6 text-center text-sm transition-colors"
+              >
+                <span className="bg-surface-warm text-foreground flex h-11 w-11 items-center justify-center rounded-full">
+                  <Plus className="h-[18px] w-[18px]" />
+                </span>
+                <span className="text-foreground font-medium">
+                  {servers?.length ? "Add a connection" : "Add your first connection"}
+                </span>
+                <span className="text-xs">Paste a config from a server&apos;s README</span>
+              </Link>
+            </li>
+          </ul>
+        )}
+      </section>
+
+      <DeveloperDetails
+        callbackUrl={callbackUrl}
+        callbackProblem={callbackProblem}
+        stdioAllowed={stdioAllowed}
+      />
+    </div>
   );
 }
