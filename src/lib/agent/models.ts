@@ -11,6 +11,8 @@ export interface CreateChatModelOptions {
   model: string;
   temperature?: number;
   baseUrl?: string | null;
+  /** Overrides the provider's usual key variable (the document reader's own key). */
+  apiKey?: string;
 }
 
 const NO_API_KEY_NEEDED = "not-needed";
@@ -20,16 +22,19 @@ export function createChatModel({
   model,
   temperature = 1,
   baseUrl,
+  apiKey,
 }: CreateChatModelOptions): BaseChatModel {
+  // Left undefined, each SDK reads its provider's usual variable.
+  const key = apiKey ? { apiKey } : {};
   switch (provider) {
     case "openai":
-      return new ChatOpenAI({ model, temperature });
+      return new ChatOpenAI({ model, temperature, ...key });
     case "anthropic":
-      return new ChatAnthropic({ model, temperature });
+      return new ChatAnthropic({ model, temperature, ...key });
     case "google":
-      return new ChatGoogleGenerativeAI({ model, temperature });
+      return new ChatGoogleGenerativeAI({ model, temperature, ...key });
     case OPENAI_COMPATIBLE_PROVIDER:
-      return createOpenAICompatibleModel({ model, temperature, baseUrl });
+      return createOpenAICompatibleModel({ model, temperature, baseUrl, apiKey });
     default:
       throw new Error(
         `Unknown model provider "${provider}". Expected one of: ${PROVIDERS.map((p) => p.id).join(", ")}.`,
@@ -41,10 +46,12 @@ function createOpenAICompatibleModel({
   model,
   temperature,
   baseUrl,
+  apiKey,
 }: {
   model: string;
   temperature: number;
   baseUrl?: string | null;
+  apiKey?: string;
 }): BaseChatModel {
   if (!baseUrl) {
     throw new Error(
@@ -59,7 +66,7 @@ function createOpenAICompatibleModel({
     model,
     temperature,
     // Explicit: left undefined, ChatOpenAI would send OPENAI_API_KEY to this third-party URL.
-    apiKey: process.env.OPENAI_COMPATIBLE_API_KEY || NO_API_KEY_NEEDED,
+    apiKey: apiKey || process.env.OPENAI_COMPATIBLE_API_KEY || NO_API_KEY_NEEDED,
     configuration: { baseURL: baseUrl },
   });
 }

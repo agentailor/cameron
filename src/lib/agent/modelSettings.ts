@@ -9,6 +9,14 @@ import {
   providerRequiresBaseUrl,
   type ProviderId,
 } from "@/lib/config/modelSettings";
+import {
+  DOCUMENT_MODEL_BASE_URL_KEY,
+  DOCUMENT_MODEL_NAME_KEY,
+  DOCUMENT_MODEL_PROVIDER_KEY,
+  documentModelApiKey,
+  resolveDocumentModel,
+  type DocumentModel,
+} from "@/lib/config/documentModel";
 
 export interface ModelSettings {
   provider: ProviderId;
@@ -76,4 +84,77 @@ export async function writeModelSettings(input: {
   if (baseUrl) await configRepo.set(OPENAI_COMPATIBLE_BASE_URL_KEY, baseUrl);
 
   return { provider: provider.value, model: model.value, baseUrl };
+}
+
+// The model that reads documents, when the owner picked one other than the chat model. Same
+// rules as the chat model's keys: outside the agent's catalog, so `set_config` can't reach them.
+export async function readDocumentModelSettings(): Promise<ModelSettings | null> {
+  const [providerRow, modelRow, baseUrlRow] = await Promise.all([
+    configRepo.get(DOCUMENT_MODEL_PROVIDER_KEY),
+    configRepo.get(DOCUMENT_MODEL_NAME_KEY),
+    configRepo.get(DOCUMENT_MODEL_BASE_URL_KEY),
+  ]);
+  if (!providerRow) return null;
+
+  const provider = parseProvider(providerRow.value);
+  if (!provider.ok) return null;
+  const model = parseModelName(modelRow?.value ?? "");
+  if (!model.ok) return null;
+  const baseUrl = baseUrlRow?.value ?? null;
+  if (providerRequiresBaseUrl(provider.value) && !baseUrl) return null;
+
+  return {
+    provider: provider.value,
+    model: model.value,
+    baseUrl: providerRequiresBaseUrl(provider.value) ? baseUrl : null,
+  };
+}
+
+export async function writeDocumentModelSettings(input: {
+  provider: string;
+  model: string;
+  baseUrl?: string | null;
+}): Promise<ModelSettings> {
+  const provider = parseProvider(input.provider);
+  if (!provider.ok) throw new ModelSettingsError("provider", provider.error);
+
+  const model = parseModelName(input.model);
+  if (!model.ok) throw new ModelSettingsError("model", model.error);
+
+  let baseUrl: string | null = null;
+  if (providerRequiresBaseUrl(provider.value)) {
+    const parsed = parseBaseUrl(input.baseUrl ?? "");
+    if (!parsed.ok) throw new ModelSettingsError("baseUrl", parsed.error);
+    baseUrl = parsed.value;
+  }
+
+  await configRepo.set(DOCUMENT_MODEL_PROVIDER_KEY, provider.value);
+  await configRepo.set(DOCUMENT_MODEL_NAME_KEY, model.value);
+  if (baseUrl) await configRepo.set(DOCUMENT_MODEL_BASE_URL_KEY, baseUrl);
+  else await configRepo.remove(DOCUMENT_MODEL_BASE_URL_KEY);
+
+  return { provider: provider.value, model: model.value, baseUrl };
+}
+
+/** Back to the default: the CAMERON_DOCUMENT_MODEL_* variables, else the chat model. */
+export async function clearDocumentModelSettings(): Promise<void> {
+  await Promise.all([
+    configRepo.remove(DOCUMENT_MODEL_PROVIDER_KEY),
+    configRepo.remove(DOCUMENT_MODEL_NAME_KEY),
+    configRepo.remove(DOCUMENT_MODEL_BASE_URL_KEY),
+  ]);
+}
+
+/**
+ * The model `read_document` uses, given the chat model in use. Throws `DocumentModelEnvError`
+ * when the CAMERON_DOCUMENT_MODEL_* variables are set but invalid.
+ */
+export async function readDocumentModel(
+  chat: ModelSettings,
+  env: Record<string, string | undefined> = process.env,
+): Promise<DocumentModel & { apiKey?: string }> {
+  const resolved = resolveDocumentModel({ saved: await readDocumentModelSettings(), env, chat });
+  // The reader's own key only for a model that isn't the chat model.
+  const apiKey = resolved.source === "chat" ? undefined : documentModelApiKey(env);
+  return { ...resolved, apiKey };
 }

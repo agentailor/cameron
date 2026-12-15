@@ -290,6 +290,11 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       OPENAI_COMPATIBLE_API_KEY: ${OPENAI_COMPATIBLE_API_KEY:-}
+      # Optional model for reading documents (docs/DOCUMENTS.md). Unset, the chat model reads.
+      CAMERON_DOCUMENT_MODEL_PROVIDER: ${CAMERON_DOCUMENT_MODEL_PROVIDER:-}
+      CAMERON_DOCUMENT_MODEL: ${CAMERON_DOCUMENT_MODEL:-}
+      CAMERON_DOCUMENT_MODEL_BASE_URL: ${CAMERON_DOCUMENT_MODEL_BASE_URL:-}
+      CAMERON_DOCUMENT_MODEL_API_KEY: ${CAMERON_DOCUMENT_MODEL_API_KEY:-}
       # Email (docs/CHANNELS.md). Unset, email stays off.
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       # Owner sign-in (docs/SIGN_IN.md). Required: production refuses to start without it.

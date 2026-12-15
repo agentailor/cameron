@@ -92,6 +92,20 @@ beforeEach(() => {
   getFileWithType.mockReset().mockResolvedValue({ buffer: BYTES, contentType: "image/png" });
 });
 
+describe("read_document — a misconfigured reader", () => {
+  it("reads nothing and says why, rather than reading with another model", async () => {
+    const readDocument = createDocumentTools({
+      model: fake.model as never,
+      readWith: "openai:test-model",
+      misconfigured: "CAMERON_DOCUMENT_MODEL is not set.",
+    }).find((t) => t.name === "read_document") as unknown as StructuredToolInterface;
+    const result = await callTool(readDocument, { fileKey: "a.png" });
+    expect(result).toMatchObject({ error: "reader_misconfigured" });
+    expect(result.message).toContain("CAMERON_DOCUMENT_MODEL is not set.");
+    expect(fake.calls).toHaveLength(0);
+  });
+});
+
 describe("read_document — reading", () => {
   it("returns the reading", async () => {
     expect(await read({ fileKey: "k.png" })).toEqual({

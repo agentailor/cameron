@@ -16,10 +16,18 @@ import type { DocumentReading } from "@/lib/documents/reading";
  */
 
 export interface DocumentToolsOptions {
-  /** The agent's own model — documents go to the provider the owner chose. */
+  /**
+   * The model that reads: the one picked for documents on Settings > Model, else the
+   * CAMERON_DOCUMENT_MODEL_* variables, else the agent's own (agent/modelSettings.ts).
+   */
   model: BaseChatModel;
   /** "provider:model", named in errors. */
   readWith: string;
+  /**
+   * Set when the CAMERON_DOCUMENT_MODEL_* variables are invalid: nothing is read, rather than
+   * sending documents to a provider the owner didn't choose for them.
+   */
+  misconfigured?: string;
 }
 
 function readingPayload(reading: DocumentReading, answer: string | undefined) {
@@ -83,9 +91,18 @@ function failure(error: unknown, readWith: string) {
   };
 }
 
-export function createDocumentTools({ model, readWith }: DocumentToolsOptions) {
+export function createDocumentTools({ model, readWith, misconfigured }: DocumentToolsOptions) {
   const readDocument = tool(
     async (input, config?: { callbacks?: Callbacks }) => {
+      if (misconfigured) {
+        return JSON.stringify({
+          error: "reader_misconfigured",
+          message:
+            `The model for reading documents is set up wrong, so nothing was read: ${misconfigured} ` +
+            "Tell the user, quoting this, and do not guess the document's contents.",
+        });
+      }
+
       let file: { buffer: Buffer; contentType: string | undefined };
       try {
         file = await getFileWithType(input.fileKey);

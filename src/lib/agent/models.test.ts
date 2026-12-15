@@ -7,6 +7,7 @@ const ENV_KEYS = [
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
   "GOOGLE_API_KEY",
+  "CAMERON_DOCUMENT_MODEL_API_KEY",
 ] as const;
 
 const saved: Record<string, string | undefined> = {};
@@ -53,6 +54,25 @@ describe("createChatModel", () => {
     expect(createChatModel({ provider: "openai", model: "gpt-4o" })).toBeDefined();
     expect(createChatModel({ provider: "anthropic", model: "claude-haiku-4-5" })).toBeDefined();
     expect(createChatModel({ provider: "google", model: "gemini-3-flash-preview" })).toBeDefined();
+  });
+
+  it("uses an explicit key over the provider's usual variable (the document reader's own)", () => {
+    process.env.OPENAI_API_KEY = "sk-chat";
+    expect(
+      apiKeyOf(createChatModel({ provider: "openai", model: "gpt-4o", apiKey: "sk-reader" })),
+    ).toBe("sk-reader");
+    expect(apiKeyOf(createChatModel({ provider: "openai", model: "gpt-4o" }))).toBe("sk-chat");
+  });
+
+  it("sends a compatible endpoint the explicit key, not OPENAI_COMPATIBLE_API_KEY", () => {
+    process.env.OPENAI_COMPATIBLE_API_KEY = "chat-endpoint-key";
+    const llm = createChatModel({
+      provider: OPENAI_COMPATIBLE_PROVIDER,
+      model: "llava",
+      baseUrl: "http://localhost:11434/v1",
+      apiKey: "reader-endpoint-key",
+    });
+    expect(apiKeyOf(llm)).toBe("reader-endpoint-key");
   });
 
   describe(OPENAI_COMPATIBLE_PROVIDER, () => {
