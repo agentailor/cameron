@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ChevronUp, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { isSettingsPath } from "@/lib/settings/sections";
 import { CAMERON_RELEASE } from "@/lib/version";
+import { clearAllDrafts } from "@/lib/chat/drafts";
 
 const row =
   "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors cursor-pointer";
@@ -99,7 +100,7 @@ export const SidebarAccount = ({ email }: { email: string | null }) => {
             <ShieldCheck className="h-[17px] w-[17px] shrink-0" aria-hidden />
             Security &amp; sessions
           </Link>
-          <form method="post" action="/api/auth/sign-out">
+          <form method="post" action="/api/auth/sign-out" onSubmit={() => clearAllDrafts()}>
             <button
               type="submit"
               role="menuitem"

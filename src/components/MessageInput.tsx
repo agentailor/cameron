@@ -6,6 +6,7 @@ import { MessageOptions, FileAttachment } from "@/types/message";
 import { useModelSettings } from "@/hooks/useModelSettings";
 import { MAX_ATTACHMENTS } from "@/lib/storage/validation";
 import { dragHasFiles, filesFromDrop, filesFromPaste } from "@/lib/chat/transferFiles";
+import { clearDraft, readDraft, saveDraft } from "@/lib/chat/drafts";
 
 interface MessageInputProps {
   onSendMessage: (message: string, opts?: MessageOptions) => Promise<void>;
@@ -13,6 +14,8 @@ interface MessageInputProps {
   maxLength?: number;
   /** What the box starts with (never sent): a link's starter. */
   initialText?: string;
+  /** Where unsent text is kept across pages (`draftKeyFor`); none keeps nothing. */
+  draftKey?: string;
 }
 
 export const MessageInput = ({
@@ -20,6 +23,7 @@ export const MessageInput = ({
   isLoading = false,
   maxLength = 2000,
   initialText,
+  draftKey,
 }: MessageInputProps) => {
   const [message, setMessage] = useState(initialText ?? "");
   const [isFocused, setIsFocused] = useState(false);
@@ -33,6 +37,26 @@ export const MessageInput = ({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // The key whose draft the box holds. Read after mount, not in useState: the server has no
+  // localStorage, so reading it during render would differ from the server's HTML. Saved on
+  // typing only (`handleChange`), never from an effect, so a restore can't write back over it.
+  const restoredKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!draftKey) return;
+    // Another thread in the same box: its attachments were for the one before.
+    if (restoredKey.current !== null && restoredKey.current !== draftKey) setAttachments([]);
+    restoredKey.current = draftKey;
+    // A link's starter is what the owner just asked for: it wins over an older draft.
+    if (initialText) return;
+    setMessage(readDraft(draftKey) ?? "");
+  }, [draftKey, initialText]);
+
+  const handleChange = (text: string) => {
+    setMessage(text);
+    if (draftKey) saveDraft(draftKey, text);
+  };
 
   // A link's starter: focus with the caret after it. Nothing is sent.
   useEffect(() => {
@@ -153,10 +177,19 @@ export const MessageInput = ({
     e.preventDefault();
     if ((!message.trim() && attachments.length === 0) || isLoading) return;
 
-    await onSendMessage(message, {
-      tools: [],
-      attachments: attachments.length > 0 ? attachments : undefined,
-    });
+    // Cleared before sending: the first message on the new-chat screen swaps this box for the
+    // thread's own, so nothing after the await would run here to clear it.
+    if (draftKey) clearDraft(draftKey);
+    try {
+      await onSendMessage(message, {
+        tools: [],
+        attachments: attachments.length > 0 ? attachments : undefined,
+      });
+    } catch (error) {
+      // Not sent: keep the text for the next visit too.
+      if (draftKey) saveDraft(draftKey, message);
+      throw error;
+    }
     setMessage("");
     setAttachments([]);
   };
@@ -208,7 +241,7 @@ export const MessageInput = ({
             <textarea
               value={message}
               ref={textareaRef}
-              onChange={(e) => setMessage(e.target.value)}
+              onChange={(e) => handleChange(e.target.value)}
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
               onPaste={handlePaste}

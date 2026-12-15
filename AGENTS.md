@@ -667,6 +667,12 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   a router navigation remounts the subtree and tears down the in-flight `EventSource` mid-stream.
   Because `replaceState` does not re-render, `Thread` also tracks the adopted id in state and passes
   it as `opts.targetThreadId` so the send targets the new thread's cache key.
+- **Unsent text in the message box is kept per thread in localStorage** (`src/lib/chat/drafts.ts`,
+  one key `cameron_composer_drafts`): keyed by thread id, or `new-chat` on the new-chat screen
+  (`draftKeyFor`). Saved on typing, restored after mount (never in render: the server has no
+  localStorage), cleared on send, on deleting the thread and on sign-out; pruned past 30 days and
+  50 drafts. Text only: an attachment is an uploaded file a draft would keep pointing at after
+  `files:orphans` deletes it. A link's starter wins over a saved draft.
 
 ### Key Components Structure
 

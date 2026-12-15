@@ -14,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { alwaysAllowable as alwaysAllowableTools } from "@/lib/tasks/grantsView";
 import { CHAT_GRANTS_QUERY_KEY, fetchChatGrants } from "@/services/chatGrantsService";
 import { ChatHero, type SendMessage } from "./home/ChatHero";
+import { draftKeyFor } from "@/lib/chat/drafts";
 
 export interface EmptyThreadProps {
   onSend: SendMessage;
@@ -21,6 +22,8 @@ export interface EmptyThreadProps {
   isConfigured: boolean;
   /** Text a link asked the message box to start with. */
   starter?: string;
+  /** Where the message box keeps unsent text (the new-chat screen's own key until a thread). */
+  draftKey: string;
 }
 
 interface ThreadProps {
@@ -107,6 +110,8 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
     await sendMessage(message, { ...opts, targetThreadId: newId });
   };
 
+  const draftKey = draftKeyFor(activeId);
+
   if (isLoadingHistory) {
     return (
       <div className="bg-background/95 supports-backdrop-filter:bg-background/60 absolute inset-0 flex items-center justify-center backdrop-blur">
@@ -141,7 +146,11 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
             <div className="w-full p-4 pb-6">
               <div className="mx-auto max-w-3xl">
                 {isConfigured ? (
-                  <MessageInput onSendMessage={handleSendMessage} isLoading={isSending} />
+                  <MessageInput
+                    onSendMessage={handleSendMessage}
+                    isLoading={isSending}
+                    draftKey={draftKey}
+                  />
                 ) : (
                   <NotConfiguredNotice />
                 )}
@@ -150,9 +159,14 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
           </div>
         </>
       ) : renderEmpty ? (
-        renderEmpty({ onSend: handleSendMessage, isSending, isConfigured })
+        renderEmpty({ onSend: handleSendMessage, isSending, isConfigured, draftKey })
       ) : (
-        <ChatHero onSend={handleSendMessage} isSending={isSending} isConfigured={isConfigured} />
+        <ChatHero
+          onSend={handleSendMessage}
+          isSending={isSending}
+          isConfigured={isConfigured}
+          draftKey={draftKey}
+        />
       )}
     </div>
   );

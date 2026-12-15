@@ -247,7 +247,7 @@ const DateLine = ({ header }: { header: HomeHeader }) => (
   </header>
 );
 
-export const Home = ({ onSend, isSending, isConfigured, starter }: EmptyThreadProps) => {
+export const Home = ({ onSend, isSending, isConfigured, starter, draftKey }: EmptyThreadProps) => {
   // Same query as the header's count, so the two never disagree.
   const { data, isPending } = useQuery({
     queryKey: HOME_QUERY_KEY,
@@ -283,6 +283,7 @@ export const Home = ({ onSend, isSending, isConfigured, starter }: EmptyThreadPr
           onSend={onSend}
           isSending={isSending}
           starter={starter}
+          draftKey={draftKey}
         />
       );
     }
@@ -292,6 +293,7 @@ export const Home = ({ onSend, isSending, isConfigured, starter }: EmptyThreadPr
         isSending={isSending}
         isConfigured={isConfigured}
         starter={starter}
+        draftKey={draftKey}
       />
     );
   }
@@ -317,7 +319,12 @@ export const Home = ({ onSend, isSending, isConfigured, starter }: EmptyThreadPr
       <div className="shrink-0 px-6 pt-8 pb-6 md:px-12">
         <div className="mx-auto max-w-[720px]">
           {isConfigured ? (
-            <MessageInput onSendMessage={onSend} isLoading={isSending} initialText={starter} />
+            <MessageInput
+              onSendMessage={onSend}
+              isLoading={isSending}
+              initialText={starter}
+              draftKey={draftKey}
+            />
           ) : (
             <NotConfiguredNotice />
           )}
