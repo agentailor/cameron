@@ -5,6 +5,7 @@ import { ArrowUp, KeyRound, Loader2, Paperclip, X } from "lucide-react";
 import { MessageOptions, FileAttachment } from "@/types/message";
 import { useModelSettings } from "@/hooks/useModelSettings";
 import { MAX_ATTACHMENTS } from "@/lib/storage/validation";
+import { dragHasFiles, filesFromDrop, filesFromPaste } from "@/lib/chat/transferFiles";
 
 interface MessageInputProps {
   onSendMessage: (message: string, opts?: MessageOptions) => Promise<void>;
@@ -24,6 +25,7 @@ export const MessageInput = ({
   const [isFocused, setIsFocused] = useState(false);
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   // A link to Settings, not a switcher; nothing until the settings have loaded.
   const { settings } = useModelSettings();
@@ -49,24 +51,24 @@ export const MessageInput = ({
     }
   }, [message]);
 
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+  // The one upload path: the attach button, a paste and a drop all come through here, so they
+  // share the attachment limit and the upload route's checks.
+  const uploadFiles = async (files: File[]) => {
+    if (files.length === 0 || isUploading) return;
 
     const remainingSlots = Math.max(0, MAX_ATTACHMENTS - attachments.length);
     if (remainingSlots <= 0) {
       alert(`You can attach up to ${MAX_ATTACHMENTS} files per message.`);
-      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
     setIsUploading(true);
 
     try {
-      const selectedFiles = Array.from(files).slice(0, remainingSlots);
+      const selectedFiles = files.slice(0, remainingSlots);
       if (selectedFiles.length < files.length) {
         alert(
-          `Only the first ${remainingSlots} file(s) were selected (max ${MAX_ATTACHMENTS} attachments).`,
+          `Only the first ${remainingSlots} file(s) were attached (max ${MAX_ATTACHMENTS} attachments).`,
         );
       }
 
@@ -101,10 +103,46 @@ export const MessageInput = ({
       alert(error instanceof Error ? error.message : "Failed to upload files");
     } finally {
       setIsUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
     }
+  };
+
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    // Cleared first, so choosing the same file again still fires a change.
+    e.target.value = "";
+    await uploadFiles(files);
+  };
+
+  // A pasted image (a screenshot, a copied picture) attaches like the button; text pastes as text.
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = filesFromPaste(e.clipboardData);
+    if (files.length === 0) return;
+    e.preventDefault();
+    if (isLoading) return;
+    void uploadFiles(files);
+  };
+
+  const canAttach = !isLoading && !isUploading && attachments.length < MAX_ATTACHMENTS;
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (!dragHasFiles(e.dataTransfer.types)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = canAttach ? "copy" : "none";
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    // Leaving for a child of the box is not leaving the box.
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    if (!dragHasFiles(e.dataTransfer.types)) return;
+    e.preventDefault();
+    setIsDragging(false);
+    if (!canAttach) return;
+    void uploadFiles(filesFromDrop(e.dataTransfer));
   };
 
   const removeAttachment = (key: string) => {
@@ -130,8 +168,11 @@ export const MessageInput = ({
   return (
     <form onSubmit={handleSubmit} className="relative">
       <div
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
         className={`bg-card relative mx-auto flex max-w-3xl flex-col rounded-xl border transition-colors ${
-          isFocused ? "border-brand" : "border-border"
+          isFocused || isDragging ? "border-brand" : "border-border"
         }`}
       >
         {/* Input */}
@@ -170,6 +211,7 @@ export const MessageInput = ({
               onChange={(e) => setMessage(e.target.value)}
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
+              onPaste={handlePaste}
               placeholder="Ask about your money…"
               className="placeholder:text-muted-foreground max-h-50 min-h-12 w-full flex-1 resize-none overflow-auto bg-transparent leading-6 focus:outline-none"
               rows={1}
@@ -226,7 +268,7 @@ export const MessageInput = ({
               size="sm"
               variant="ghost"
               onClick={() => fileInputRef.current?.click()}
-              disabled={isLoading || isUploading || attachments.length >= MAX_ATTACHMENTS}
+              disabled={!canAttach}
               className="text-muted-foreground h-7 gap-1.5 px-2.5 font-mono text-[11px]"
               aria-label="Attach file"
             >

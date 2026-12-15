@@ -1163,7 +1163,10 @@ To switch to AWS S3, Cloudflare R2, or other S3-compatible storage:
 
 ### File Upload Flow
 
-1. User selects files in `MessageInput` component
+1. User selects files in `MessageInput` component, pastes an image (Ctrl/Cmd+V) or drops files on
+   it: all three go through its one `uploadFiles`. A paste carrying text stays text (a spreadsheet
+   copy also carries a picture of itself); a clipboard image's generic `image.png` becomes
+   `pasted-image-<time>.png` (`src/lib/chat/transferFiles.ts`)
 2. Files uploaded to the object store via `/api/agent/upload` endpoint
 3. File metadata (URL, key, name, type, size) stored in message options
 4. The model gets a `fileKey` reference, never the bytes (`processAttachmentsForAI` in
