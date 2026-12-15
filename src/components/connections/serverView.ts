@@ -26,11 +26,15 @@ export function addressOf(
   return [server.command ?? "", ...args].join(" ").trim();
 }
 
-/** What a line under the name says the server does: the owner's words win over the server's. */
+/**
+ * What the line under the name says the server does: the server's own description when it gave
+ * one, else the owner's. Display only: the owner's description still decides what the agent sees.
+ * The server's is capped when saved (`identityFromServerInfo`); the tile clamps either to two lines.
+ */
 export function aboutOf(
   server: Pick<MCPServerView, "description" | "serverDescription">,
 ): string | null {
-  return server.description || server.serverDescription || null;
+  return server.serverDescription || server.description || null;
 }
 
 export type ServerState =

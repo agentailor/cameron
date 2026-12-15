@@ -28,9 +28,9 @@ describe("server view", () => {
     ).toBe("npx ledger-mcp ./books");
   });
 
-  it("prefers the owner's description over the server's", () => {
-    expect(aboutOf({ description: "Mine", serverDescription: "Theirs" })).toBe("Mine");
-    expect(aboutOf({ description: null, serverDescription: "Theirs" })).toBe("Theirs");
+  it("prefers the server's own description over the owner's", () => {
+    expect(aboutOf({ description: "Mine", serverDescription: "Theirs" })).toBe("Theirs");
+    expect(aboutOf({ description: "Mine", serverDescription: null })).toBe("Mine");
     expect(aboutOf({ description: "", serverDescription: null })).toBeNull();
   });
 

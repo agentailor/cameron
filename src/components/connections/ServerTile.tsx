@@ -81,6 +81,7 @@ export function ServerTile({
       </div>
 
       <p
+        title={state === "ready" || state === "off" ? (about ?? undefined) : undefined}
         className={`m-0 line-clamp-2 min-h-[2lh] text-[13px] leading-snug ${
           waiting ? "text-decision-foreground" : "text-muted-foreground"
         }`}
