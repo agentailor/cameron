@@ -99,7 +99,7 @@ section list on the left and the section's page beside it; `/settings` goes to G
 | Section             | URL                      | What it holds                                                                |
 | ------------------- | ------------------------ | ---------------------------------------------------------------------------- |
 | General             | `/settings/general`      | Currency and time zone, each marked set by you or a fallback                 |
-| Model               | `/settings/model`        | Provider and model, and what the provider sees                               |
+| Model               | `/settings/model`        | Provider and model, an optional model for reading documents, and what the provider sees |
 | Connections         | `/settings/connections`  | MCP servers: a grid, a page per server (`/[id]`), an add page (`/new`)       |
 | Email               | `/settings/email`        | Addresses, alerts, what a message may do                                     |
 | Memory              | `/settings/memory`       | What Cameron remembers                                                       |
