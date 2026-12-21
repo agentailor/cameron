@@ -95,7 +95,7 @@ services:
   # OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:6006 (see docs/OBSERVABILITY.md).
   phoenix:
     profiles: [tracing]
-    image: arizephoenix/phoenix:version-22.3.0-nonroot
+    image: arizephoenix/phoenix:version-23.0.0-nonroot
     container_name: cameron-ai-phoenix
     environment:
       PHOENIX_TELEMETRY_ENABLED: "false"
@@ -212,7 +212,7 @@ services:
   # Production traces: the same split as the database, so a dev teardown cannot reach them.
   phoenix-prod:
     profiles: [full]
-    image: arizephoenix/phoenix:version-22.3.0-nonroot
+    image: arizephoenix/phoenix:version-23.0.0-nonroot
     container_name: cameron-ai-phoenix-prod
     environment:
       PHOENIX_TELEMETRY_ENABLED: "false"
