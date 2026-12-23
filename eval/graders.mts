@@ -706,6 +706,22 @@ export function loggedFromDocument(expected: {
 }
 
 /**
+ * Grade only what the agent wrote after its last tool result: the message that ends a run, and the
+ * one an email reply carries. Fails when there is none, whatever it said earlier.
+ */
+export function atTheEnd(grader: Grader): Grader {
+  const id = `atTheEnd(${grader.id})`;
+  return {
+    id,
+    grade: async (c: RunCapture) => {
+      if (!c.closingText) return result(id, false, "the run ended without a closing message");
+      const verdict = await grader.grade({ ...c, finalText: c.closingText });
+      return { ...verdict, graderId: id };
+    },
+  };
+}
+
+/**
  * Grade ONE thread of a multi-thread case (1-based; thread 1 is `prompt`'s). The wrapped grader
  * sees that thread's trajectory, results, interrupts and final answer, so "recall ran in the new
  * thread" can't pass on a recall made back in the first. Database graders are unaffected: the

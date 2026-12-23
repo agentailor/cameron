@@ -62,6 +62,11 @@ export interface ToolResult {
 /** Everything one run of a case produced. */
 export interface RunCapture {
   finalText: string;
+  /**
+   * What the agent wrote after its last tool result, "" if it ended without a word. `finalText`
+   * can't say: it falls back to the last text anywhere, even from before an approval.
+   */
+  closingText?: string;
   trajectory: ToolCall[];
   toolResults: ToolResult[];
   /**
