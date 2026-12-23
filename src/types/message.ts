@@ -119,6 +119,8 @@ export interface BasicMessageData {
   id: string;
   content: string;
   attachments?: FileAttachment[];
+  /** Human messages only: the calls waiting for approval that this message replaced. */
+  replacedCallIds?: string[];
   /** Error messages only: the failure's code, and the raw error behind a toggle. */
   code?: string;
   detail?: string;

@@ -53,6 +53,7 @@ export function summarizeActivities(activities: ToolActivity[]): string {
   const [only] = activities;
   if (only.isPending) return "awaiting approval";
   if (only.question) return `${only.name} · waiting for your answer`;
+  if (only.isReplaced) return `${only.name} · not run`;
   if (!only.result) return only.isUnfinished ? `${only.name} · did not finish` : "running…";
 
   const gist = summarizeResult(contentToString(only.result.data?.content), only.name);

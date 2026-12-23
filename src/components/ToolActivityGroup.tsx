@@ -106,6 +106,21 @@ const ApprovalGate = ({
     wasDenying.current = denying;
   }, [denying]);
 
+  // Nothing left to decide. A sent decision still says so: a denied call's marker outlives it.
+  if (activity.isReplaced && !recorded?.sent) {
+    return (
+      <DecisionRecord
+        ok={false}
+        label="Not run"
+        detail={
+          <>
+            <span className="font-mono text-xs">{activity.name}</span> · you sent a message instead
+          </>
+        }
+      />
+    );
+  }
+
   if (recorded) {
     const allowed = recorded.decision === "allow";
     return (
@@ -241,9 +256,11 @@ const ActivityDetail = ({
             ? "awaiting approval"
             : activity.elicitation
               ? "waiting for your answer to the server"
-              : activity.isUnfinished
-                ? "did not finish: the run stopped before this returned"
-                : "running…"}
+              : activity.isReplaced
+                ? "not run: you sent a message instead"
+                : activity.isUnfinished
+                  ? "did not finish: the run stopped before this returned"
+                  : "running…"}
         </span>
       )}
     </div>
@@ -270,7 +287,7 @@ export const ToolActivityGroupCard = ({
     .map((activity) => ({ activity, chart: chartOf(activity) }))
     .filter((c): c is { activity: ToolActivity; chart: ChartPayload } => c.chart !== null);
   const drawn = new Set(charts.map((c) => c.activity.callId));
-  const isGated = (a: ToolActivity) => a.isPending && a.isGated;
+  const isGated = (a: ToolActivity) => (a.isPending || a.isReplaced) && a.isGated;
   const gated = approvalCallbacks ? activities.filter(isGated) : [];
   // A result the user is asked to review (a delete preview) is not machinery either.
   const shown = activities.filter((a) => isShown(a));

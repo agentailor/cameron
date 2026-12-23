@@ -1,4 +1,4 @@
-import type { AIMessageData, MessageResponse, ToolCall } from "@/types/message";
+import type { AIMessageData, BasicMessageData, MessageResponse, ToolCall } from "@/types/message";
 import type { PendingElicitation } from "@/lib/mcp/elicitation";
 import type { PendingQuestion } from "@/lib/questions/ownerQuestion";
 import type { ReleaseChange } from "@/lib/agent/release";
@@ -31,6 +31,8 @@ export interface ToolActivity {
   isPending: boolean;
   /** No result, not pending, and nothing is running: the run stopped before the call returned. */
   isUnfinished: boolean;
+  /** Was waiting for approval when the owner sent a message instead: it never ran and won't. */
+  isReplaced: boolean;
   /** Pauses for approval, per `requiresApproval`: built-in writes and every MCP tool. */
   isGated: boolean;
   /** The pause was asked on another release than the one running now. Pending calls only. */
@@ -139,14 +141,23 @@ export function buildThreadItems(
   // Pending ids are collected across the WHOLE thread, not per message. Streaming merges the
   // pending chunk into the message that made the call, but a replayed history can carry it on a
   // separate one — reading it per message would silently lose the gate in that shape.
+  // Only after the owner's last message, though: a new message replaces an approval still waiting.
+  // The server records those on the message; the live screen works them out from the order.
   const pendingCallIds = new Set<string>();
+  const replacedCallIds = new Set<string>();
+  const lastHuman = messages.findLastIndex((m) => m.type === "human");
   let releaseChange: ReleaseChange | undefined;
-  for (const message of messages) {
+  for (const [index, message] of messages.entries()) {
     if (isToolMessage(message)) resultsByCallId.set(message.data.tool_call_id, message);
     else if (message.type === "ai") {
       for (const call of getToolCalls(message)) knownCallIds.add(call.id);
-      for (const id of getPendingToolCallIds(message)) pendingCallIds.add(id);
+      const waiting = index > lastHuman ? pendingCallIds : replacedCallIds;
+      for (const id of getPendingToolCallIds(message)) waiting.add(id);
       releaseChange = (message.data as AIMessageData).releaseChange ?? releaseChange;
+    } else if (message.type === "human") {
+      for (const id of (message.data as BasicMessageData).replacedCallIds ?? []) {
+        replacedCallIds.add(id);
+      }
     }
   }
 
@@ -180,6 +191,7 @@ export function buildThreadItems(
           result: message,
           isPending: false,
           isUnfinished: false,
+          isReplaced: false,
           isGated: requiresApproval(message.data.name),
         },
         `tools-${message.data.id || index}`,
@@ -205,6 +217,7 @@ export function buildThreadItems(
             call,
             resultsByCallId,
             pendingCallIds,
+            replacedCallIds,
             asking,
             questions,
             opts.settled ?? false,
@@ -232,6 +245,7 @@ function toActivity(
   call: ToolCall,
   resultsByCallId: Map<string, MessageResponse>,
   pending: Set<string>,
+  replaced: Set<string>,
   asking: Map<string, PendingElicitation>,
   questions: Map<string, PendingQuestion>,
   settled: boolean,
@@ -242,13 +256,16 @@ function toActivity(
   const elicitation = result === null ? asking.get(call.id) : undefined;
   const question = result === null ? questions.get(call.id) : undefined;
   const isPending = result === null && !elicitation && pending.has(call.id);
+  const isReplaced = result === null && !isPending && replaced.has(call.id);
   return {
     callId: call.id,
     name: call.name,
     args: call.args ?? {},
     result,
     isPending,
-    isUnfinished: settled && result === null && !isPending && !elicitation && !question,
+    isUnfinished:
+      settled && result === null && !isPending && !isReplaced && !elicitation && !question,
+    isReplaced,
     isGated: requiresApproval(call.name),
     ...(isPending && releaseChange ? { releaseChange } : {}),
     ...(elicitation ? { elicitation } : {}),

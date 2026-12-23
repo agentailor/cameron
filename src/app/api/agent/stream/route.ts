@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { recordRunError, streamResponse } from "@/services/agentService";
+import { ResumeRefusedError, recordRunError, streamResponse } from "@/services/agentService";
+import { THREAD_BUSY, THREAD_BUSY_MESSAGE, claimThread } from "@/lib/chat/runClaims";
 import * as threadRepo from "@/lib/repositories/threadRepository";
 import type { FileAttachment, DecisionInput } from "@/types/message";
 import { createSseSink, type SseSink } from "./sseSink";
@@ -107,10 +108,19 @@ export async function GET(req: NextRequest) {
       sink = out;
       out.comment("connected");
 
+      // One run per thread. A refusal is an event, since EventSource can't read a status, and is
+      // not saved on the thread: nothing failed.
+      const release = claimThread(threadId);
+      if (!release) {
+        out.event("refused", { code: THREAD_BUSY, message: THREAD_BUSY_MESSAGE });
+        out.close();
+        return;
+      }
+
       // Drained to the end even after the client leaves, so the run finishes and is recorded.
       (async () => {
         try {
-          if (decisionsError) throw new Error(decisionsError);
+          if (decisionsError) throw new ResumeRefusedError(decisionsError);
           const iterable = await streamResponse({
             threadId,
             userText: userContent,
@@ -125,18 +135,30 @@ export async function GET(req: NextRequest) {
             },
             actor: actorOf(req.headers, access.owner),
           });
+          // The run has started, so the client can let go of the typed text. A failure before this
+          // (no model set, the agent can't be built) leaves the message unsaved and in the box.
+          out.event("accepted", {});
           for await (const chunk of iterable) {
             // Only forward AI/tool chunks; ignore human/system
             if (chunk.type === "ai" || chunk.type === "tool") {
               out.send(chunk);
             }
           }
+          // Released before the client hears it is over, so its next message isn't refused.
+          release();
           out.event("done", {});
         } catch (err: unknown) {
+          if (err instanceof ResumeRefusedError) {
+            release();
+            out.event("refused", { code: "resume_refused", message: err.message });
+            return;
+          }
           // Saved on the thread too, so the same explanation is there after a reload.
           const failure = await recordRunError(threadId, err);
+          release();
           out.event("error", { ...failure, threadId });
         } finally {
+          release();
           out.close();
         }
       })();

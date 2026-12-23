@@ -27,7 +27,13 @@ function getUrl(endpoint: keyof Required<ChatServiceConfig>["endpoints"]): strin
   return `${config.baseUrl}${config.endpoints?.[endpoint] || ""}`;
 }
 
-export async function fetchMessageHistory(threadId: string): Promise<MessageResponse[]> {
+export interface ChatState {
+  messages: MessageResponse[];
+  /** A run is working on this chat now, whoever started it. */
+  running: boolean;
+}
+
+export async function fetchChatState(threadId: string): Promise<ChatState> {
   const response = await fetch(`${getUrl("history")}/${threadId}`, {
     headers: config.headers,
   });
@@ -35,7 +41,7 @@ export async function fetchMessageHistory(threadId: string): Promise<MessageResp
     throw new Error("Failed to load history");
   }
   const data = await response.json();
-  return data as MessageResponse[];
+  return data as ChatState;
 }
 
 export interface ProviderInfo {

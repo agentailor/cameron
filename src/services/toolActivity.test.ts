@@ -239,6 +239,7 @@ describe("summarizeActivities", () => {
     result: toolResult("c1", "run_sql", '{"rowCount":37}'),
     isPending: false,
     isUnfinished: false,
+    isReplaced: false,
     isGated: false,
     ...over,
   });
@@ -288,6 +289,57 @@ describe("summarizeActivities", () => {
         activity({ name: "load_skill", result: toolResult("c1", "load_skill", '{"ok":true}') }),
       ]),
     ).toBe("load_skill · ok");
+  });
+});
+
+describe("an approval replaced by a new message", () => {
+  const human = (id: string, replacedCallIds?: string[]): MessageResponse => ({
+    type: "human",
+    data: { id, content: "no, make it 15", ...(replacedCallIds && { replacedCallIds }) },
+  });
+  const only = (messages: MessageResponse[]) =>
+    groups(buildThreadItems(messages, { settled: true }))[0].activities[0];
+
+  it("can no longer be decided once a message follows it, before any reload", () => {
+    const messages = [
+      ai("a1", "", [call("log_expense", "c1")]),
+      pendingAi("a1", ["c1"]),
+      human("h1"),
+    ];
+    expect(pendingApprovalIds(messages)).toEqual([]);
+    expect(only(messages)).toMatchObject({ isReplaced: true, isPending: false });
+  });
+
+  it("is still known after a reload, from the message that replaced it", () => {
+    const activity = only([ai("a1", "", [call("log_expense", "c1")]), human("h1", ["c1"])]);
+    expect(activity).toMatchObject({ isReplaced: true, isUnfinished: false });
+    expect(summarizeActivities([activity])).toBe("log_expense · not run");
+  });
+
+  it("never claims 'not run' for a call cut off partway", () => {
+    expect(only([ai("a1", "", [call("log_expense", "c1")]), human("h1")])).toMatchObject({
+      isReplaced: false,
+      isUnfinished: true,
+    });
+  });
+
+  it("leaves an approved call that ran alone", () => {
+    const activity = only([
+      ai("a1", "", [call("log_expense", "c1")]),
+      pendingAi("a1", ["c1"]),
+      toolResult("c1", "log_expense"),
+      human("h1"),
+    ]);
+    expect(activity).toMatchObject({ isReplaced: false, isPending: false });
+  });
+
+  it("keeps an approval asked after the last message", () => {
+    const messages = [
+      human("h1"),
+      ai("a1", "", [call("log_expense", "c1")]),
+      pendingAi("a1", ["c1"]),
+    ];
+    expect(pendingApprovalIds(messages)).toEqual(["c1"]);
   });
 });
 

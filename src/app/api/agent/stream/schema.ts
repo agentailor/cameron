@@ -92,6 +92,9 @@ registry.registerPath({
     "Server-Sent Events stream of incremental AI/tool message chunks from the LangGraph agent.\n\n" +
     "Event format:\n" +
     "- `data: <MessageResponse JSON>` — incremental ai/tool chunks\n" +
+    "- `event: accepted` / `data: {}` — the run has started\n" +
+    "- `event: refused` / `data: { code, message }` — nothing ran: `thread_busy` (one run per " +
+    "thread at a time) or `resume_refused` (the thread isn't waiting on these decisions or answers)\n" +
     "- `event: done` / `data: {}` — completion\n" +
     "- `event: error` / `data: { message, threadId }` — stream error",
   tags: ["Agent"],

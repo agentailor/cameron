@@ -1,7 +1,7 @@
 "use client";
-import { MessageInput } from "./MessageInput";
+import { MessageInput, type UnsentMessage } from "./MessageInput";
 import MessageList from "./MessageList";
-import { useChatThread } from "@/hooks/useChatThread";
+import { MessageNotSentError, useChatThread } from "@/hooks/useChatThread";
 import { useThreads } from "@/hooks/useThreads";
 import { Loader2 } from "lucide-react";
 import { ScrollArea } from "./ui/scroll-area";
@@ -14,7 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { alwaysAllowable as alwaysAllowableTools } from "@/lib/tasks/grantsView";
 import { CHAT_GRANTS_QUERY_KEY, fetchChatGrants } from "@/services/chatGrantsService";
 import { ChatHero, type SendMessage } from "./home/ChatHero";
-import { draftKeyFor } from "@/lib/chat/drafts";
+import { draftKeyFor, saveDraft } from "@/lib/chat/drafts";
 
 export interface EmptyThreadProps {
   onSend: SendMessage;
@@ -33,6 +33,19 @@ interface ThreadProps {
   renderEmpty?: (props: EmptyThreadProps) => ReactNode;
 }
 
+/** Above the message box: a run this screen isn't streaming, and why something wasn't sent. */
+const ChatStatus = ({ running, notice }: { running: boolean; notice: string | null }) => (
+  <div role="status" className="text-muted-foreground text-[13px]">
+    {notice && <p className="text-foreground m-0 mb-2">{notice}</p>}
+    {running && (
+      <p className="m-0 mb-2 flex items-center gap-2">
+        <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" />
+        Cameron is working on this chat…
+      </p>
+    )}
+  </div>
+);
+
 export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
   // The thread this screen is showing. On `/` it starts null and is adopted at send time.
   const [activeId, setActiveId] = useState<string | null>(threadId);
@@ -41,6 +54,8 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
   const {
     messages,
     isLoadingHistory,
+    isRunningElsewhere,
+    notice,
     isSending,
     sendMessage,
     decideToolCall,
@@ -80,9 +95,9 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
       onAnswer: answerElicitation,
       answered: elicitationAnswers,
       unanswered: elicitations.filter((e) => !elicitationAnswers[e.interruptId]).length,
-      busy: isSending,
+      busy: isSending || isRunningElsewhere,
     }),
-    [answerElicitation, elicitationAnswers, elicitations, isSending],
+    [answerElicitation, elicitationAnswers, elicitations, isSending, isRunningElsewhere],
   );
   const { createThread } = useThreads();
   const { settings } = useModelSettings();
@@ -90,9 +105,25 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
   // Guards against a double-send racing two thread creations before the URL has been adopted.
   const creatingRef = useRef<Promise<string> | null>(null);
 
+  // What a refused send leaves for the message box: the first message of an empty chat swaps the
+  // welcome screen's box for the thread's, so the box it was typed in may be gone.
+  const [unsent, setUnsent] = useState<(UnsentMessage & { threadId: string }) | null>(null);
+  const sendOrKeep = async (target: string, message: string, opts?: MessageOptions) => {
+    setUnsent(null);
+    try {
+      await sendMessage(message, opts);
+    } catch (error) {
+      if (error instanceof MessageNotSentError) {
+        saveDraft(draftKeyFor(target), message);
+        setUnsent({ threadId: target, text: message, attachments: opts?.attachments ?? [] });
+      }
+      throw error;
+    }
+  };
+
   const handleSendMessage = async (message: string, opts?: MessageOptions) => {
     if (activeId) {
-      await sendMessage(message, opts);
+      await sendOrKeep(activeId, message, opts);
       return;
     }
 
@@ -107,7 +138,7 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
     window.history.replaceState(null, "", `/thread/${newId}`);
     setActiveId(newId);
 
-    await sendMessage(message, { ...opts, targetThreadId: newId });
+    await sendOrKeep(newId, message, { ...opts, targetThreadId: newId });
   };
 
   const draftKey = draftKeyFor(activeId);
@@ -123,7 +154,8 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
 
   return (
     <div className="absolute inset-0 flex flex-col">
-      {messages.length > 0 ? (
+      {/* An empty chat with something to say about it still needs the status line. */}
+      {messages.length > 0 || isRunningElsewhere || notice ? (
         <>
           <div className="min-h-0 flex-1">
             {/* Radix renders its viewport as `display: table; min-width: 100%`, and a table sizes
@@ -137,7 +169,7 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
                   approvalCallbacks={approvalCallbacks}
                   elicitationCallbacks={elicitationCallbacks}
                   elicitations={elicitations}
-                  isSending={isSending}
+                  isSending={isSending || isRunningElsewhere}
                 />
               </div>
             </ScrollArea>
@@ -145,10 +177,12 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
           <div className="shrink-0">
             <div className="w-full p-4 pb-6">
               <div className="mx-auto max-w-3xl">
+                <ChatStatus running={isRunningElsewhere} notice={notice} />
                 {isConfigured ? (
                   <MessageInput
                     onSendMessage={handleSendMessage}
-                    isLoading={isSending}
+                    isLoading={isSending || isRunningElsewhere}
+                    unsent={unsent?.threadId === activeId ? unsent : null}
                     draftKey={draftKey}
                   />
                 ) : (

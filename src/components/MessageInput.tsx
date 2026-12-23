@@ -4,9 +4,16 @@ import Link from "next/link";
 import { ArrowUp, KeyRound, Loader2, Paperclip, X } from "lucide-react";
 import { MessageOptions, FileAttachment } from "@/types/message";
 import { useModelSettings } from "@/hooks/useModelSettings";
+import { MessageNotSentError } from "@/hooks/useChatThread";
 import { MAX_ATTACHMENTS } from "@/lib/storage/validation";
 import { dragHasFiles, filesFromDrop, filesFromPaste } from "@/lib/chat/transferFiles";
 import { clearDraft, readDraft, saveDraft } from "@/lib/chat/drafts";
+
+/** A message that was refused: its text and files go back into the box. */
+export interface UnsentMessage {
+  text: string;
+  attachments: FileAttachment[];
+}
 
 interface MessageInputProps {
   onSendMessage: (message: string, opts?: MessageOptions) => Promise<void>;
@@ -16,6 +23,8 @@ interface MessageInputProps {
   initialText?: string;
   /** Where unsent text is kept across pages (`draftKeyFor`); none keeps nothing. */
   draftKey?: string;
+  /** Put back when the box is empty; the box that sent it still holds it. */
+  unsent?: UnsentMessage | null;
 }
 
 export const MessageInput = ({
@@ -24,6 +33,7 @@ export const MessageInput = ({
   maxLength = 2000,
   initialText,
   draftKey,
+  unsent,
 }: MessageInputProps) => {
   const [message, setMessage] = useState(initialText ?? "");
   const [isFocused, setIsFocused] = useState(false);
@@ -52,6 +62,12 @@ export const MessageInput = ({
     if (initialText) return;
     setMessage(readDraft(draftKey) ?? "");
   }, [draftKey, initialText]);
+
+  useEffect(() => {
+    if (!unsent) return;
+    setMessage((current) => current || unsent.text);
+    setAttachments((current) => (current.length > 0 ? current : unsent.attachments));
+  }, [unsent]);
 
   const handleChange = (text: string) => {
     setMessage(text);
@@ -186,7 +202,8 @@ export const MessageInput = ({
         attachments: attachments.length > 0 ? attachments : undefined,
       });
     } catch (error) {
-      // Not sent: keep the text for the next visit too.
+      // Not sent: the box keeps its text and files. The thread says why and saved the draft.
+      if (error instanceof MessageNotSentError) return;
       if (draftKey) saveDraft(draftKey, message);
       throw error;
     }

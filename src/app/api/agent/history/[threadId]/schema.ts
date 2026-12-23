@@ -1,5 +1,6 @@
 import { z } from "@/lib/api/openapi/zod";
 import { registry } from "@/lib/api/openapi/registry";
+import { ErrorResponse } from "@/lib/api/openapi/common";
 
 // Projected to the fields the UI renders (see `projectHistory`); `data` varies by message type.
 const HistoryMessageData = z
@@ -20,6 +21,9 @@ const HistoryMessageData = z
     status: z.string().optional().openapi({ description: "Tool messages only" }),
     artifact: z.unknown().optional().openapi({ description: "Client-only tool output (charts)" }),
     attachments: z.array(z.unknown()).optional().openapi({ description: "Human messages only" }),
+    replacedCallIds: z.array(z.string()).optional().openapi({
+      description: "Human messages only: calls waiting for approval that this message replaced",
+    }),
     code: z
       .string()
       .optional()
@@ -35,12 +39,22 @@ export const HistoryMessage = z
   })
   .openapi("HistoryMessage");
 
+export const ChatState = z
+  .object({
+    messages: z.array(HistoryMessage),
+    running: z.boolean().openapi({
+      description:
+        "A run is working on this chat now; anything sent to it is refused until it ends",
+    }),
+  })
+  .openapi("ChatState");
+
 registry.registerPath({
   method: "get",
   path: "/api/agent/history/{threadId}",
   operationId: "getThreadHistory",
   summary: "Get thread message history",
-  description: "Returns the message history for a thread from LangGraph checkpoints.",
+  description: "The messages of a thread, and whether Cameron is working on it now.",
   tags: ["Threads"],
   request: {
     params: z.object({
@@ -49,8 +63,12 @@ registry.registerPath({
   },
   responses: {
     200: {
-      description: "Array of messages",
-      content: { "application/json": { schema: z.array(HistoryMessage) } },
+      description: "The chat's messages and state",
+      content: { "application/json": { schema: ChatState } },
+    },
+    500: {
+      description: "The history could not be read",
+      content: { "application/json": { schema: ErrorResponse } },
     },
   },
 });
