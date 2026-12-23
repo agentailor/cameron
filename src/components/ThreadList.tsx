@@ -70,7 +70,7 @@ export function ThreadList() {
       // Navigation will be handled by the useThreads hook if we're deleting the active thread
     } catch (e) {
       console.error("Delete failed", e);
-      alert("Failed to delete thread. Please try again.");
+      alert(e instanceof Error ? e.message : "Failed to delete thread. Please try again.");
     } finally {
       setDeletingId(null);
     }

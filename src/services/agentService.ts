@@ -6,7 +6,7 @@ import type { MessageOptions, MessageResponse } from "@/types/message";
 import * as threadRepo from "@/lib/repositories/threadRepository";
 import { getCheckpointRelease, getHistory, getPendingInterrupts } from "@/lib/agent/memory";
 import { releaseChangeOnResume, releaseChangeOf } from "@/lib/agent/release";
-import { HumanMessage } from "@langchain/core/messages";
+import { AIMessage, HumanMessage } from "@langchain/core/messages";
 import { readPendingBatch } from "./approvalDecisions";
 import { readPendingElicitations, type RawInterrupt } from "./elicitationAnswers";
 import { readPendingQuestions } from "./ownerQuestionAnswers";
@@ -20,12 +20,36 @@ import { streamMessages, type AgentRun } from "./messageStream";
 import { markPendingCalls, projectHistory } from "./historyProjection";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import { tracingEnabled } from "@/lib/tracing/config";
-import { describeRunError, runErrorMessage, type RunError } from "@/lib/agent/runErrors";
+import {
+  RunTimedOutError,
+  describeRunError,
+  runErrorMessage,
+  type RunError,
+} from "@/lib/agent/runErrors";
+import { REPLACED_CALLS_KEY } from "@/lib/agent/replacedCalls";
 import { readModelSettings } from "@/lib/agent/modelSettings";
 import { getProviderDef } from "@/lib/config/modelSettings";
+import { isThreadRunning } from "@/lib/chat/runClaims";
 import { logApprovalDecisions, type ApprovalActor } from "@/lib/security/approvalLog";
 
-/** Stream a turn (or resume a paused one) as MessageResponse chunks for the SSE route. */
+/**
+ * How long one chat run may take: a stuck run would hold its thread's claim and lock the chat.
+ * The same as a task's default. A run waiting for approval has ended, so waiting never counts.
+ */
+export const CHAT_RUN_TIMEOUT_MS = 10 * 60_000;
+
+/** Decisions or answers that don't match what the thread waits on. Nothing ran, nothing failed. */
+export class ResumeRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ResumeRefusedError";
+  }
+}
+
+/**
+ * Stream a turn (or resume a paused one) as MessageResponse chunks for the SSE route. The caller
+ * holds the thread's claim (lib/chat/runClaims.ts) until the stream has ended.
+ */
 export async function streamResponse(params: {
   threadId: string;
   userText: string;
@@ -34,9 +58,8 @@ export async function streamResponse(params: {
   actor?: ApprovalActor;
 }) {
   const { threadId, userText, opts } = params;
+  const signal = AbortSignal.timeout(CHAT_RUN_TIMEOUT_MS);
   await ensureThread(threadId, userText);
-  // A new turn supersedes the last failure.
-  await threadRepo.clearRunError(threadId);
 
   // No approval-bypass is threaded through from the request. The gate is Cameron's first rule,
   // so it is not something a client can turn off — `bypassApprovalForEval` exists only for the
@@ -69,41 +92,77 @@ export async function streamResponse(params: {
   if (opts?.answers) {
     await releaseChangeOnResume(threadId, getCheckpointRelease);
     const resumed = await buildElicitationResume(agent, threadId, opts.answers);
-    if (!resumed.ok) throw new Error(resumed.error);
+    if (!resumed.ok) throw new ResumeRefusedError(resumed.error);
     inputs = resumed.command;
     outcomes = resumed.outcomes;
   } else if (opts?.decisions) {
     await releaseChangeOnResume(threadId, getCheckpointRelease);
     const resumed = await buildResumeCommand(agent, threadId, opts.decisions);
-    if (!resumed.ok) throw new Error(resumed.error);
+    if (!resumed.ok) throw new ResumeRefusedError(resumed.error);
     const always = [...new Set(opts.alwaysAllow ?? [])];
     const refusal = alwaysAllowChatRefusal(always, resumed.approved);
-    if (refusal) throw new Error(`${refusal} Nothing was resumed.`);
+    if (refusal) throw new ResumeRefusedError(`${refusal} Nothing was resumed.`);
     if (params.actor) {
       await logApprovalDecisions(resumed.decided, { threadId }, params.actor, always);
     }
     if (always.length > 0) {
       const added = await addChatGrants(always);
-      if (!added.ok) throw new Error(`${added.error} Nothing was resumed.`);
+      if (!added.ok) throw new ResumeRefusedError(`${added.error} Nothing was resumed.`);
     }
     inputs = resumed.command;
   } else {
+    const replaced = await callsAwaitingApproval(threadId);
     inputs = {
-      messages: [new HumanMessage({ content: await buildMessageContent(userText, opts) })],
+      messages: [
+        new HumanMessage({
+          content: await buildMessageContent(userText, opts),
+          ...(replaced.length > 0 && { additional_kwargs: { [REPLACED_CALLS_KEY]: replaced } }),
+        }),
+      ],
     };
   }
+  // This run supersedes the last failure; a refused resume above leaves it in place.
+  await threadRepo.clearRunError(threadId);
 
   const config = {
     version: "v3" as const,
     // The owner's answers per call, read by elicitationNoteMiddleware when the result comes back.
     configurable: { thread_id: threadId, [ELICITATION_OUTCOMES_KEY]: outcomes },
+    signal,
     ...(tracingEnabled() ? { callbacks: [new GenAiTracer()] } : {}),
   };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const run = (await agent.streamEvents(inputs as any, config)) as unknown as AgentRun;
   const readElicitations = () => pendingElicitationsOf(agent, threadId);
-  return streamMessages(run, { readElicitations });
+  return withTimeLimit(streamMessages(run, { readElicitations }), signal);
+}
+
+/** Passes the run through; an abort by the time limit fails as one, whatever the graph threw. */
+async function* withTimeLimit(
+  stream: AsyncIterable<MessageResponse>,
+  signal: AbortSignal,
+): AsyncGenerator<MessageResponse, void, unknown> {
+  try {
+    yield* stream;
+  } catch (error) {
+    if (signal.aborted) throw new RunTimedOutError(CHAT_RUN_TIMEOUT_MS / 60_000);
+    throw error;
+  }
+}
+
+/**
+ * The calls a new message replaces: every call of the step paused at the approval gate. The gate
+ * pauses before any tool of the step starts, so none of them ran, the ungated ones included.
+ */
+async function callsAwaitingApproval(threadId: string): Promise<string[]> {
+  const interrupts = await getPendingInterrupts(threadId);
+  if (interrupts.length === 0) return [];
+  const history = await getHistory(threadId);
+  const batch = readPendingBatch({ tasks: [{ interrupts }], values: { messages: history } });
+  if (batch.actionRequests.length === 0) return [];
+  const step = history.findLast((m) => AIMessage.isInstance(m)) as AIMessage | undefined;
+  return (step?.tool_calls ?? []).flatMap((c) => (c.id ? [c.id] : []));
 }
 
 /** Combine user text with any processed attachments into a message content payload. */
@@ -142,40 +201,61 @@ export async function recordRunError(threadId: string, error: unknown): Promise<
   return described;
 }
 
-/** Fetch prior messages for a thread from the LangGraph checkpoint/memory system. */
+/** Fetch prior messages for a thread; a failed read is logged and reads as empty. */
 export async function fetchThreadHistory(threadId: string): Promise<MessageResponse[]> {
-  const thread = await threadRepo.getById(threadId);
-  if (!thread) return [];
   try {
-    const [history, interrupts] = await Promise.all([
-      getHistory(threadId),
-      getPendingInterrupts(threadId),
-    ]);
-    const batch = readPendingBatch({ tasks: [{ interrupts }], values: { messages: history } });
-    const pendingIds = batch.actionRequests.length > 0 ? batch.pausedCalls.map((c) => c.id) : [];
-    const asked = readPendingElicitations(interrupts as RawInterrupt[], history);
-    const questions = readPendingQuestions(interrupts as RawInterrupt[]);
-    // A pause from another release says so on its approval card; an unrecorded one says nothing.
-    const releaseChange =
-      pendingIds.length > 0 ? releaseChangeOf(await getCheckpointRelease(threadId)) : null;
-    const messages = markPendingCalls(projectHistory(history), pendingIds, releaseChange);
-    if (asked.length > 0 || questions.length > 0) {
-      const first = asked[0]?.interruptId ?? questions[0].interruptId;
-      messages.push({
-        type: "ai",
-        data: {
-          id: `elicit-${first}`,
-          content: "",
-          ...(asked.length > 0 ? { pendingElicitations: asked } : {}),
-          ...(questions.length > 0 ? { pendingQuestions: questions } : {}),
-        },
-      });
-    }
-    // Cleared when the next run starts, so a saved failure is always about the end of the thread.
-    const runError = await threadRepo.getRunError(threadId);
-    return runError ? [...messages, runErrorMessage(runError)] : messages;
+    return await loadThreadHistory(threadId);
   } catch (e) {
     console.error("fetchThreadHistory error", e);
     return [];
   }
+}
+
+/**
+ * A chat's messages and whether a run is working on it now, for the chat screen. Throws when the
+ * history can't be read: the screen refreshes itself, and an empty list would blank it.
+ */
+export async function fetchChatState(
+  threadId: string,
+): Promise<{ messages: MessageResponse[]; running: boolean }> {
+  // Read first: a run ending in between is reported as running once more, never as finished
+  // beside a history that misses its end.
+  const running = isThreadRunning(threadId);
+  return { messages: await loadThreadHistory(threadId, { running }), running };
+}
+
+/** `running`: what the last checkpoint waits on is already being answered, so it isn't shown. */
+async function loadThreadHistory(
+  threadId: string,
+  opts: { running?: boolean } = {},
+): Promise<MessageResponse[]> {
+  const thread = await threadRepo.getById(threadId);
+  if (!thread) return [];
+  const [history, interrupts] = await Promise.all([
+    getHistory(threadId),
+    opts.running ? [] : getPendingInterrupts(threadId),
+  ]);
+  const batch = readPendingBatch({ tasks: [{ interrupts }], values: { messages: history } });
+  const pendingIds = batch.actionRequests.length > 0 ? batch.pausedCalls.map((c) => c.id) : [];
+  const asked = readPendingElicitations(interrupts as RawInterrupt[], history);
+  const questions = readPendingQuestions(interrupts as RawInterrupt[]);
+  // A pause from another release says so on its approval card; an unrecorded one says nothing.
+  const releaseChange =
+    pendingIds.length > 0 ? releaseChangeOf(await getCheckpointRelease(threadId)) : null;
+  const messages = markPendingCalls(projectHistory(history), pendingIds, releaseChange);
+  if (asked.length > 0 || questions.length > 0) {
+    const first = asked[0]?.interruptId ?? questions[0].interruptId;
+    messages.push({
+      type: "ai",
+      data: {
+        id: `elicit-${first}`,
+        content: "",
+        ...(asked.length > 0 ? { pendingElicitations: asked } : {}),
+        ...(questions.length > 0 ? { pendingQuestions: questions } : {}),
+      },
+    });
+  }
+  // Cleared when the next run starts, so a saved failure is always about the end of the thread.
+  const runError = await threadRepo.getRunError(threadId);
+  return runError ? [...messages, runErrorMessage(runError)] : messages;
 }

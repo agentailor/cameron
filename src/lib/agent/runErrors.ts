@@ -12,6 +12,7 @@ export type RunErrorCode =
   | "model_not_configured"
   | "network"
   | "out_of_steps"
+  | "timed_out"
   | "unknown";
 
 export interface RunError {
@@ -20,6 +21,14 @@ export interface RunError {
   message: string;
   /** The underlying error, trimmed; shown behind a toggle. */
   detail: string;
+}
+
+/** A chat run stopped by its time limit. */
+export class RunTimedOutError extends Error {
+  constructor(minutes: number) {
+    super(`The run was stopped after ${minutes} minutes.`);
+    this.name = "RunTimedOutError";
+  }
 }
 
 /** Longest raw error kept as `detail`. */
@@ -60,6 +69,7 @@ function codeOf(error: unknown, text: string): RunErrorCode {
   const status = Number(field(error, "status") ?? field(error, "statusCode") ?? NaN);
 
   if (name === "ModelNotConfiguredError") return "model_not_configured";
+  if (name === "RunTimedOutError") return "timed_out";
   if (name === "GraphRecursionError" || lcCode === "GRAPH_RECURSION_LIMIT") return "out_of_steps";
   if (lcCode === "MODEL_AUTHENTICATION" || status === 401 || status === 403) return "model_auth";
   if (lcCode === "MODEL_NOT_FOUND" || status === 404) return "model_not_found";
@@ -90,6 +100,8 @@ function messageFor(code: RunErrorCode, context: RunErrorContext): string {
       return "Cameron couldn't reach the model provider. Check your connection and the endpoint in Settings.";
     case "out_of_steps":
       return "Cameron ran out of steps before finishing. Try asking again, more narrowly.";
+    case "timed_out":
+      return "Cameron took too long and was stopped. A step it was in the middle of may still have finished: check before asking again.";
     case "unknown":
       return "Something went wrong and Cameron couldn't finish this reply.";
   }

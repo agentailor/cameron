@@ -366,7 +366,7 @@ export const GetStarted = ({
         <button
           type="button"
           disabled={isSending}
-          onClick={() => onSend(GET_STARTED_MESSAGE, { tools: [] })}
+          onClick={() => void onSend(GET_STARTED_MESSAGE, { tools: [] }).catch(() => {})}
           className={primaryButton}
         >
           Start

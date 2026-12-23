@@ -127,6 +127,7 @@ registry.registerPath({
     200: { description: "Deleted", ...jsonBody(SuccessResponse) },
     400: { description: "Thread id required", ...jsonBody(ErrorResponse) },
     404: { description: "Thread not found", ...jsonBody(ErrorResponse) },
+    409: { description: "Cameron is still working on this chat", ...jsonBody(ErrorResponse) },
     500: { description: "Delete failed", ...jsonBody(ErrorResponse) },
   },
 });

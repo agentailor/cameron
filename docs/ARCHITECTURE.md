@@ -741,6 +741,30 @@ const decideToolCall = (toolCallId: string, action: "allow" | "deny") => {
 Client Request → API Route → Agent Stream → SSE Response → Client Handler
 ```
 
+**One run per chat.** A thread has at most one run at a time. Two at once would fork its history:
+the same expense could be written twice, and a message or a result could vanish on a reload.
+
+- The stream route takes the thread's claim (`claimThread`, `src/lib/chat/runClaims.ts`) before
+  anything else, for a message, approvals or answers alike, and holds it until the run has ended
+  and any failure is saved. It is in memory: Cameron is one process per database, and a restart
+  ends every run and drops every claim. Task and email runs have their own guards.
+- A second request gets `event: refused` with `thread_busy` (an event because `EventSource` can't
+  read a status). Decisions or answers the thread isn't waiting on get `resume_refused`. Neither is
+  saved on the thread, since nothing failed. `event: accepted` says the run has started: only then
+  does the message box let go of the text and files.
+- `GET /api/agent/history/{id}` returns `{ messages, running }`. While `running`, a screen that
+  isn't streaming the run (another device, a reloaded page, a dropped connection) says Cameron is
+  working, locks the box and reads the chat again every 2 seconds. A chat already open and idle on
+  another device notices when it is focused, reloaded or used.
+- A run is stopped after 10 minutes (`CHAT_RUN_TIMEOUT_MS`), so a stuck one can't lock its chat.
+  A tool that ignores the stop may still finish in the background, as with a task's timeout.
+- Deleting a chat takes the claim too (`409` while it runs): the run would write its history back.
+
+**A message replaces a waiting approval.** Sending one while an approval card waits drops the
+approval, so "no, make it 15" works. The ids of the calls that never ran are saved on the message
+(`replacedCallIds`, `src/lib/agent/replacedCalls.ts`): the card then says "Not run", and the model
+is told the call did not run, rather than that it may have.
+
 **Heartbeat.** `createSseSink` (`src/app/api/agent/stream/sseSink.ts`) writes a `: ping` comment
 line every 15 s while the client is connected, so a tunnel or proxy (IAP, a reverse proxy) does not
 close a stream that is only waiting on a slow tool. The browser's `EventSource` ignores comment

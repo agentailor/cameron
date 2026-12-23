@@ -7,7 +7,7 @@ import type {
   ApprovalDecision,
   RecordedDecision,
 } from "@/types/message";
-import { createMessageStream, fetchMessageHistory } from "@/services/chatService";
+import { createMessageStream, fetchChatState } from "@/services/chatService";
 import { checkSessionAfterStreamError } from "@/lib/auth/sessionExpiry";
 import {
   pendingApprovalCalls,
@@ -22,9 +22,24 @@ interface UseChatThreadOptions {
   threadId: string | null;
 }
 
+/** How often a chat running elsewhere (another device, or before a reload) is read again. */
+export const RUNNING_REFRESH_MS = 2000;
+
+/** The message never reached a run: refused, or the connection failed first. The box keeps it. */
+export class MessageNotSentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MessageNotSentError";
+  }
+}
+
 export interface UseChatThreadReturn {
   messages: MessageResponse[];
   isLoadingHistory: boolean;
+  /** Cameron is working on this chat, but this screen didn't start it or lost its stream. */
+  isRunningElsewhere: boolean;
+  /** Why the last thing sent was refused. Cleared by the next one. */
+  notice: string | null;
   isSending: boolean;
   historyError: Error | null;
   sendError: Error | null;
@@ -67,6 +82,25 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
   // A thread this screen adopted at send time: its history is the stream's, never refetched here.
   const [adoptedId, setAdoptedId] = useState<string | null>(null);
 
+  const [refusal, setRefusal] = useState<{ threadId: string; message: string } | null>(null);
+  // The thread the server last said is running; an id, so it never applies to another thread.
+  const [runningId, setRunningId] = useState<string | null>(null);
+  const isRunningElsewhere = threadId !== null && runningId === threadId && !isSending;
+  const isBusy = isSending || isRunningElsewhere;
+
+  const loadThread = useCallback(
+    async (id: string): Promise<MessageResponse[]> => {
+      const shown = () => queryClient.getQueryData<MessageResponse[]>(["messages", id]) ?? [];
+      // While this screen streams, the stream is the newer of the two.
+      if (streamRef.current) return shown();
+      const state = await fetchChatState(id);
+      if (streamRef.current) return shown();
+      setRunningId((current) => (state.running ? id : current === id ? null : current));
+      return state.messages;
+    },
+    [queryClient],
+  );
+
   const {
     data: messages = [],
     isLoading: isLoadingHistory,
@@ -76,7 +110,8 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
     queryKey: ["messages", threadId],
     // An adopted thread's fetch could land after the server saved the message, beside its copy.
     enabled: !!threadId && threadId !== adoptedId,
-    queryFn: () => (threadId ? fetchMessageHistory(threadId) : Promise.resolve([])),
+    queryFn: () => (threadId ? loadThread(threadId) : Promise.resolve([])),
+    refetchInterval: isRunningElsewhere ? RUNNING_REFRESH_MS : false,
   });
 
   // Fetch once the threadId becomes available. Skipped mid-stream: the new-chat screen adopts
@@ -89,18 +124,26 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threadId, refetchMessagesQuery]);
 
-  // Shared function to handle SSE streaming for both sendMessage and decideToolCall
+  // Shared function to handle SSE streaming for both sendMessage and decideToolCall. Resolves once
+  // the server has started the run; rejects with MessageNotSentError when it did not.
   const handleStreamResponse = useCallback(
-    async (streamParams: {
+    (streamParams: {
       threadId: string;
       text?: string;
       opts?: MessageOptions;
       onError?: () => void;
-    }) => {
+    }): Promise<void> => {
       const { threadId, text = "", opts, onError } = streamParams;
+      let accepted = false;
+      const started = Promise.withResolvers<void>();
+      const accept = () => {
+        accepted = true;
+        started.resolve();
+      };
 
       setIsSending(true);
       setSendError(null);
+      setRefusal(null);
 
       // If another stream is active, close it before starting a new one
       if (streamRef.current) {
@@ -113,6 +156,38 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
         // Open SSE stream to generate the assistant response
         const stream = createMessageStream(threadId, text, opts);
         streamRef.current = stream;
+
+        const finish = () => {
+          setIsSending(false);
+          currentMessageRef.current = null;
+          stream.close();
+          if (streamRef.current === stream) streamRef.current = null;
+        };
+        // What the server holds, in place of what this screen guessed. Clearing the adopted id
+        // lets a new chat's history be read and refreshed like any other.
+        const reload = () => {
+          setAdoptedId(null);
+          return queryClient.fetchQuery<MessageResponse[]>({
+            queryKey: ["messages", threadId],
+            queryFn: () => loadThread(threadId),
+            staleTime: 0,
+          });
+        };
+
+        stream.addEventListener("accepted", accept);
+
+        // Nothing ran: say why, and show what the thread is really doing.
+        stream.addEventListener("refused", (event: Event) => {
+          let message = "Nothing was sent.";
+          try {
+            message = JSON.parse((event as MessageEvent<string>).data).message ?? message;
+          } catch {}
+          finish();
+          onError?.();
+          setRefusal({ threadId, message });
+          started.reject(new MessageNotSentError(message));
+          reload().catch(() => {});
+        });
 
         stream.onmessage = (event: MessageEvent) => {
           try {
@@ -180,43 +255,54 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
         };
 
         stream.addEventListener("done", async () => {
-          // Stream finished: clear flags and close
-          setIsSending(false);
-          currentMessageRef.current = null;
-          stream.close();
-          streamRef.current = null;
+          finish();
+          accept();
         });
 
         stream.addEventListener("error", async (ev: Event) => {
+          const showError = (error: RunError) =>
+            queryClient.setQueryData(["messages", threadId], (old: MessageResponse[] = []) => [
+              ...old,
+              runErrorMessage(error),
+            ]);
           try {
             // The server sends the same description it saves on the thread (runErrors.ts).
             const dataText = (ev as MessageEvent<string>)?.data;
             // No data: the connection itself failed, perhaps a session that has ended.
-            if (!dataText) void checkSessionAfterStreamError();
+            if (!dataText) {
+              void checkSessionAfterStreamError();
+              finish();
+              const lost: RunError = {
+                code: "network",
+                message: accepted
+                  ? "The connection to Cameron dropped before the reply finished. Reload to see where it stopped."
+                  : "The connection to Cameron failed before anything was sent.",
+                detail: "",
+              };
+              if (!accepted) {
+                setRefusal({ threadId, message: lost.message });
+                started.reject(new MessageNotSentError(lost.message));
+              }
+              // The run goes on without this screen: follow it from the server if it answers.
+              reload().catch(() => showError(lost));
+              return;
+            }
             let parsed: Partial<RunError> | null = null;
             try {
               parsed = dataText ? JSON.parse(dataText) : null;
             } catch {
               parsed = null;
             }
-            const errorMsg = runErrorMessage({
-              code: parsed?.code ?? "network",
-              message:
-                parsed?.message ??
-                "The connection to Cameron dropped before the reply finished. Reload to see where it stopped.",
+            showError({
+              code: parsed?.code ?? "unknown",
+              message: parsed?.message ?? "Something went wrong and Cameron couldn't finish.",
               detail: parsed?.detail ?? "",
             });
-            queryClient.setQueryData(["messages", threadId], (old: MessageResponse[] = []) => [
-              ...old,
-              errorMsg,
-            ]);
+            accept();
           } finally {
             // Always clean up the stream and flags on error
+            finish();
             onError?.();
-            setIsSending(false);
-            currentMessageRef.current = null;
-            stream.close();
-            streamRef.current = null;
           }
         });
       } catch (err: unknown) {
@@ -225,9 +311,11 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
         onError?.();
         setIsSending(false);
         currentMessageRef.current = null;
+        started.reject(new MessageNotSentError((err as Error).message));
       }
+      return started.promise;
     },
-    [queryClient],
+    [queryClient, loadThread],
   );
 
   const sendMessage = useCallback(
@@ -254,7 +342,15 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
       ]);
 
       // Handle the streaming response
-      await handleStreamResponse({ threadId: target, text, opts });
+      try {
+        await handleStreamResponse({ threadId: target, text, opts });
+      } catch (error) {
+        // Still in the message box, so not in the thread too.
+        queryClient.setQueryData(["messages", target], (old: MessageResponse[] = []) =>
+          old.filter((m) => m.data.id !== tempId),
+        );
+        throw error;
+      }
     },
     [threadId, queryClient, handleStreamResponse],
   );
@@ -268,7 +364,7 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
 
   const decideToolCall = useCallback(
     (toolCallId: string, action: ApprovalDecision, reason?: string, always = false) => {
-      if (!threadId || isSending || !batchIds.includes(toolCallId)) return;
+      if (!threadId || isBusy || !batchIds.includes(toolCallId)) return;
 
       const note = action === "deny" ? reason?.trim() : undefined;
       const next: Record<string, RecordedDecision> = {
@@ -320,9 +416,10 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
           setDecisions((d) =>
             Object.fromEntries(Object.entries(d).filter(([id]) => !batchIds.includes(id))),
           ),
-      });
+        // Its refusal is the notice above the message box.
+      }).catch(() => {});
     },
-    [threadId, isSending, batchIds, decisions, messages, handleStreamResponse],
+    [threadId, isBusy, batchIds, decisions, messages, handleStreamResponse],
   );
 
   // Questions still to answer: an answered one stays recorded until the server asks again.
@@ -334,7 +431,7 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
 
   const answerElicitation = useCallback(
     (interruptId: string, responses: ElicitationResponses) => {
-      if (!threadId || isSending || !waitingIds.includes(interruptId)) return;
+      if (!threadId || isBusy || !waitingIds.includes(interruptId)) return;
       const next = { ...elicitationAnswers, [interruptId]: { responses, sent: false } };
       if (!waitingIds.every((id) => next[id])) {
         setElicitationAnswers(next);
@@ -362,11 +459,11 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
           );
           void refetchMessagesQuery();
         },
-      });
+      }).catch(() => {});
     },
     [
       threadId,
-      isSending,
+      isBusy,
       waitingIds,
       elicitationAnswers,
       handleStreamResponse,
@@ -398,6 +495,8 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
   return {
     messages,
     isLoadingHistory,
+    isRunningElsewhere,
+    notice: refusal && refusal.threadId === threadId ? refusal.message : null,
     isSending,
     historyError: historyError as Error | null,
     sendError,

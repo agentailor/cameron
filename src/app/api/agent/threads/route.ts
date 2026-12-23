@@ -5,6 +5,7 @@ import * as threadRepo from "@/lib/repositories/threadRepository";
 import { deleteThreadCheckpoints } from "@/lib/agent/memory";
 import { fileKeysOfThread, releaseFiles } from "@/lib/storage/fileCleanup";
 import { UpdateThreadBody, DeleteThreadBody, ListThreadsQuery, CreateThreadBody } from "./schema";
+import { THREAD_BUSY, claimThread } from "@/lib/chat/runClaims";
 import { DEFAULT_THREAD_TITLE } from "@/lib/format/threadTitle";
 import { requireOwner } from "@/lib/auth/requireOwner";
 
@@ -91,6 +92,7 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const access = await requireOwner();
   if (!access.ok) return access.response;
+  let release: (() => void) | null = null;
   try {
     const parsed = DeleteThreadBody.safeParse(await req.json());
     if (!parsed.success) {
@@ -101,6 +103,18 @@ export async function DELETE(req: NextRequest) {
     const existing = await threadRepo.getById(id);
     if (!existing) {
       return NextResponse.json({ error: "Thread not found" }, { status: 404 });
+    }
+
+    // A run still working would write its history back after the delete.
+    release = claimThread(id);
+    if (!release) {
+      return NextResponse.json(
+        {
+          error: "Cameron is still working on this chat. Delete it when it is done.",
+          code: THREAD_BUSY,
+        },
+        { status: 409 },
+      );
     }
 
     // Read before it goes: the files this conversation referenced.
@@ -119,5 +133,7 @@ export async function DELETE(req: NextRequest) {
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : "Delete failed";
     return NextResponse.json({ error: message }, { status: 500 });
+  } finally {
+    release?.();
   }
 }

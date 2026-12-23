@@ -13,6 +13,7 @@ import {
   NOT_FINISHED_PAYLOAD,
   toolFailureMiddleware,
 } from "./toolFailures";
+import { REPLACED_CALLS_KEY, REPLACED_PAYLOAD } from "./replacedCalls";
 
 /** Replays scripted replies and records every message list it was sent. */
 class ScriptedModel extends BaseChatModel {
@@ -160,6 +161,15 @@ describe("answerDanglingCalls", () => {
     expect(out[3]).toBe(messages[2]);
     // The thread's own array is untouched.
     expect(messages).toHaveLength(3);
+  });
+
+  it("says a call replaced while waiting for approval did not run", () => {
+    const instead = new HumanMessage({
+      content: "no, make it 15",
+      additional_kwargs: { [REPLACED_CALLS_KEY]: ["call-1"] },
+    });
+    const out = answerDanglingCalls([callSearch(), instead]);
+    expect(JSON.parse(String(out[1].content))).toEqual(REPLACED_PAYLOAD);
   });
 
   it("only fills the missing ones, after the results that exist", () => {

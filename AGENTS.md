@@ -1087,6 +1087,17 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   instead. The same middleware answers a call left without a result (a run that died
   mid-call) with `not_finished`, in the request only, and the chat shows such a call as
   "did not finish" once nothing is streaming (`buildThreadItems(…, { settled })`).
+- **One run per chat thread** ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#server-sent-events-sse-flow)):
+  the stream route holds `claimThread` (`src/lib/chat/runClaims.ts`, in memory, on `globalThis`)
+  from before `streamResponse` until any failure is saved; deleting a chat takes it too. A second
+  request gets an SSE `refused` event (`thread_busy`; `resume_refused` for decisions or answers
+  nothing waits on), never a saved error. Any new path that runs a chat thread must take the claim.
+  History returns `{ messages, running }`, and a screen not streaming the run polls while
+  `running`. Chat runs stop after `CHAT_RUN_TIMEOUT_MS`.
+- **A message sent while an approval waits replaces it**: the step's call ids are saved on that
+  message (`replacedCallIds`, `src/lib/agent/replacedCalls.ts`), so the card says "Not run" and
+  `answerDanglingCalls` gives the model `not_run`. Without that record it is `not_finished`, which
+  may have taken effect: never show "not run" for one.
 - **A closed tab is not a failed run.** The stream route writes through `createSseSink`
   (`src/app/api/agent/stream/sseSink.ts`): once the client disconnects, writes are dropped and
   the route keeps draining the run, so it finishes. Before, the first write after a disconnect
