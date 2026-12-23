@@ -334,6 +334,13 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+/* A formula wider than the message scrolls on its own, not the page. */
+.cameron-md .wmde-markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* Room for tall formulas, which reach past their box and would be clipped. */
+  padding: 0.25rem 0;
+}
 /* MDEditor draws its rule as a 0.25em-tall filled block (height + background), not a
    border -- so height and background must both be reset or a hairline sits on a bar. */
 .cameron-md .wmde-markdown hr {

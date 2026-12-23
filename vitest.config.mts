@@ -15,6 +15,8 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts", "packages/*/src/**/*.test.ts", "scripts/**/*.test.mjs"],
     environment: "node",
+    // Its modules import .css files, which plain Node cannot load; Vite can.
+    server: { deps: { inline: [/@uiw\//] } },
     // No setupFiles and no env loading — a unit test that needs either belongs in eval/.
     reporters: ["default"],
   },
