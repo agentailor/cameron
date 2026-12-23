@@ -38,7 +38,7 @@ host, [Node 20+](https://nodejs.org/) and [pnpm](https://pnpm.io/installation).
 ### Run it (Docker only)
 
 ```bash
-git clone --branch v11.1.1 https://github.com/agentailor/cameron
+git clone --branch v11.2.0 https://github.com/agentailor/cameron
 cd cameron
 cp .env.example .env
 docker compose --profile full up      # http://localhost:3200
