@@ -51,6 +51,7 @@ export interface ReportCase {
     /** Tool calls the approval gate paused. Empty unless `approval` was set. */
     interrupts: string[];
     finalText: string;
+    closingText?: string;
     error?: string;
     /** Why this run produced nothing gradeable. Graders were skipped, so `results` is empty. */
     inconclusive?: Inconclusive;
@@ -133,6 +134,7 @@ export function buildReport(
       trajectory: r.capture.trajectory.map((t) => t.name),
       interrupts: r.capture.interrupts.map((t) => t.name),
       finalText: r.capture.finalText,
+      closingText: r.capture.closingText,
       ...(r.capture.error ? { error: r.capture.error } : {}),
       ...(r.capture.inconclusive ? { inconclusive: r.capture.inconclusive } : {}),
       ...(r.capture.conversation ? { conversation: r.capture.conversation } : {}),

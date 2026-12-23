@@ -1,6 +1,7 @@
 import type { EvalCase } from "../types.mts";
 import { cases as analysis } from "./analysis.cases.mts";
 import { cases as approval } from "./approval.cases.mts";
+import { cases as closing } from "./closing.cases.mts";
 import { cases as config } from "./config.cases.mts";
 import { cases as correction } from "./correction.cases.mts";
 import { cases as csvImport } from "./csvImport.cases.mts";
@@ -37,6 +38,7 @@ export const cases: EvalCase[] = [
   ...email,
   ...questions,
   ...taskRuns,
+  ...closing,
   ...taskCreation,
   ...onboarding,
 ];

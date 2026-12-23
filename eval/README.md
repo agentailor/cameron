@@ -528,6 +528,9 @@ its own `prompt` and, optionally, its own simulated `user`:
 
 - **Each thread is a new `thread_id`, run in order.** The database carries over (ledger, settings,
   memories); the conversation does not. A thread that comes back inconclusive ends the run.
+- **`atTheEnd(grader)` grades only the closing message**, what the agent wrote after its last tool
+  result, and fails when there is none. `finalText` falls back to earlier text, so a run that went
+  silent after an approval looks answered.
 - **`inThread(n, grader)` grades one thread** (1-based; thread 1 is `prompt`'s). The wrapped
   grader sees only that thread's trajectory, results, interrupts and final answer, so "recall ran
   in the new thread" can't pass on a recall made in the first. Without it a grader sees every

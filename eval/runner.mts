@@ -85,6 +85,15 @@ function lastAssistantText(messages: BaseMessage[]): string {
   return "";
 }
 
+/** The agent's text after the last tool result (or message to it); "" when it ended silently. */
+function closingTextOf(messages: BaseMessage[]): string {
+  const parts: string[] = [];
+  for (let i = messages.length - 1; i >= 0 && isAIMessage(messages[i]); i--) {
+    parts.unshift(flatten(messages[i].content));
+  }
+  return parts.join("\n").trim();
+}
+
 /**
  * Read the batch the graph is paused on, exactly the way the app does (`readPendingBatch`, shared
  * with src/services/agentService.ts). An empty batch means nothing is pending — which for an
@@ -158,6 +167,7 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
   let questionInconclusive: Inconclusive | undefined;
 
   let finalText = "";
+  let closingText = "";
   let pausedAtEnd = false;
 
   const multiThread = (testCase.threads?.length ?? 0) > 0;
@@ -275,6 +285,8 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
         record();
       }
 
+      closingText = closingTextOf(result.messages);
+
       // Still pending: the agent is waiting, not finished — a distinction `trajectory` can't make.
       if (testCase.approval) pausedAtEnd = batch.actionRequests.length > 0;
 
@@ -346,6 +358,7 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
 
   const base = () => ({
     finalText,
+    closingText,
     trajectory,
     toolResults,
     interrupts,
