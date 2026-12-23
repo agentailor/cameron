@@ -90,13 +90,31 @@ function textOf(content: unknown): string {
     .join("");
 }
 
-/** A run's summary: its last agent message with text (its report, or what it stopped on). */
+/**
+ * What the thread's latest run says: its last agent message with text (its report, or what it
+ * stopped on). Stops at the run's own message: an email conversation holds several runs, and an
+ * earlier one's answer is not this one's.
+ */
 export function runSummaryOf(messages: MessageResponse[]): string | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
+    if (m.type === "human") return null;
     if (m.type !== "ai") continue;
     const text = textOf(m.data.content).trim();
     if (text) return text;
   }
   return null;
+}
+
+/**
+ * A run's answer, for its page and its email reply. Only the thread's latest run is read from the
+ * thread; an earlier one has the summary saved when it settled. The latest uses its own saved
+ * summary only when the thread can't be read: a turn with no text has no answer.
+ */
+export function runAnswerOf(run: {
+  isLatest: boolean;
+  messages: MessageResponse[];
+  saved: string | null;
+}): string | null {
+  return run.isLatest && run.messages.length > 0 ? runSummaryOf(run.messages) : run.saved;
 }

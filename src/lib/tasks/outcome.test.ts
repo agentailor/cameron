@@ -200,6 +200,15 @@ describe("summaryOf", () => {
     expect(summaryOf({})).toBeNull();
   });
 
+  it("does not save the previous turn's answer for a turn that is only a tool call", () => {
+    const calls = new AIMessage({
+      content: "",
+      tool_calls: [{ id: "c1", name: "log_expense", args: {} }],
+    });
+    const first = [new HumanMessage("a receipt"), new AIMessage("Which category?")];
+    expect(summaryOf(snap(...first, new HumanMessage("Home"), calls))).toBeNull();
+  });
+
   it("caps a long report", () => {
     const out = summaryOf(snap(new AIMessage("x".repeat(MAX_SUMMARY_CHARS + 50))));
     expect(out).toHaveLength(MAX_SUMMARY_CHARS);

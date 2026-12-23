@@ -20,6 +20,8 @@ vi.mock("@/lib/repositories/taskRepository", () => ({
   getRun: vi.fn(),
   findRunByThread: vi.fn(),
 }));
+const fetchThreadHistory = vi.hoisted(() => vi.fn());
+vi.mock("@/services/agentService", () => ({ fetchThreadHistory }));
 vi.mock("@/lib/repositories/channelMessageRepository", () => ({ getProviderThread: vi.fn() }));
 vi.mock("@/lib/repositories/writeRecordRepository", () => ({ outlinesForRuns: vi.fn() }));
 
@@ -27,6 +29,7 @@ import {
   CANDIDATE_LIMIT,
   MAX_SEND_ATTEMPTS,
   OVERLAP_MS,
+  defaultDeps,
   notifyOnce,
   sendTestEmail,
   type NotifierDeps,
@@ -34,6 +37,7 @@ import {
 
 const ENABLED_AT = new Date("2026-11-30T07:00:00Z");
 import { QUIET_AFTER_OWNER_MS } from "./notifications";
+import * as taskRepo from "@/lib/repositories/taskRepository";
 const NOW = new Date("2026-11-30T10:00:00Z");
 
 function setting(overrides: Partial<ChannelSetting> = {}): ChannelSetting {
@@ -336,6 +340,42 @@ describe("notifyOnce", () => {
     );
     await notifyOnce(deps);
     expect(replies[0].text).toContain("- `log_from_document` (amount: 4, account: CREDIT)");
+  });
+
+  describe("a follow-up turn that is only a tool call", () => {
+    const human = (content: string) => ({ type: "human", data: { id: content, content } });
+    const ai = (content: string, extra = {}) => ({
+      type: "ai",
+      data: { id: "a", content, ...extra },
+    });
+    const args = { amount: 31, merchant: "Lumen Shop" };
+    const call = { id: "c1", name: "log_expense", args, type: "tool_call" };
+    const before = [human("a receipt"), ai("Which category should I use?"), human("Home")];
+
+    /** The real `replyContextFor`, over this history. */
+    async function replyFor(status: TaskRun["status"], history: unknown[], extra = {}) {
+      const run = emailRun("r1", status, "2026-11-30T09:59:00Z", extra);
+      vi.mocked(taskRepo.findRunByThread).mockResolvedValue(run.run as never);
+      fetchThreadHistory.mockResolvedValue(history);
+      const { deps, replies } = setup([run], { replyContextFor: defaultDeps.replyContextFor });
+      await notifyOnce(deps);
+      return replies[0].text;
+    }
+
+    it("starts at what it waits on, not at the previous turn's answer", async () => {
+      const paused = ai("", { tool_calls: [call], pendingToolCallIds: ["c1"] });
+      const text = await replyFor("paused", [...before, paused], { pauseReason: "approval" });
+      expect(text).not.toContain("Which category");
+      expect(text).toMatch(/^Waiting for your approval/);
+      expect(text).toContain("Lumen Shop");
+    });
+
+    it("says Done. when it finished without a word", async () => {
+      const ran = { type: "tool", data: { id: "c1", tool_call_id: "c1", content: "{}" } };
+      const text = await replyFor("done", [...before, ai("", { tool_calls: [call] }), ran]);
+      expect(text).not.toContain("Which category");
+      expect(text).toMatch(/^Done\./);
+    });
   });
 
   it("keeps alerts plain text", async () => {

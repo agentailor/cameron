@@ -612,7 +612,9 @@ database client, no LangChain, no dependencies.
   and the alert toggles say** (the owner asked by email), plus what it wrote and, when paused,
   each call it waits on with its plain arguments. The answer is the thread's last agent message
   only while the run is the thread's latest; after a later message's run, it is the run's saved
-  summary (`replyContextFor`), or a late tick would send the newer answer.
+  summary (`replyContextFor`), or a late tick would send the newer answer. The answer never comes from
+  before the run's own message (`runSummaryOf` / `summaryOf` stop there): a turn with no text has
+  none. `runAnswerOf` is the one rule, shared with the run page.
 - **A reply has an HTML part** (`emailHtml.ts`, `marked`), rendered from the stored text at send
   time, so a retry sends the same content under its key. The answer can quote an email it read,
   so raw HTML is escaped, a link always shows its target and only `http(s)`/`mailto` become

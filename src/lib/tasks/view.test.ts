@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeTask } from "@agentailor/agent-tasks/testing";
-import { runSummaryOf, toRunView, toTaskView } from "./view";
+import { runAnswerOf, runSummaryOf, toRunView, toTaskView } from "./view";
 
 const NOW = new Date("2026-11-25T12:00:00Z");
 
@@ -86,6 +86,7 @@ describe("runSummaryOf", () => {
   const ai = (content: unknown, extra = {}) =>
     ({ type: "ai", data: { id: "a", content, ...extra } }) as never;
   const tool = { type: "tool", data: { id: "t", content: "{}" } } as never;
+  const human = { type: "human", data: { id: "h", content: "Home" } } as never;
 
   it("is the last agent message with text, even one that also requests calls", () => {
     expect(
@@ -103,5 +104,30 @@ describe("runSummaryOf", () => {
 
   it("is null when the agent wrote nothing", () => {
     expect(runSummaryOf([ai("  "), tool])).toBeNull();
+  });
+
+  it("does not repeat the previous turn's answer for a turn that is only a tool call", () => {
+    const thread = [human, ai("Which category?"), human, ai("", { tool_calls: [{ id: "c" }] })];
+    expect(runSummaryOf(thread)).toBeNull();
+    expect(runSummaryOf([...thread, tool, ai("Logged.")])).toBe("Logged.");
+  });
+
+  describe("runAnswerOf", () => {
+    const messages = [human, ai("First answer."), human, ai("Second answer.")];
+
+    it("reads the latest run from the thread, and an earlier one from its saved summary", () => {
+      expect(runAnswerOf({ isLatest: true, messages, saved: "x" })).toBe("Second answer.");
+      expect(runAnswerOf({ isLatest: false, messages, saved: "First answer." })).toBe(
+        "First answer.",
+      );
+    });
+
+    it("has no answer for a turn with no text, whatever was saved", () => {
+      expect(runAnswerOf({ isLatest: true, messages: [human, ai("")], saved: "old" })).toBeNull();
+    });
+
+    it("falls back to the saved summary when the thread can't be read", () => {
+      expect(runAnswerOf({ isLatest: true, messages: [], saved: "Done." })).toBe("Done.");
+    });
   });
 });

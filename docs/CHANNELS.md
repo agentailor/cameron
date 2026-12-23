@@ -127,7 +127,9 @@ it, and a restart loses nothing.
   carry the actual answer and what was written, whatever "Include figures" and the alert switches
   say: you asked by email. A paused reply names each call it waits on with its plain arguments.
   The answer is the thread's last agent message while the run is still the thread's latest;
-  after a later message's run, it is the summary saved on this one.
+  after a later message's run, it is the summary saved on this one. Only what the agent wrote
+  since your message counts: when it wrote nothing (it went straight to a write, say), a paused
+  reply starts at what it waits on, and a finished one says "Done." and what was written.
 - **Alerts for task runs**, each a switch on `/settings/email`: a run needs you, a run failed, and a task's
   summary (per task, on `/tasks`). **Headline and link by default**: a run's error and summary
   can carry amounts, so they stay in the app unless "Include figures" is on.
