@@ -709,7 +709,9 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
 - **Message Components**: `AIMessage` (prose only — tool calls riding on it are rendered by
   `ToolActivityGroup`, not here), `HumanMessage`, `ErrorMessage`. Both message bodies render
   markdown through `MessageMarkdown`; only the agent's (`math`) gets KaTeX, and only for
-  `$$…$$` (`singleDollarTextMath: false`), so "$12 and $15" stays text in both.
+  `$$…$$` (`singleDollarTextMath: false`), so "$12 and $15" stays text in both. A
+  table is wrapped in `.cameron-table-scroll`, which scrolls sideways when it is wider than the
+  message (`overflow` does nothing on a `display: table` element).
 - **Tool rendering** (`src/components/toolRenderers/`): `config.ts` maps each **built-in** tool to a
   view for its **arguments** and its **result** (`sql`, `table`, `receipt`, field grids); anything
   not listed — every MCP tool, anything added later — falls back to `json`. A closed catalog with an

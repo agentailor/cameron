@@ -13,6 +13,15 @@ const MATH_REMARK_PLUGINS: MarkdownProps["remarkPlugins"] = [
 ];
 const MATH_REHYPE_PLUGINS: MarkdownProps["rehypePlugins"] = [rehypeKatex];
 
+/** A table ignores `overflow`, so a wrapper scrolls one wider than the message. */
+const COMPONENTS: MarkdownProps["components"] = {
+  table: ({ node: _node, ...props }) => (
+    <div className="cameron-table-scroll">
+      <table {...props} />
+    </div>
+  ),
+};
+
 const PREVIEW_STYLE = {
   backgroundColor: "transparent",
   color: "inherit",
@@ -44,6 +53,7 @@ export function MessageMarkdown({
       <MDEditor.Markdown
         source={source}
         style={PREVIEW_STYLE}
+        components={COMPONENTS}
         remarkPlugins={math ? MATH_REMARK_PLUGINS : []}
         rehypePlugins={math ? MATH_REHYPE_PLUGINS : []}
       />
