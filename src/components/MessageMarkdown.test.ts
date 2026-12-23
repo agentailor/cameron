@@ -31,4 +31,12 @@ describe("MessageMarkdown", () => {
     expect(html).toContain("You spent $12 and $15.");
     expect(html).not.toContain("katex");
   });
+
+  it.each([
+    ["agent", true],
+    ["owner", false],
+  ])("puts a table in its own scroll container in an %s message", (_who, math) => {
+    const html = render("| a | b |\n| - | - |\n| 1 | 2 |", math);
+    expect(html).toMatch(/<div class="cameron-table-scroll"><table>/);
+  });
 });

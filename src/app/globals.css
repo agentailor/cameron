@@ -257,11 +257,16 @@
    (`.cameron-md .wmde-markdown table td` = 0-2-3) outranks every rule it ships
    -- `.wmde-markdown table th, td` (0-1-2) and `table tr:nth-child(2n)` (0-2-2) --
    regardless of stylesheet import order. A bare `.cameron-md th` silently loses. */
+/* A table wider than the message scrolls here: `overflow` does nothing on the table itself. */
+.cameron-md .wmde-markdown .cameron-table-scroll {
+  margin: 1rem 0;
+  overflow-x: auto;
+}
 .cameron-md .wmde-markdown table {
   border-collapse: collapse;
-  margin: 1rem 0;
+  margin: 0;
   width: 100%;
-  max-width: 100%;
+  max-width: none;
   font-size: 0.9375rem;
   background-color: transparent;
   display: table;
