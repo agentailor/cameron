@@ -25,7 +25,7 @@ interface UseChatThreadOptions {
 /** How often a chat running elsewhere (another device, or before a reload) is read again. */
 export const RUNNING_REFRESH_MS = 2000;
 
-/** The message never reached a run: refused, or the connection failed first. The box keeps it. */
+/** No run started: refused, failed while starting, or the connection dropped first. The box keeps it. */
 export class MessageNotSentError extends Error {
   constructor(message: string) {
     super(message);
@@ -276,7 +276,7 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
                 code: "network",
                 message: accepted
                   ? "The connection to Cameron dropped before the reply finished. Reload to see where it stopped."
-                  : "The connection to Cameron failed before anything was sent.",
+                  : "The connection to Cameron dropped, so this may not have been sent. Check the chat before sending it again.",
                 detail: "",
               };
               if (!accepted) {
@@ -298,7 +298,8 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
               message: parsed?.message ?? "Something went wrong and Cameron couldn't finish.",
               detail: parsed?.detail ?? "",
             });
-            accept();
+            // Failed before the run started: the message was never saved, so the box keeps it.
+            if (!accepted) started.reject(new MessageNotSentError(parsed?.message ?? "Not sent."));
           } finally {
             // Always clean up the stream and flags on error
             finish();

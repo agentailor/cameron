@@ -121,8 +121,6 @@ export async function GET(req: NextRequest) {
       (async () => {
         try {
           if (decisionsError) throw new ResumeRefusedError(decisionsError);
-          // The message is this run's: the client can let go of the typed text.
-          out.event("accepted", {});
           const iterable = await streamResponse({
             threadId,
             userText: userContent,
@@ -137,6 +135,9 @@ export async function GET(req: NextRequest) {
             },
             actor: actorOf(req.headers, access.owner),
           });
+          // The run has started, so the client can let go of the typed text. A failure before this
+          // (no model set, the agent can't be built) leaves the message unsaved and in the box.
+          out.event("accepted", {});
           for await (const chunk of iterable) {
             // Only forward AI/tool chunks; ignore human/system
             if (chunk.type === "ai" || chunk.type === "tool") {

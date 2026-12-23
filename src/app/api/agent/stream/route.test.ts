@@ -95,6 +95,8 @@ describe("GET /api/agent/stream, one run per thread", () => {
     });
     const text = await (await open({ threadId: "t", content: "hi" })).text();
     expect(text).toContain("event: error");
+    // Never started, so the client keeps the typed text.
+    expect(text).not.toContain("event: accepted");
     expect(isThreadRunning("t")).toBe(false);
   });
 });

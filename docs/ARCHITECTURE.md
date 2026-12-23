@@ -751,7 +751,8 @@ the same expense could be written twice, and a message or a result could vanish 
 - A second request gets `event: refused` with `thread_busy` (an event because `EventSource` can't
   read a status). Decisions or answers the thread isn't waiting on get `resume_refused`. Neither is
   saved on the thread, since nothing failed. `event: accepted` says the run has started: only then
-  does the message box let go of the text and files.
+  does the message box let go of the text and files, so a failure before it (no model set, the
+  agent can't be built) keeps them.
 - `GET /api/agent/history/{id}` returns `{ messages, running }`. While `running`, a screen that
   isn't streaming the run (another device, a reloaded page, a dropped connection) says Cameron is
   working, locks the box and reads the chat again every 2 seconds. A chat already open and idle on

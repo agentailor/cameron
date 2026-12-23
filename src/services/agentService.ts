@@ -34,7 +34,8 @@ import { logApprovalDecisions, type ApprovalActor } from "@/lib/security/approva
 
 /**
  * How long one chat run may take: a stuck run would hold its thread's claim and lock the chat.
- * The same as a task's default. A run waiting for approval has ended, so waiting never counts.
+ * The same as a task's default. Counted from the request, setup included, because the claim is held
+ * from there. A run waiting for approval has ended, so waiting never counts.
  */
 export const CHAT_RUN_TIMEOUT_MS = 10 * 60_000;
 
