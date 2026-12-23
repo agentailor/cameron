@@ -31,6 +31,16 @@ updates:
       minor-and-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # Follows the Node that runs Cameron (the Dockerfile), whose majors are moved by hand: newer
+      # types would accept APIs it doesn't have.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      # Only its stylesheet is used; rehype-katex renders the formulas with its own katex (0.16).
+      # 0.19 renamed the CSS classes, so a newer stylesheet breaks them and no test notices. Move it
+      # by hand, together with rehype-katex.
+      - dependency-name: katex
+        update-types: [version-update:semver-major, version-update:semver-minor]
 
   - package-ecosystem: github-actions
     directory: /
