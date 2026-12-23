@@ -289,6 +289,16 @@ export async function setRunSummary(runId: string, summary: string | null): Prom
   await db.update(taskRuns).set({ summary }).where(eq(taskRuns.id, runId));
 }
 
+/** The summary saved when the run last settled, if it had one. */
+export async function getRunSummary(runId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ summary: taskRuns.summary })
+    .from(taskRuns)
+    .where(eq(taskRuns.id, runId))
+    .limit(1);
+  return row?.summary ?? null;
+}
+
 /** The paused or running run that wrote to this thread, if any. */
 export async function findOpenRunByThread(threadId: string): Promise<AppRun | null> {
   const rows = await db

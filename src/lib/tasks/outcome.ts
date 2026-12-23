@@ -119,16 +119,21 @@ function textOfContent(content: unknown): string {
     .join("");
 }
 
-const isAgentMessage = (m: unknown) => {
+const messageType = (m: unknown) => {
   const msg = m as { type?: unknown; getType?: () => string } | null;
-  return (typeof msg?.getType === "function" ? msg.getType() : msg?.type) === "ai";
+  return typeof msg?.getType === "function" ? msg.getType() : msg?.type;
 };
 
-/** The run's last agent message with text, capped: what Home shows for it. */
+/**
+ * The run's last agent message with text, capped: what Home shows for it. Stops at the run's own
+ * message, like `runSummaryOf`: a follow-up email's run never takes the previous one's answer.
+ */
 export function summaryOf(snapshot: GraphSnapshot): string | null {
   const messages = snapshot.values?.messages ?? [];
   for (let i = messages.length - 1; i >= 0; i--) {
-    if (!isAgentMessage(messages[i])) continue;
+    const type = messageType(messages[i]);
+    if (type === "human") return null;
+    if (type !== "ai") continue;
     const text = textOfContent(messages[i].content).trim();
     if (!text) continue;
     return text.length > MAX_SUMMARY_CHARS ? `${text.slice(0, MAX_SUMMARY_CHARS - 1)}…` : text;

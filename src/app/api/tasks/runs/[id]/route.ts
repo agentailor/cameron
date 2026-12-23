@@ -3,7 +3,7 @@ import * as taskRepo from "@/lib/repositories/taskRepository";
 import * as threadRepo from "@/lib/repositories/threadRepository";
 import { getTask } from "@/lib/tasks/registry";
 import * as writeRecordRepo from "@/lib/repositories/writeRecordRepository";
-import { runSummaryOf, toRunView } from "@/lib/tasks/view";
+import { runAnswerOf, toRunView } from "@/lib/tasks/view";
 import { alwaysAllowable, toGrantsView } from "@/lib/tasks/grantsView";
 import { listServerTools } from "@/lib/tasks/toolInfo";
 import { toWriteRecordView } from "@/lib/tasks/writes";
@@ -23,13 +23,16 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const run = await taskRepo.getRun(id);
     if (!run) return NextResponse.json({ error: "Run not found" }, { status: 404 });
 
-    const [history, lastError, grantedTools, writes, threadDeletedAt] = await Promise.all([
-      run.ref ? fetchThreadHistory(run.ref) : Promise.resolve([]),
-      run.ref ? threadRepo.getRunError(run.ref) : Promise.resolve(null),
-      taskRepo.getRunGrants(run.id),
-      writeRecordRepo.listForRun(run.id),
-      taskRepo.getThreadDeletedAt(run.id),
-    ]);
+    const [history, lastError, grantedTools, writes, threadDeletedAt, latest, saved] =
+      await Promise.all([
+        run.ref ? fetchThreadHistory(run.ref) : Promise.resolve([]),
+        run.ref ? threadRepo.getRunError(run.ref) : Promise.resolve(null),
+        taskRepo.getRunGrants(run.id),
+        writeRecordRepo.listForRun(run.id),
+        taskRepo.getThreadDeletedAt(run.id),
+        run.ref ? taskRepo.findRunByThread(run.ref) : Promise.resolve(null),
+        taskRepo.getRunSummary(run.id),
+      ]);
     // The failure is its own field here, not the chat's trailing error message.
     const messages = history.filter((m) => m.type !== "error");
     const task = run.sourceKind === "task" ? await getTask(run.taskName) : undefined;
@@ -50,7 +53,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       task: task ? { name: task.name, description: task.description } : null,
       grantedTools,
       alwaysAllowable: allowable,
-      summary: runSummaryOf(messages),
+      summary: runAnswerOf({ isLatest: latest?.id === run.id, messages, saved }),
       lastError,
       messages,
       writes: writes.map(toWriteRecordView),

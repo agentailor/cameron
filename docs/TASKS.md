@@ -227,7 +227,7 @@ There is no approval bypass and no separate tool set: the run sees exactly the t
 
 Every run has a page, `/tasks/runs/<id>` (`RunView`, backed by `GET /api/tasks/runs/{id}`). `/tasks`
 and Home link there, never to the thread. It shows the run's status and
-timings, its **report** (the last agent message with text, `runSummaryOf`), the tools it ran
+timings, its **report** (the last agent message with text since the run's own message, `runAnswerOf`; an earlier run of an email conversation shows its saved summary), the tools it ran
 without asking (`task_run.granted_tools`), a failed run's error (`thread.last_error`, as described
 by `describeRunError`), and the thread folded as a read-only transcript (`fetchThreadHistory`, the
 same projection the chat loads).

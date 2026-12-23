@@ -6,7 +6,7 @@ import * as taskRepo from "@/lib/repositories/taskRepository";
 import * as messageRepo from "@/lib/repositories/channelMessageRepository";
 import * as writeRecordRepo from "@/lib/repositories/writeRecordRepository";
 import { countWrites } from "@/lib/tasks/home";
-import { runSummaryOf } from "@/lib/tasks/view";
+import { runAnswerOf } from "@/lib/tasks/view";
 import type { WriteCounts } from "@/types/home";
 import { EMAIL_CHANNEL, type ChannelSetting } from "@/types/channels";
 import { emailChannel } from "./email";
@@ -52,9 +52,9 @@ export interface NotifierDeps {
   now: () => Date;
   /**
    * What an email run's reply says, read from its thread while it is the thread's latest run:
-   * the answer (its last agent message with text, uncapped) and the calls it paused on. A later
-   * message's run writes to the same thread, so after one the summary saved on this run is its
-   * answer, and nothing is pending.
+   * the answer (its last agent message with text, uncapped; null when it wrote none) and the
+   * calls it paused on. A later message's run writes to the same thread, so after one the summary
+   * saved on this run is its answer, and nothing is pending.
    */
   replyContextFor: (
     run: Pick<taskRepo.AppRun, "id" | "ref">,
@@ -75,7 +75,8 @@ const replyContextFor: NotifierDeps["replyContextFor"] = async (run, summary) =>
   // Imported here: the agent service reaches the checkpointer, which alerts never need.
   const { fetchThreadHistory } = await import("@/services/agentService");
   const history = (await fetchThreadHistory(run.ref)).filter((m) => m.type !== "error");
-  return { answer: runSummaryOf(history) ?? summary, pending: pendingCallsOf(history) };
+  const answer = runAnswerOf({ isLatest: true, messages: history, saved: summary });
+  return { answer, pending: pendingCallsOf(history) };
 };
 
 async function writesFor(runId: string): Promise<WriteCounts> {
