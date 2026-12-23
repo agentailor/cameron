@@ -1,6 +1,17 @@
+import "katex/dist/katex.min.css";
+import type { ComponentProps } from "react";
 import rehypeKatex from "rehype-katex";
+import remarkMath from "remark-math";
 import MDEditor from "@uiw/react-md-editor";
 import { cn } from "@/lib/utils";
+
+type MarkdownProps = ComponentProps<typeof MDEditor.Markdown>;
+
+/** Only `$$…$$` is math: with single dollars on, "$12 and $15" would become a formula. */
+const MATH_REMARK_PLUGINS: MarkdownProps["remarkPlugins"] = [
+  [remarkMath, { singleDollarTextMath: false }],
+];
+const MATH_REHYPE_PLUGINS: MarkdownProps["rehypePlugins"] = [rehypeKatex];
 
 const PREVIEW_STYLE = {
   backgroundColor: "transparent",
@@ -11,7 +22,7 @@ const PREVIEW_STYLE = {
 
 /**
  * A message body rendered as markdown, under the `.cameron-md` overrides in globals.css. `math`
- * is for the agent's replies only: an owner's "$12 and $15" must not become a formula.
+ * renders `$$…$$` as a formula, for the agent's replies only: an owner's text stays as typed.
  */
 export function MessageMarkdown({
   source,
@@ -33,7 +44,8 @@ export function MessageMarkdown({
       <MDEditor.Markdown
         source={source}
         style={PREVIEW_STYLE}
-        rehypePlugins={math ? [rehypeKatex] : []}
+        remarkPlugins={math ? MATH_REMARK_PLUGINS : []}
+        rehypePlugins={math ? MATH_REHYPE_PLUGINS : []}
       />
     </div>
   );

@@ -708,8 +708,8 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
 - **Custom Hooks**: `useChatThread`, `useMCPServers`, `useThreads` for data domains
 - **Message Components**: `AIMessage` (prose only — tool calls riding on it are rendered by
   `ToolActivityGroup`, not here), `HumanMessage`, `ErrorMessage`. Both message bodies render
-  markdown through `MessageMarkdown`; only the agent's gets KaTeX, so an owner's "$12 and $15"
-  stays text.
+  markdown through `MessageMarkdown`; only the agent's (`math`) gets KaTeX, and only for
+  `$$…$$` (`singleDollarTextMath: false`), so "$12 and $15" stays text in both.
 - **Tool rendering** (`src/components/toolRenderers/`): `config.ts` maps each **built-in** tool to a
   view for its **arguments** and its **result** (`sql`, `table`, `receipt`, field grids); anything
   not listed — every MCP tool, anything added later — falls back to `json`. A closed catalog with an
