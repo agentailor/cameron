@@ -26,8 +26,8 @@ importers:
         specifier: workspace:*
         version: link:packages/mcp-disclosure
       '@asteasolutions/zod-to-openapi':
-        specifier: ^8.5.0
-        version: 8.5.0(zod@4.6.7)
+        specifier: ^9.3.0
+        version: 9.3.0(zod@4.6.7)
       '@aws-sdk/client-s3':
         specifier: ^3.1187.0
         version: 3.1187.0
@@ -275,8 +275,8 @@ packages:
       zod:
         optional: true
 
-  '@asteasolutions/zod-to-openapi@8.5.0':
-    resolution: {integrity: sha512-SABbKiObg5dLRiTFnqiW1WWwGcg1BJfmHtT2asIBnBHg6Smy/Ms2KHc650+JI4Hw7lSkdiNebEGXpwoxfben8Q==}
+  '@asteasolutions/zod-to-openapi@9.3.0':
+    resolution: {integrity: sha512-QjzeCHSiA2BXFtm/bO0260E+Pq/TaeyAm/fHBcE+tmrvRDjTjcGx5mWr62AJk/LMmfVKA9IahjzDTplRpUWZFA==}
     peerDependencies:
       zod: ^4.0.0
 
@@ -4138,8 +4138,8 @@ packages:
       zod:
         optional: true
 
-  openapi3-ts@4.6.0:
-    resolution: {integrity: sha512-a4sfn6L2sIShhtzJqmjGrARvxAW/3F2BJDdyRVvNF9VhAsZSh5hSyI3a9TNvmzBxXmq66nY5LNT5bQcBxYAZZg==}
+  openapi3-ts@4.6.3:
+    resolution: {integrity: sha512-3KUUWpzGY/SAZ3zejYxP/0wz3gR14MW6m4jDTrNup9/AjnpcQ2MLwa9pcfNx/LXrkZBJYDqVF7reSxmuPfsjKw==}
 
   openevals@0.2.3:
     resolution: {integrity: sha512-Z7Kw23GquBxYNaImjgmG3uX/sAGehULP+6F66VTjQZIebEho0nxUzd0ktlajTzTOtdcE+VSsWXbL9OMicR99pQ==}
@@ -5120,9 +5120,9 @@ snapshots:
     optionalDependencies:
       zod: 4.6.7
 
-  '@asteasolutions/zod-to-openapi@8.5.0(zod@4.6.7)':
+  '@asteasolutions/zod-to-openapi@9.3.0(zod@4.6.7)':
     dependencies:
-      openapi3-ts: 4.6.0
+      openapi3-ts: 4.6.3
       zod: 4.6.7
 
   '@aws-sdk/checksums@3.1002.8':
@@ -9206,7 +9206,7 @@ snapshots:
       '@smithy/signature-v4': 5.7.6
       zod: 4.6.7
 
-  openapi3-ts@4.6.0:
+  openapi3-ts@4.6.3:
     dependencies:
       yaml: 2.9.1
 
