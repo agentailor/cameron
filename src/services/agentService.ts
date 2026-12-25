@@ -97,8 +97,8 @@ export async function streamResponse(params: {
     inputs = resumed.command;
     outcomes = resumed.outcomes;
   } else if (opts?.decisions) {
-    await releaseChangeOnResume(threadId, getCheckpointRelease);
-    const resumed = await buildResumeCommand(agent, threadId, opts.decisions);
+    const change = await releaseChangeOnResume(threadId, getCheckpointRelease);
+    const resumed = await buildResumeCommand(agent, threadId, opts.decisions, change);
     if (!resumed.ok) throw new ResumeRefusedError(resumed.error);
     const always = [...new Set(opts.alwaysAllow ?? [])];
     const refusal = alwaysAllowChatRefusal(always, resumed.approved);

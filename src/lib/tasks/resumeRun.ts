@@ -58,12 +58,13 @@ const deps: ResumeDeps = {
       askOwner: sourced.sourceKind === "task",
     });
 
+    const change = await releaseChangeOnResume(threadId, getCheckpointRelease);
     let command: Command;
     let outcomes: Record<string, ElicitationAction> = {};
     let grantAlways = async () => {};
     let logDecisions = async () => {};
     if ("decisions" in input) {
-      const built = await buildResumeCommand(agent, threadId, input.decisions);
+      const built = await buildResumeCommand(agent, threadId, input.decisions, change);
       if (!built.ok) return built;
       command = built.command;
       if (actor) {
@@ -106,7 +107,6 @@ const deps: ResumeDeps = {
         await logDecisions();
         await grantAlways();
         await threadRepo.clearRunError(threadId);
-        await releaseChangeOnResume(threadId, getCheckpointRelease);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await agent.invoke(command as any, {
           configurable: {

@@ -368,12 +368,23 @@ extended attributes, which a bind mount on a filesystem without them would lose.
 unless it is `v` + that value (`scripts/check-release-tag.mjs`, tested), so the tag, the images
 and the version Cameron reports cannot drift.
 
+### Runs paused across an upgrade
+
 Every checkpoint a run writes carries the release in its metadata (`cameronRelease`). When you
 resume a run that paused on an approval (or a server question) after an upgrade, Cameron reads the
 release from the thread's latest checkpoint; if it differs it logs `thread <id> resumes on release
-<to>, paused on <from>` and the approval card says "Asked on v<from>, you're on v<to>". Nothing is
-refused: the pending call runs as it was asked. A pause written before this was recorded has no
-release and shows nothing.
+<to>, paused on <from>` and the approval card says "Asked on v<from>, you're on v<to>".
+
+An approved call then runs only if its arguments still fit the tool as it is now
+(`src/lib/agent/pausedCallCheck.ts`). They don't when a value is no longer valid, a required one is
+missing, or the tool no longer knows an argument: it would drop that one without a word and run
+anyway, so you would have approved something else than what happened. Such a call isn't run. It goes
+back to Cameron with the reason, along with the other calls of its step, and Cameron asks again with
+the current arguments. The log says which call and why. A denial works as always.
+
+Not checked: a connected server's tools, which Cameron doesn't version, and a change in what an
+argument means while its name and type stay the same. A pause written before releases were recorded
+shows nothing and runs as it was asked.
 
 ## On another host
 

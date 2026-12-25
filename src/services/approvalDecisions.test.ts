@@ -4,7 +4,9 @@ import { MAX_DENY_REASON, type DecisionInput } from "@/lib/agent/denyReason";
 import {
   DENIED_MESSAGE,
   HELD_BACK_MESSAGE,
+  OUTDATED_STEP_MESSAGE,
   deniedMessage,
+  outdatedMessage,
   readPendingBatch,
   resolveDecisions,
   type PausedCall,
@@ -24,6 +26,37 @@ const requestsFor = (calls: PausedCall[]) => calls.map(({ name, args }) => ({ na
 
 const resolve = (calls: PausedCall[], decisions: Record<string, DecisionInput>) =>
   resolveDecisions({ actionRequests: requestsFor(calls), pausedCalls: calls, decisions });
+
+describe("resolveDecisions, for calls an upgrade left out of date", () => {
+  const misfits = new Map([["call_a", "it changed"]]);
+  const resolveOutdated = (decisions: Record<string, DecisionInput>) =>
+    resolveDecisions({
+      actionRequests: requestsFor([coffee, dinner]),
+      pausedCalls: [coffee, dinner],
+      decisions,
+      misfits,
+    });
+
+  it("sends the whole approved step back, naming why on the call that no longer fits", () => {
+    expect(resolveOutdated({ call_a: "allow", call_b: "allow" })).toEqual({
+      ok: true,
+      decisions: [
+        { type: "reject", message: outdatedMessage("it changed") },
+        { type: "reject", message: OUTDATED_STEP_MESSAGE },
+      ],
+    });
+  });
+
+  it("leaves a denial as a denial: the owner can always say no", () => {
+    expect(resolveOutdated({ call_a: "deny", call_b: "allow" })).toEqual({
+      ok: true,
+      decisions: [
+        { type: "reject", message: DENIED_MESSAGE },
+        { type: "reject", message: HELD_BACK_MESSAGE },
+      ],
+    });
+  });
+});
 
 describe("resolveDecisions", () => {
   it("approves a batch of one", () => {

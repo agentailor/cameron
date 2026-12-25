@@ -1,5 +1,8 @@
 import type { Command } from "@langchain/langgraph";
 import { parseDecision, type DecisionInput } from "@/lib/agent/denyReason";
+import { misfitsAcross } from "@/lib/agent/pausedCallCheck";
+import type { ReleaseChange } from "@/lib/agent/release";
+import { originalSchemaOf } from "@/lib/agent/util";
 import type { DecidedCall } from "@/lib/security/approvalLog";
 import type { ElicitationAction, ElicitationAnswers } from "@/lib/mcp/elicitation";
 import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
@@ -37,18 +40,30 @@ export async function pendingElicitationsOf(agent: Agent, threadId: string) {
   return readPendingElicitations(interrupts, snapshot.values?.messages ?? []);
 }
 
-/** Per-call decisions -> the HITL resume. No fallback: an unreadable checkpoint never resumes. */
+/**
+ * Per-call decisions -> the HITL resume. No fallback: an unreadable checkpoint never resumes.
+ * `releaseChange` is set when the pause is from another release: an approved call that no longer
+ * fits its tool goes back to the agent instead of running.
+ */
 export async function buildResumeCommand(
   agent: Agent,
   threadId: string,
   decisions: Record<string, DecisionInput>,
+  releaseChange: ReleaseChange | null = null,
 ): Promise<
   | { ok: true; command: Command; approved: string[]; decided: DecidedCall[] }
   | { ok: false; error: string }
 > {
   const snapshot = await stateOf(agent, threadId);
   const batch = readPendingBatch(snapshot);
-  const resolved = resolveDecisions({ ...batch, decisions });
+  // The agent's own tools; a connected server's aren't registered on it.
+  const tools = ((agent.options?.tools ?? []) as { name: string; schema?: unknown }[]).map((t) => ({
+    name: t.name,
+    schema: originalSchemaOf(t),
+  }));
+  const misfits = misfitsAcross(releaseChange, batch.pausedCalls, tools);
+  for (const why of misfits.values()) console.warn(`[agent] thread ${threadId}: ${why}`);
+  const resolved = resolveDecisions({ ...batch, decisions, misfits });
   if (!resolved.ok) return resolved;
   // Resolved, so every decision parses.
   const read = (id: string) =>

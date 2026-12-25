@@ -2,8 +2,8 @@ import { CAMERON_RELEASE } from "@/lib/version";
 
 /**
  * Which release a run was on. Every checkpoint is written with `cameronRelease` in its metadata;
- * a paused run that resumes reads it back from the latest one. Recorded only: nothing is refused
- * on a difference. Pure: the checkpoint read is passed in.
+ * a paused run that resumes reads it back from the latest one, and an approved call that no longer
+ * fits its tool isn't run (pausedCallCheck.ts). Pure: the checkpoint read is passed in.
  *
  * Stamped in the saver, not passed as run metadata: LangGraph JS keeps only its own keys
  * (`source`, `step`, `parents`) on a checkpoint and drops `config.metadata`, so this covers
