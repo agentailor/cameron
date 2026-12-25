@@ -7,6 +7,7 @@ import { createAgent, tool } from "langchain";
 import { z } from "zod";
 import { approvalGateMiddleware } from "./approvalGate";
 import { payloadOf, snapshotOf, writeRecorderMiddleware } from "./writeRecorder";
+import { writeKeyOf } from "./writeGuard";
 import { toolFailureMiddleware } from "./toolFailures";
 import {
   readPendingBatch,
@@ -77,6 +78,7 @@ const VERSION = "2026-11-29 10:00:00.000";
 const base = {
   origin: "task" as WriteOrigin,
   runId: "run-1" as string | null,
+  recorded: async (): Promise<{ result: unknown } | null> => null,
   memoriesOf: async (ids: string[]) => STORED.filter((m) => ids.includes(m.id)),
 };
 
@@ -183,7 +185,10 @@ describe("writeRecorderMiddleware", () => {
     });
     for (const id of ["m3", "m4"]) {
       await mw.wrapToolCall!(
-        { toolCall: { id, name: "mail_send_message", args: {} } } as never,
+        {
+          toolCall: { id, name: "mail_send_message", args: {} },
+          state: { messages: [step(id, "mail_send_message")] },
+        } as never,
         async () => new ToolMessage({ content: "sent", tool_call_id: id }),
       );
     }
@@ -412,5 +417,94 @@ describe("snapshotOf", () => {
       createdAt: "2026-11-01T09:00:00.000Z",
       updatedAt: "2026-11-02T09:00:00.000Z",
     });
+  });
+});
+
+describe("a write runs once", () => {
+  const ai = (...ids: string[]) =>
+    new AIMessage({
+      content: "",
+      tool_calls: ids.map((id) => ({ id, name: "log_expense", args: {}, type: "tool_call" })),
+    });
+
+  /** An agent whose write counts its runs, recording like the app: one record per call. */
+  function counting(replies: AIMessage[], over: { failLookup?: boolean } = {}) {
+    let ran = 0;
+    const logs: string[] = [];
+    const records = new Map<string, NewWriteRecord>();
+    const agent = createAgent({
+      model: new ScriptedModel(replies),
+      tools: [
+        tool(async () => JSON.stringify({ ok: true, id: `txn-${++ran}` }), {
+          name: "log_expense",
+          description: "log",
+          schema: z.object({}).passthrough(),
+        }),
+      ],
+      checkpointer: new MemorySaver(),
+      middleware: [
+        writeRecorderMiddleware({
+          ...base,
+          preApproved: [],
+          record: async (w) => records.set(`${w.threadId}:${w.toolCallId}`, w),
+          recorded: async (threadId, key) => {
+            if (over.failLookup) throw new Error("db down");
+            return records.get(`${threadId}:${key}`) ?? null;
+          },
+          versionsOf: async () => [],
+          log: (line) => logs.push(line),
+        }),
+        toolFailureMiddleware({ log: () => {} }),
+        approvalGateMiddleware({ preApproved: [] }),
+      ],
+    });
+    return { agent, ran: () => ran, records, logs };
+  }
+  const resultsOf = (state: { messages: BaseMessage[] }) =>
+    state.messages
+      .filter((m) => ToolMessage.isInstance(m))
+      .map((m) => JSON.parse(String(m.content)));
+
+  it("answers a replayed approval from the record instead of writing again", async () => {
+    const { agent, ran, records, logs } = counting([ai("c1")]);
+    await agent.invoke({ messages: [new HumanMessage("log")] }, config("r"));
+    const paused = await agent.graph.getState(config("r"));
+    await decideAll(agent as never, "r", "allow");
+    expect(ran()).toBe(1);
+
+    // The run died before its step was saved: the thread is still at the pause.
+    const again = await agent.invoke(
+      toResumeCommand([{ type: "approve" }]),
+      paused.config as never,
+    );
+    expect(ran()).toBe(1);
+    expect(resultsOf(again)).toEqual([{ ok: true, id: "txn-1" }]);
+    expect(records.size).toBe(1);
+    expect(logs.join()).toContain("not run again");
+  });
+
+  it("runs a new call whose id the provider used before in this thread", async () => {
+    const { agent, ran, records } = counting([ai("call_0"), new AIMessage("ok"), ai("call_0")]);
+    for (const text of ["one", "two"]) {
+      await agent.invoke({ messages: [new HumanMessage(text)] }, config("reused"));
+      await decideAll(agent as never, "reused", "allow");
+    }
+    expect(ran()).toBe(2);
+    expect([...records.keys()]).toEqual(["reused:call_0", "reused:call_0#2"]);
+  });
+
+  it("writes nothing when it can't tell whether the call already ran", async () => {
+    const { agent, ran } = counting([ai("c1")], { failLookup: true });
+    await agent.invoke({ messages: [new HumanMessage("log")] }, config("down"));
+    const state = await decideAll(agent as never, "down", "allow");
+    expect(ran()).toBe(0);
+    expect(resultsOf(state as never)).toMatchObject([{ ok: false, error: "write_not_checked" }]);
+  });
+
+  it("has no key for a call it can't tell apart", () => {
+    expect(writeKeyOf(undefined, [ai("c1")])).toBeNull();
+    expect(writeKeyOf("c1", [])).toBeNull();
+    expect(writeKeyOf("c1", [ai("c1", "c1")])).toBeNull();
+    expect(writeKeyOf("c1", [ai("c1"), ai("c2")])).toBe("c1");
   });
 });

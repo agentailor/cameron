@@ -2,6 +2,7 @@ import { createMiddleware } from "langchain";
 import { ToolMessage } from "@langchain/core/messages";
 import { ANNOUNCED_TOOL_NAMES, pausesFor, requiresApproval } from "./gatedTools";
 import { createdTransactionsOf } from "@/lib/tasks/undo";
+import { recordedAnswer, uncheckedAnswer, writeKeyOf } from "./writeGuard";
 import type { Memory } from "@/types/memory";
 import type {
   MemorySnapshot,
@@ -22,6 +23,8 @@ export interface WriteRecorderOptions {
   /** Calls the owner approved in this turn: approved, even if their tool is now granted. */
   approvedCallIds?: readonly string[];
   record(write: NewWriteRecord): Promise<unknown>;
+  /** What this call returned when it already ran in this thread; null when it didn't. */
+  recorded(threadId: string, toolCallId: string): Promise<{ result: unknown } | null>;
   /** The rows' current versions; missing ids are absent. */
   versionsOf(ids: string[]): Promise<UndoTarget[]>;
   /** The memories with these ids, as they are now; missing ids are absent. */
@@ -70,7 +73,8 @@ function memoryIdsAt(name: string, args: unknown): string[] {
 /**
  * Records every write once the call returns: a gated call (granted or approved, in chat, a task
  * run or an email run) and every `remember` / `forget` that changed something. Installed
- * outermost, so it sees the result the model sees. A failure to record is logged, never thrown:
+ * outermost, so it sees the result the model sees. A call its thread already recorded is answered
+ * from that record instead of running again (writeGuard.ts). A failure to record is logged, never thrown:
  * the write already happened, and failing the run would retry it. See docs/TASKS.md.
  */
 export function writeRecorderMiddleware(options: WriteRecorderOptions) {
@@ -83,6 +87,24 @@ export function writeRecorderMiddleware(options: WriteRecorderOptions) {
       const { name, id, args } = request.toolCall;
       const memory = isMemoryWrite(name);
       if (!memory && !requiresApproval(name)) return handler(request);
+
+      const threadId =
+        (request.runtime?.configurable?.thread_id as string | undefined) ??
+        options.threadId ??
+        null;
+      const key = writeKeyOf(id, request.state?.messages);
+      if (threadId && key) {
+        try {
+          const before = await options.recorded(threadId, key);
+          if (before) {
+            log(`[writes] ${name} already ran as ${key} in thread ${threadId}; not run again`);
+            return recordedAnswer(request.toolCall, before);
+          }
+        } catch (error) {
+          log(`[writes] could not check whether ${name} already ran: ${String(error)}`);
+          return uncheckedAnswer(request.toolCall);
+        }
+      }
 
       // A memory the call replaces or deletes is read first: afterwards it is gone or changed.
       let previous: MemorySnapshot[] = [];
@@ -101,11 +123,8 @@ export function writeRecorderMiddleware(options: WriteRecorderOptions) {
         const base = {
           origin: options.origin,
           runId: options.runId,
-          threadId:
-            (request.runtime?.configurable?.thread_id as string | undefined) ??
-            options.threadId ??
-            null,
-          toolCallId: id ?? "",
+          threadId,
+          toolCallId: key ?? "",
           tool: name,
           args: args ?? {},
           result: payload,

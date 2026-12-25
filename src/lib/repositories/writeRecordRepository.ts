@@ -63,6 +63,19 @@ export async function record(input: NewWriteRecord, at = new Date()): Promise<Wr
   return toDomain(row);
 }
 
+/** The result recorded for a call of this thread (`writeKeyOf`), or null when it never ran. */
+export async function findCall(
+  threadId: string,
+  toolCallId: string,
+): Promise<{ result: unknown } | null> {
+  const [row] = await db
+    .select({ result: writeRecords.result })
+    .from(writeRecords)
+    .where(and(eq(writeRecords.threadId, threadId), eq(writeRecords.toolCallId, toolCallId)))
+    .limit(1);
+  return row ? { result: row.result ?? null } : null;
+}
+
 /**
  * The arguments, results and snapshots of recorded writes as JSON text, for the file reference
  * check: a record can point at an upload. Only `runIds`' when given.

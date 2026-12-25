@@ -211,6 +211,13 @@
       "when": 1797276602234,
       "tag": "0029_mcp_server_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798234666404,
+      "tag": "0030_write_once",
+      "breakpoints": true
     }
   ]
 }

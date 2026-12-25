@@ -31,3 +31,16 @@ describe("migration 0027_write_record", () => {
     expect(sql).not.toMatch(/GRANT/i);
   });
 });
+
+describe("migration 0030_write_once", () => {
+  const once = readFileSync(
+    new URL("../../../drizzle/0030_write_once.sql", import.meta.url),
+    "utf8",
+  );
+
+  it("clears the call id of rows recorded twice before the index, and deletes nothing", () => {
+    expect(once.indexOf('UPDATE "write_record"')).toBeGreaterThan(-1);
+    expect(once.indexOf("CREATE UNIQUE INDEX")).toBeGreaterThan(once.indexOf("UPDATE"));
+    expect(once).not.toMatch(/DELETE FROM|TRUNCATE|DROP/i);
+  });
+});
