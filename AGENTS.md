@@ -453,7 +453,7 @@ LangChain.
   read per run. The global ones are `config` keys kept **out of the agent's catalog**, like the model
   settings. A run gets the attempt's abort signal; a retry or recovery continues the same thread
   from its checkpoint (`continuationOf`); the executor **returns** (so the package
-  never retries) running out of steps and a missing model; anything it throws is retried. The Docker image sets `NEXT_MANUAL_SIG_HANDLE` so SIGTERM stops runs
+  never retries) running out of steps, a conversation too long for the model and a missing model; anything it throws is retried. The Docker image sets `NEXT_MANUAL_SIG_HANDLE` so SIGTERM stops runs
   gracefully.
 - **Every write is recorded, whatever started it** (v11, `write_record`, was `task_run_write`;
   `writeRecorderMiddleware`, outermost): every gated call that returned, in chat, task runs and
@@ -573,7 +573,7 @@ database client, no LangChain, no dependencies.
   back was approved and ran. Without it, an approved write was reported as still waiting (eval
   `approved-email-write-reported-as-done`).
   **Attachments**: a PDF or image within the upload limits, from a message scanned `pass`, goes to
-  the object store as a `fileKey` reference (as in chat, up to 3); anything else is skipped and named in the
+  the object store as a `fileKey` reference (as in chat; up to 3 per email); anything else is skipped and named in the
   message. **A message to a thread whose run is open is not read**: the agent's state is waiting
   on the owner, so it gets a reply saying so (`planBusyReply`) and no run. A claim the poller
   settles as interrupted fails its run (`failInterruptedMessage`).
@@ -1115,14 +1115,13 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   unanswered message. `streamResponse` clears it when the next run starts. It never enters the
   checkpoint, because the model would read it on the next turn. `ErrorMessage` renders it:
   laid out like an agent reply, with the raw error behind "details".
-- **Old tool results are cleared from the request, never from the thread** (full detail in
-  [docs/MEMORY.md](docs/MEMORY.md)). `contextEditingMiddleware` (`src/lib/agent/contextEditing.ts`,
-  the innermost `wrapModelCall`) runs langchain's `ClearToolUsesEdit` past `CONTEXT_CLEAR_TRIGGER`
-  approximate tokens, keeping the last `CONTEXT_KEEP_RESULTS` results and `NEVER_CLEARED_TOOLS`.
-  It is NOT langchain's own `contextEditingMiddleware`: `createAgent` passes `wrapModelCall` the
-  state's own message array, and the built-in edits it in place, so the placeholders were saved
-  into the checkpoint. Cameron's copies the array first (`contextEditing.test.ts` fails without
-  the copy). `summarizationMiddleware` is not used for the same reason: it rewrites the thread.
+- **Nothing is cleared from a long request** ([docs/MEMORY.md](docs/MEMORY.md#context-clearing)).
+  Clearing old tool results made models invent ledger rows from documents they could no longer see,
+  so it is off: only the eval harness turns it on (`contextClearingForEval` → `contextClearing()` in
+  `src/lib/agent/contextEditing.ts`), to replay that. A conversation past the model's context fails
+  with `context_too_long` (`isContextTooLong` in `runErrors.ts`), never retried in a task run. Don't
+  install langchain's `contextEditingMiddleware` or `summarizationMiddleware`: both rewrite the saved
+  thread (`contextEditing.test.ts` pins that Cameron's copies the messages first).
 - **Dedup and React keys are `type:id`, not `id`.** Ids are unique only within a type (an AI
   message's synthetic id and a tool message's call id are different namespaces).
 
@@ -1191,7 +1190,7 @@ To switch to AWS S3, Cloudflare R2, or other S3-compatible storage:
 
 ### File Upload Flow
 
-1. User selects files in `MessageInput` component, pastes an image (Ctrl/Cmd+V) or drops files on
+1. User selects files (up to `MAX_ATTACHMENTS`, 10 per message) in `MessageInput` component, pastes an image (Ctrl/Cmd+V) or drops files on
    it: all three go through its one `uploadFiles`. A paste carrying text stays text (a spreadsheet
    copy also carries a picture of itself); a clipboard image's generic `image.png` becomes
    `pasted-image-<time>.png` (`src/lib/chat/transferFiles.ts`)

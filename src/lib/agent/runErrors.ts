@@ -13,6 +13,7 @@ export type RunErrorCode =
   | "network"
   | "out_of_steps"
   | "timed_out"
+  | "context_too_long"
   | "unknown";
 
 export interface RunError {
@@ -63,6 +64,17 @@ function field(error: unknown, key: string): unknown {
     : undefined;
 }
 
+/**
+ * The conversation no longer fits the model's context. LangChain names it for OpenAI and Anthropic;
+ * the text covers Google and compatible endpoints, which each word it their own way.
+ */
+export function isContextTooLong(error: unknown): boolean {
+  if (error instanceof Error && error.name === "ContextOverflowError") return true;
+  return /context_length_exceeded|maximum context length|exceeds? the (model's |available )?(maximum )?context|prompt is too long|input token count.*exceeds/i.test(
+    rawMessage(error),
+  );
+}
+
 function codeOf(error: unknown, text: string): RunErrorCode {
   const name = error instanceof Error ? error.name : "";
   const lcCode = String(field(error, "lc_error_code") ?? "");
@@ -71,6 +83,7 @@ function codeOf(error: unknown, text: string): RunErrorCode {
   if (name === "ModelNotConfiguredError") return "model_not_configured";
   if (name === "RunTimedOutError") return "timed_out";
   if (name === "GraphRecursionError" || lcCode === "GRAPH_RECURSION_LIMIT") return "out_of_steps";
+  if (isContextTooLong(error)) return "context_too_long";
   if (lcCode === "MODEL_AUTHENTICATION" || status === 401 || status === 403) return "model_auth";
   if (lcCode === "MODEL_NOT_FOUND" || status === 404) return "model_not_found";
   if (lcCode === "MODEL_RATE_LIMIT" || status === 429) return "rate_limited";
@@ -102,6 +115,8 @@ function messageFor(code: RunErrorCode, context: RunErrorContext): string {
       return "Cameron ran out of steps before finishing. Try asking again, more narrowly.";
     case "timed_out":
       return "Cameron took too long and was stopped. A step it was in the middle of may still have finished: check before asking again.";
+    case "context_too_long":
+      return "This conversation is too long for the selected model. Start a new chat, or pick a model with a larger context in Settings.";
     case "unknown":
       return "Something went wrong and Cameron couldn't finish this reply.";
   }

@@ -9,7 +9,7 @@ import { REDACT_ALL, redactText, redactsAnything, type Redaction } from "@/lib/p
 
 /** Longest body passed to the agent; the rest is cut with a note. */
 export const MAX_BODY_CHARS = 20_000;
-/** Attachments read per message, like the chat's limit. */
+/** Attachments read per email; the chat has its own limit (`MAX_ATTACHMENTS`). */
 export const MAX_EMAIL_ATTACHMENTS = 3;
 
 const READABLE = new Set(["image/png", "image/jpeg", "image/jpg", "application/pdf"]);

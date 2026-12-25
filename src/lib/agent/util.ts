@@ -1,3 +1,4 @@
+import type { ContextClearing } from "./contextEditing";
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import type { WriteOrigin } from "@/types/writeRecord";
 import type { DisclosureServer, ResolveMcpTool } from "@agentailor/mcp-disclosure";
@@ -45,6 +46,11 @@ export interface AgentConfigOptions {
    * cases test whether the model finds and uses capabilities, not MCP plumbing.
    */
   mcpForEval?: { servers: DisclosureServer[]; resolveTool: ResolveMcpTool };
+  /**
+   * Clear old tool results from long requests, which the app never does (docs/MEMORY.md). FOR THE
+   * EVAL HARNESS ONLY, to replay what clearing does to an answer and to compare its wording.
+   */
+  contextClearingForEval?: ContextClearing & { readDocument?: (description: string) => string };
 }
 
 /**

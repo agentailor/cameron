@@ -47,6 +47,23 @@ describe("describeRunError", () => {
     expect(described.message.length).toBeGreaterThan(0);
   });
 
+  it.each([
+    Object.assign(new Error("Input exceeded"), { name: "ContextOverflowError" }),
+    langchainError("prompt is too long: 214000 tokens > 200000 maximum", { status: 400 }),
+    new Error("400 This endpoint's maximum context length is 131072 tokens."),
+    new Error("The input token count (1200000) exceeds the maximum number of tokens allowed"),
+    new Error("the request exceeds the available context size"),
+  ])("says the conversation is too long for the model: %s", (error) => {
+    const described = describeRunError(error);
+    expect(described.code).toBe("context_too_long");
+    expect(described.message).toContain("Start a new chat");
+  });
+
+  it("doesn't mistake a rate limit counted in tokens for a long conversation", () => {
+    const error = langchainError("Rate limit reached: 30000 tokens per min", { status: 429 });
+    expect(describeRunError(error).code).toBe("rate_limited");
+  });
+
   it("caps a long raw error", () => {
     const { detail } = describeRunError(new Error("x".repeat(5000)));
     expect(detail).toHaveLength(MAX_RUN_ERROR_DETAIL_CHARS);

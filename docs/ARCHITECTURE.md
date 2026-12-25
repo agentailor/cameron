@@ -121,7 +121,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
     tools: allTools,
     systemPrompt: cfg?.systemPrompt || SYSTEM_PROMPT,
     checkpointer: postgresCheckpointer,
-    middleware: [disclosure, invalidToolCallMiddleware(), contextEditingMiddleware(), ...approval],
+    middleware: [disclosure, invalidToolCallMiddleware(), ...approval],
   }).withConfig({ recursionLimit: AGENT_RECURSION_LIMIT });
 }
 ```

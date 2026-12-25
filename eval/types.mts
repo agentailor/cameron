@@ -1,4 +1,5 @@
 import type { OwnerAnswer, OwnerQuestion } from "../src/lib/questions/ownerQuestion.ts";
+import type { AgentConfigOptions } from "../src/lib/agent/util.ts";
 import type { DecisionInput } from "../src/lib/agent/denyReason.ts";
 
 /**
@@ -226,6 +227,16 @@ export interface Grader {
   grade: (capture: RunCapture) => GradeResult | Promise<GradeResult>;
 }
 
+/** One message of a conversation a case starts from. */
+export type HistoryMessage =
+  | { role: "user"; text: string }
+  | {
+      role: "assistant";
+      text: string;
+      toolCalls?: { id: string; name: string; args: Record<string, unknown> }[];
+    }
+  | { role: "tool"; toolCallId: string; name: string; text: string };
+
 export interface EvalCase {
   id: string;
   description?: string;
@@ -235,6 +246,15 @@ export interface EvalCase {
    * the author guessed, and fails the agent for asking a different one.
    */
   prompt: string;
+  /**
+   * The conversation so far, ending on tool results: the agent speaks next, so `prompt` only
+   * labels the report. For a failure that needs a long thread, without paying to rebuild it.
+   */
+  history?: readonly HistoryMessage[];
+  /** Clear old tool results from long requests, which the app doesn't do. */
+  contextClearing?: AgentConfigOptions["contextClearingForEval"];
+  /** Raised limits for one agent turn that is long by design. */
+  turnLimits?: { timeoutMs: number; recursionLimit: number };
   graders: Grader[];
   /**
    * Run n times and require passK (pass@k). Omit for a single run — repeats are opt-in, and only

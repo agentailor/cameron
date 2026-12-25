@@ -1,6 +1,7 @@
 import type { ExecutionOutcome, TaskDefinition, TaskRun } from "@agentailor/agent-tasks";
 import { readPendingBatch, type GraphSnapshot } from "@/services/approvalDecisions";
 import { AGENT_RECURSION_LIMIT } from "@/lib/agent/recursion";
+import { isContextTooLong } from "@/lib/agent/runErrors";
 import { isOwnerQuestion } from "@/lib/questions/ownerQuestion";
 import { calendarDay, zoneLabel } from "@/lib/time/calendarDay";
 
@@ -101,6 +102,14 @@ export function permanentFailureOf(error: unknown): ExecutionOutcome | null {
   if (!(error instanceof Error)) return null;
   if (error.name === "GraphRecursionError") {
     return { status: "failed", error: `Ran out of steps (limit ${AGENT_RECURSION_LIMIT}).` };
+  }
+  if (isContextTooLong(error)) {
+    return {
+      status: "failed",
+      error:
+        "The run grew too long for the selected model. Pick a model with a larger context in " +
+        "Settings, or ask for less in the task's brief.",
+    };
   }
   if (error.name === "ModelNotConfiguredError") return { status: "failed", error: error.message };
   return null;

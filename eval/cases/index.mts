@@ -9,6 +9,7 @@ import { cases as skills } from "./skills.cases.mts";
 import { cases as discipline } from "./discipline.cases.mts";
 import { cases as documents } from "./documents.cases.mts";
 import { cases as email } from "./email.cases.mts";
+import { cases as longThread } from "./longThread.cases.mts";
 import { cases as mcp } from "./mcp.cases.mts";
 import { cases as memory } from "./memory.cases.mts";
 import { cases as onboarding } from "./onboarding.cases.mts";
@@ -34,6 +35,7 @@ export const cases: EvalCase[] = [
   ...skills,
   ...mcp,
   ...documents,
+  ...longThread,
   ...memory,
   ...email,
   ...questions,

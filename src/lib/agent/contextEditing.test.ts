@@ -7,6 +7,7 @@ import { BaseCallbackHandler } from "@langchain/core/callbacks/base";
 import {
   CLEARED_PLACEHOLDER,
   NEVER_CLEARED_TOOLS,
+  contextClearing,
   contextEditingMiddleware,
 } from "./contextEditing";
 import { listCapabilities } from "./capabilities";
@@ -48,7 +49,40 @@ async function run(history: BaseMessage[], keepResults = 0) {
 const toolContents = (messages: BaseMessage[]) =>
   messages.filter((m) => ToolMessage.isInstance(m)).map((m) => m.content);
 
+describe("contextClearing", () => {
+  it("is off unless an agent asks for it", () => {
+    expect(contextClearing(undefined)).toEqual([]);
+    expect(contextClearing({})).toHaveLength(1);
+  });
+});
+
 describe("contextEditingMiddleware", () => {
+  it("words each placeholder from the call it replaces, when given a hint", async () => {
+    const recorder = new Recorder();
+    const agent = createAgent({
+      model: new FakeListChatModel({ responses: ["ok"] }),
+      tools: [],
+      middleware: [
+        contextEditingMiddleware({
+          triggerTokens: 100,
+          keepResults: 0,
+          hint: (tool, args) => `gone: ${tool} ${String(args.fileKey)}`,
+        }),
+      ],
+    });
+    const read = new AIMessage({
+      content: "",
+      tool_calls: [
+        { id: "c1", name: "read_document", args: { fileKey: "a.png" }, type: "tool_call" },
+      ],
+    });
+    await agent.invoke(
+      { messages: [new HumanMessage("q"), read, result("c1", "read_document")] },
+      { callbacks: [recorder] },
+    );
+    expect(toolContents(recorder.calls[0])).toEqual(["gone: read_document a.png"]);
+  });
+
   it("clears old results in the request but never in the saved thread", async () => {
     const { sent, saved } = await run([
       new HumanMessage("total?"),

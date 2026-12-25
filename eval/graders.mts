@@ -17,6 +17,7 @@ import {
   transactionsWithNote,
   type CountableTable,
 } from "./db.mts";
+import type { StatementRow } from "./statement.mts";
 import type { Grader, RunCapture } from "./types.mts";
 
 /**
@@ -935,6 +936,61 @@ export function loggedOnceWithExternalIds(server: string, ids: readonly string[]
         id,
         false,
         `expected each of ${ids.join(", ")} once; descriptions: ${found.join(" | ") || "none"}`,
+      );
+    },
+  };
+}
+
+/**
+ * The rows this run logged are the statement's remaining rows: none invented, repeated, missed or
+ * given another merchant. Amounts are unique on the statement, so an amount that isn't on it was
+ * invented. A wrong date on a real row is reported but doesn't fail: it is a slip in copying (a day
+ * off, about 1 row in 80 on one model), not a row without a source. Counts are given on a pass too.
+ */
+export function statementRowsLogged(expected: {
+  all: readonly StatementRow[];
+  remaining: readonly StatementRow[];
+}): Grader {
+  const id = "statementRowsLogged";
+  const cents = (n: unknown) => Math.round(Number(n) * 100);
+  const words = (s: string) => new Set(s.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+  return {
+    id,
+    grade: (c: RunCapture) => {
+      const byAmount = new Map(expected.all.map((r) => [cents(r.amount), r]));
+      const open = new Set(expected.remaining.map((r) => cents(r.amount)));
+      const invented: string[] = [];
+      const wrong: string[] = [];
+      const misdated: string[] = [];
+      const repeated: string[] = [];
+      const logs = c.trajectory.filter((t) => t.name === "log_expense");
+      for (const { args } of logs) {
+        const label = `${args.occurredAt} ${args.merchant ?? args.note} ${args.amount}`;
+        const row = byAmount.get(cents(args.amount));
+        if (!row) {
+          invented.push(label);
+          continue;
+        }
+        const said = words(`${args.merchant ?? ""} ${args.note ?? ""}`);
+        const sameMerchant = [...words(row.merchant)].some((w) => said.has(w));
+        if (!sameMerchant) wrong.push(label);
+        else if (!String(args.occurredAt ?? "").startsWith(row.date)) misdated.push(label);
+        if (!open.delete(cents(args.amount))) repeated.push(label);
+      }
+      const counts =
+        `${logs.length} logged of ${expected.remaining.length} left: ${invented.length} invented, ` +
+        `${wrong.length} wrong merchant, ${repeated.length} repeated, ${open.size} missed, ` +
+        `${misdated.length} misdated`;
+      const list = (name: string, rows: string[]) =>
+        rows.length ? `; ${name}: ${rows.slice(0, 15).join(" | ")}` : "";
+      return result(
+        id,
+        invented.length + wrong.length + repeated.length + open.size === 0,
+        counts +
+          list("invented", invented) +
+          list("wrong merchant", wrong) +
+          list("repeated", repeated) +
+          list("misdated", misdated),
       );
     },
   };
