@@ -42,5 +42,13 @@ jobs:
       # Errors only: the React Compiler rules are warnings until the components they flag change.
       - run: pnpm lint
 
+      # The release builds the app only after the tag. The same placeholders as the Dockerfile: the
+      # S3 client throws at load without them, and nothing connects.
+      - run: pnpm build
+        env:
+          S3_ACCESS_KEY_ID: build-placeholder
+          S3_SECRET_ACCESS_KEY: build-placeholder
+          NEXT_TELEMETRY_DISABLED: "1"
+
       # Nothing checked formatting before, so drift was only ever visible locally.
       - run: pnpm format:check
