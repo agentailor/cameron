@@ -304,6 +304,28 @@ describe("streamMessages results a middleware returned itself", () => {
   });
 });
 
+describe("streamMessages calls sent back by the resume", () => {
+  it("answers them once, though an earlier run requested them", async () => {
+    const message = "Not run. The user APPROVED this action, but it changed.";
+    const inState = new ToolMessage({ tool_call_id: "c1", name: "log_expense", content: message });
+    const run: AgentRun = {
+      messages: fromArray([]),
+      toolCalls: fromArray([]),
+      values: fromArray([{ messages: [inState] }]),
+      output: Promise.resolve({ messages: [inState] }),
+    };
+    const out: MessageResponse[] = [];
+    const sentBack = [{ id: "c1", name: "log_expense", message }];
+    for await (const chunk of streamMessages(run, { sentBack })) out.push(chunk);
+
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      type: "tool",
+      data: { tool_call_id: "c1", name: "log_expense", content: message, status: "error" },
+    });
+  });
+});
+
 describe("streamMessages a tool that threw", () => {
   // The execution stream rejects `output` with the raw error, while the state holds the error
   // result toolFailureMiddleware returned. This used to fail the whole stream.

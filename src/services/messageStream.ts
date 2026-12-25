@@ -46,7 +46,19 @@ export function pausedOnQuestion(output: unknown): boolean {
   return Array.isArray(interrupts) && interrupts.some((i) => i?.value?.type === "mcp_elicitation");
 }
 
+/** An approved call answered by the resume itself, without running. */
+export interface SentBackCall {
+  id: string;
+  name: string;
+  message: string;
+}
+
 export interface StreamOptions {
+  /**
+   * Their results are in the state, but an earlier run requested the calls, so this one wouldn't
+   * send them and an open chat would keep showing "Approved".
+   */
+  sentBack?: readonly SentBackCall[];
   /**
    * The server questions the run is paused on, read from the graph once it settles. A call paused
    * this way also never executed, so without it the call would be reported as awaiting approval.
@@ -84,6 +96,10 @@ export function streamMessages(
     executedCallIds.add(callId);
     push({ type: "tool", data });
   };
+
+  for (const { id, name, message } of opts.sentBack ?? []) {
+    pushResult(id, { id, tool_call_id: id, name, content: message, status: "error" });
+  }
 
   /**
    * Results a middleware returned itself (an MCP call to a removed server, say) never run the

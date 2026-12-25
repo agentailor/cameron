@@ -181,7 +181,8 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
   `src/lib/agent/pausedCallCheck.ts`, only when the release changed): an invalid or missing value, or
   an argument the schema now drops, which would otherwise run without what the owner saw. Its whole
   step goes back to the agent (`outdatedMessage` / `OUTDATED_STEP_MESSAGE`, like a held-back
-  sibling), which asks again. Both resume paths pass the release change to `buildResumeCommand`.
+  sibling), which asks again, and grants nothing even with "Always allow" (`outdated`). A failed release read
+  refuses the approval (`releaseChangeForApproval`). Both resume paths pass the release change to `buildResumeCommand`.
 
 ### Request hardening (v11, [docs/REQUEST_HARDENING.md](docs/REQUEST_HARDENING.md))
 

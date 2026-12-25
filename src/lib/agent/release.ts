@@ -49,8 +49,38 @@ export function releaseChangeOf(
 }
 
 /**
+ * The release change an approval must be checked against (pausedCallCheck.ts). A failed read
+ * refuses the resume: taken as no change, it would run the call unchecked.
+ */
+export async function releaseChangeForApproval(
+  threadId: string,
+  read: (threadId: string) => Promise<string | null>,
+  current: string = CAMERON_RELEASE,
+): Promise<{ ok: true; change: ReleaseChange | null } | { ok: false; error: string }> {
+  try {
+    const change = releaseChangeOf(await read(threadId), current);
+    if (change) logChange(threadId, change);
+    return { ok: true, change };
+  } catch (e) {
+    console.error("[agent] could not read the release a thread paused on:", e);
+    return {
+      ok: false,
+      error:
+        "Cameron couldn't check whether it was updated since it asked. Nothing was resumed; try again.",
+    };
+  }
+}
+
+function logChange(threadId: string, change: ReleaseChange): void {
+  console.warn(
+    `[agent] thread ${threadId} resumes on release ${change.current}, paused on ${change.askedOn}`,
+  );
+}
+
+/**
  * Reads the release a paused thread was paused on and, when it differs from this one, logs the
- * change (from -> to). A failed read is no change: the resume goes on.
+ * change (from -> to). For answers to a question, which run no new call: a failed read is no
+ * change, and the resume goes on. An approval uses `releaseChangeForApproval`.
  */
 export async function releaseChangeOnResume(
   threadId: string,
@@ -59,11 +89,7 @@ export async function releaseChangeOnResume(
 ): Promise<ReleaseChange | null> {
   try {
     const change = releaseChangeOf(await read(threadId), current);
-    if (change) {
-      console.warn(
-        `[agent] thread ${threadId} resumes on release ${change.current}, paused on ${change.askedOn}`,
-      );
-    }
+    if (change) logChange(threadId, change);
     return change;
   } catch (e) {
     console.error("[agent] could not read the release a thread paused on:", e);

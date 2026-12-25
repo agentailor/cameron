@@ -37,7 +37,8 @@ export function summarizeResult(content: string, toolName?: string): string | nu
     if (p.ok === true) return toolName && !isGatedTool(toolName) ? "ok" : "written";
     return null;
   } catch {
-    return null;
+    // Sent back by the approval gate (approvalDecisions.ts), not by the tool.
+    return content.startsWith("Not run.") ? "not run" : null;
   }
 }
 
