@@ -32,6 +32,20 @@ export const HELD_BACK_MESSAGE =
   "and a denial sends the whole step back to you. Request this action again to run it; it will " +
   "be reviewed again.";
 
+/** Sent for an APPROVED call whose arguments an upgrade left out of date (`misfitsAcross`). */
+export function outdatedMessage(why: string): string {
+  return (
+    `Not run. The user APPROVED this action, but ${why}. Request it again with the tool's current ` +
+    "arguments; it will be reviewed again."
+  );
+}
+
+/** Its approved siblings: the step runs together or not at all, as with a denial. */
+export const OUTDATED_STEP_MESSAGE =
+  "Not run. The user APPROVED this action, but another one requested in the same step no longer " +
+  "fits its tool after an update, and the step goes back to you as a whole. Request this action " +
+  "again to run it; it will be reviewed again.";
+
 /** A gated tool call on the paused AI message, in the order the middleware saw it. */
 export interface PausedCall {
   id: string;
@@ -111,8 +125,10 @@ export function resolveDecisions(input: {
   actionRequests: PendingAction[];
   pausedCalls: PausedCall[];
   decisions: Record<string, DecisionInput>;
+  /** Paused calls that no longer fit their tool, and why. Approved ones are sent back, not run. */
+  misfits?: ReadonlyMap<string, string>;
 }): ResolvedDecisions {
-  const { actionRequests, pausedCalls, decisions } = input;
+  const { actionRequests, pausedCalls, decisions, misfits = new Map<string, string>() } = input;
 
   if (actionRequests.length === 0) return refuse("Nothing is awaiting approval in this thread.");
 
@@ -164,12 +180,16 @@ export function resolveDecisions(input: {
 
   const read = (id: string) => parsed.get(id) as { decision: "allow" | "deny"; reason?: string };
   const anyDenied = pausedCalls.some((c) => read(c.id).decision === "deny");
+  const anyOutdated = pausedCalls.some((c) => misfits.has(c.id));
   return {
     ok: true,
     decisions: pausedCalls.map((call): Decision => {
       const { decision, reason } = read(call.id);
       if (decision === "deny") return { type: "reject", message: deniedMessage(reason) };
-      return anyDenied ? { type: "reject", message: HELD_BACK_MESSAGE } : { type: "approve" };
+      if (anyDenied) return { type: "reject", message: HELD_BACK_MESSAGE };
+      const outdated = misfits.get(call.id);
+      if (outdated) return { type: "reject", message: outdatedMessage(outdated) };
+      return anyOutdated ? { type: "reject", message: OUTDATED_STEP_MESSAGE } : { type: "approve" };
     }),
   };
 }

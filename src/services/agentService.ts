@@ -5,7 +5,11 @@ import { ensureThread } from "@/lib/thread";
 import type { MessageOptions, MessageResponse } from "@/types/message";
 import * as threadRepo from "@/lib/repositories/threadRepository";
 import { getCheckpointRelease, getHistory, getPendingInterrupts } from "@/lib/agent/memory";
-import { releaseChangeOnResume, releaseChangeOf } from "@/lib/agent/release";
+import {
+  releaseChangeForApproval,
+  releaseChangeOnResume,
+  releaseChangeOf,
+} from "@/lib/agent/release";
 import { AIMessage, HumanMessage } from "@langchain/core/messages";
 import { readPendingBatch } from "./approvalDecisions";
 import { readPendingElicitations, type RawInterrupt } from "./elicitationAnswers";
@@ -16,7 +20,7 @@ import { ELICITATION_OUTCOMES_KEY } from "@/lib/agent/elicitationNotes";
 import { processAttachmentsForAI } from "@/lib/storage/content";
 import { withCurrentDate } from "@/lib/agent/messageContext";
 import { ownerTimezone } from "@/lib/config/timezone";
-import { streamMessages, type AgentRun } from "./messageStream";
+import { streamMessages, type SentBackCall, type AgentRun } from "./messageStream";
 import { markPendingCalls, projectHistory } from "./historyProjection";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import { tracingEnabled } from "@/lib/tracing/config";
@@ -90,6 +94,7 @@ export async function streamResponse(params: {
   // A pending approval or server question resumes its interrupt; otherwise start a fresh turn.
   let inputs: unknown;
   let outcomes: Record<string, ElicitationAction> = {};
+  let sentBack: SentBackCall[] = [];
   if (opts?.answers) {
     await releaseChangeOnResume(threadId, getCheckpointRelease);
     const resumed = await buildElicitationResume(agent, threadId, opts.answers);
@@ -97,10 +102,13 @@ export async function streamResponse(params: {
     inputs = resumed.command;
     outcomes = resumed.outcomes;
   } else if (opts?.decisions) {
-    await releaseChangeOnResume(threadId, getCheckpointRelease);
-    const resumed = await buildResumeCommand(agent, threadId, opts.decisions);
+    const release = await releaseChangeForApproval(threadId, getCheckpointRelease);
+    if (!release.ok) throw new ResumeRefusedError(release.error);
+    const resumed = await buildResumeCommand(agent, threadId, opts.decisions, release.change);
     if (!resumed.ok) throw new ResumeRefusedError(resumed.error);
-    const always = [...new Set(opts.alwaysAllow ?? [])];
+    sentBack = resumed.sentBack;
+    // Nothing is granted on a step that goes back: the card that replaces it offers it again.
+    const always = resumed.outdated ? [] : [...new Set(opts.alwaysAllow ?? [])];
     const refusal = alwaysAllowChatRefusal(always, resumed.approved);
     if (refusal) throw new ResumeRefusedError(`${refusal} Nothing was resumed.`);
     if (params.actor) {
@@ -136,7 +144,7 @@ export async function streamResponse(params: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const run = (await agent.streamEvents(inputs as any, config)) as unknown as AgentRun;
   const readElicitations = () => pendingElicitationsOf(agent, threadId);
-  return withTimeLimit(streamMessages(run, { readElicitations }), signal);
+  return withTimeLimit(streamMessages(run, { readElicitations, sentBack }), signal);
 }
 
 /** Passes the run through; an abort by the time limit fails as one, whatever the graph threw. */

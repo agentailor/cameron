@@ -211,6 +211,14 @@ function sanitizeSchema(schema: unknown): Record<string, unknown> | unknown {
   return sanitized;
 }
 
+/** The schemas `sanitizeTool` replaced: the tools are module singletons, rewritten in place. */
+const originalSchemas = new WeakMap<object, unknown>();
+
+/** A tool's own schema, whether or not it was sanitized for a provider. */
+export function originalSchemaOf(tool: object & { schema?: unknown }): unknown {
+  return originalSchemas.has(tool) ? originalSchemas.get(tool) : tool.schema;
+}
+
 /**
  * Sanitizes a DynamicStructuredTool's schema to be compatible with Google Gemini.
  * Modifies the tool's schema in place to remove unsupported JSON Schema keywords.
@@ -218,6 +226,8 @@ function sanitizeSchema(schema: unknown): Record<string, unknown> | unknown {
 export function sanitizeTool(tool: DynamicStructuredTool): DynamicStructuredTool {
   // Access the schema property and sanitize it
   const originalSchema = tool.schema as Record<string, unknown>;
+  // Only the first time: later calls would keep an already sanitized one.
+  if (!originalSchemas.has(tool)) originalSchemas.set(tool, originalSchema);
   const sanitizedSchema = sanitizeSchema(originalSchema) as Record<string, unknown>;
 
   // Update the tool's schema in place (lc_kwargs contains the constructor args)

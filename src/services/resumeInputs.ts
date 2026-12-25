@@ -1,5 +1,8 @@
 import type { Command } from "@langchain/langgraph";
 import { parseDecision, type DecisionInput } from "@/lib/agent/denyReason";
+import { misfitsAcross } from "@/lib/agent/pausedCallCheck";
+import type { ReleaseChange } from "@/lib/agent/release";
+import { originalSchemaOf } from "@/lib/agent/util";
 import type { DecidedCall } from "@/lib/security/approvalLog";
 import type { ElicitationAction, ElicitationAnswers } from "@/lib/mcp/elicitation";
 import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
@@ -9,6 +12,7 @@ import {
   toAnswersResume,
 } from "./ownerQuestionAnswers";
 import { readPendingBatch, resolveDecisions, toResumeCommand } from "./approvalDecisions";
+import type { SentBackCall } from "./messageStream";
 import {
   readPendingElicitations,
   resolveElicitationAnswers,
@@ -37,18 +41,39 @@ export async function pendingElicitationsOf(agent: Agent, threadId: string) {
   return readPendingElicitations(interrupts, snapshot.values?.messages ?? []);
 }
 
-/** Per-call decisions -> the HITL resume. No fallback: an unreadable checkpoint never resumes. */
+/**
+ * Per-call decisions -> the HITL resume. No fallback: an unreadable checkpoint never resumes.
+ * `releaseChange` is set when the pause is from another release: an approved call that no longer
+ * fits its tool goes back to the agent instead of running.
+ */
 export async function buildResumeCommand(
   agent: Agent,
   threadId: string,
   decisions: Record<string, DecisionInput>,
+  releaseChange: ReleaseChange | null = null,
 ): Promise<
-  | { ok: true; command: Command; approved: string[]; decided: DecidedCall[] }
+  | {
+      ok: true;
+      command: Command;
+      approved: string[];
+      decided: DecidedCall[];
+      /** An upgrade left a call out of date: grant nothing now, or its replacement runs unseen. */
+      outdated: boolean;
+      /** The approved calls that go back because of that, siblings included: none of them runs. */
+      sentBack: SentBackCall[];
+    }
   | { ok: false; error: string }
 > {
   const snapshot = await stateOf(agent, threadId);
   const batch = readPendingBatch(snapshot);
-  const resolved = resolveDecisions({ ...batch, decisions });
+  // The agent's own tools; a connected server's aren't registered on it.
+  const tools = ((agent.options?.tools ?? []) as { name: string; schema?: unknown }[]).map((t) => ({
+    name: t.name,
+    schema: originalSchemaOf(t),
+  }));
+  const misfits = misfitsAcross(releaseChange, batch.pausedCalls, tools);
+  for (const why of misfits.values()) console.warn(`[agent] thread ${threadId}: ${why}`);
+  const resolved = resolveDecisions({ ...batch, decisions, misfits });
   if (!resolved.ok) return resolved;
   // Resolved, so every decision parses.
   const read = (id: string) =>
@@ -62,7 +87,24 @@ export async function buildResumeCommand(
     const { decision, reason } = read(c.id);
     return { name: c.name, decision, ...(reason && { withReason: true }) };
   });
-  return { ok: true, command: toResumeCommand(resolved.decisions), approved, decided };
+  // Only when nothing was denied: a denial sends the step back by itself.
+  const anyDenied = decided.some((d) => d.decision === "deny");
+  const sentBack =
+    misfits.size > 0 && !anyDenied
+      ? batch.pausedCalls.map((c, i) => ({
+          id: c.id,
+          name: c.name,
+          message: (resolved.decisions[i] as { message?: string }).message ?? "",
+        }))
+      : [];
+  return {
+    ok: true,
+    command: toResumeCommand(resolved.decisions),
+    approved,
+    decided,
+    outdated: misfits.size > 0,
+    sentBack,
+  };
 }
 
 /**

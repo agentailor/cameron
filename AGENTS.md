@@ -177,7 +177,13 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
   resume) reads the latest checkpoint's release before running (`releaseChangeOnResume`) and logs
   from → to; `fetchThreadHistory` puts `releaseChange` on the paused message and the approval card
   shows "Asked on vX, you're on vY". A checkpoint with no release is unknown: nothing shown.
-  **Recorded only, nothing is refused.**
+- **An approved call that no longer fits its tool isn't run** (`misfitsAcross` in
+  `src/lib/agent/pausedCallCheck.ts`, only when the release changed): an invalid or missing value, or
+  an argument the schema now drops, which would otherwise run without what the owner saw. Its whole
+  step goes back to the agent (`outdatedMessage` / `OUTDATED_STEP_MESSAGE`, like a held-back
+  sibling), which asks again, and grants nothing even with "Always allow" (`outdated`). A failed release read
+  refuses the approval (`releaseChangeForApproval`). Both resume paths pass the release change to `buildResumeCommand`.
+  Read a tool's schema with `originalSchemaOf`: `sanitizeTool` rewrites it in place.
 
 ### Request hardening (v11, [docs/REQUEST_HARDENING.md](docs/REQUEST_HARDENING.md))
 

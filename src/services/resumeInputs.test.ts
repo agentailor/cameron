@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AIMessage } from "@langchain/core/messages";
 import { toOwnerQuestion } from "@/lib/questions/ownerQuestion";
+import { tool } from "@langchain/core/tools";
+import { z } from "zod";
+import { sanitizeTool } from "@/lib/agent/util";
 import { buildAnswersResume, buildResumeCommand } from "./resumeInputs";
 
 const question = toOwnerQuestion(
@@ -83,6 +86,83 @@ describe("buildAnswersResume", () => {
       questions: { "i-q": { action: "decline" } },
     });
     expect(built).toMatchObject({ ok: false, error: expect.stringMatching(/Nothing/) });
+  });
+});
+
+describe("buildResumeCommand across an upgrade", () => {
+  const change = { askedOn: "11.2.0", current: "11.3.0" };
+  /** `log_expense` as this release has it: `tip` is gone. */
+  const current = () =>
+    tool(async () => "ok", {
+      name: "log_expense",
+      description: "Log",
+      schema: z.object({ amount: z.number(), note: z.string() }),
+    });
+  const pausedOn = (name: string, args: Record<string, unknown>, registered: unknown[]) => ({
+    options: { tools: registered },
+    graph: {
+      getState: async () => ({
+        tasks: [{ interrupts: [{ id: "i1", value: { actionRequests: [{ name, args }] } }] }],
+        values: {
+          messages: [new AIMessage({ content: "", tool_calls: [{ id: "c1", name, args }] })],
+        },
+      }),
+    },
+  });
+  const decisionsOf = async (agent: unknown, from: typeof change | null = change) => {
+    const built = await buildResumeCommand(agent, "t1", { c1: "allow" }, from);
+    if (!built.ok) throw new Error(built.error);
+    return (built.command.resume as { decisions: { type: string; message?: string }[] }).decisions;
+  };
+  beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {}));
+  afterEach(() => vi.restoreAllMocks());
+
+  const withTip = { amount: 5, note: "Lunch", tip: 1 };
+
+  it("sends back an approved call whose argument the tool would now silently drop", async () => {
+    const [decision] = await decisionsOf(pausedOn("log_expense", withTip, [current()]));
+    expect(decision.type).toBe("reject");
+    expect(decision.message).toContain("APPROVED");
+    expect(decision.message).toContain("v11.2.0 to v11.3.0");
+    expect(decision.message).toContain("no longer used: tip");
+  });
+
+  it("checks the tool's own schema when a provider needed it rewritten", async () => {
+    const rewritten = sanitizeTool(sanitizeTool(current() as never) as never);
+    const [decision] = await decisionsOf(pausedOn("log_expense", withTip, [rewritten]));
+    expect(decision.message).toContain("no longer used: tip");
+  });
+
+  it("reports the calls sent back, and an outdated step even when a denial sends it back", async () => {
+    const approved = await buildResumeCommand(
+      pausedOn("log_expense", withTip, [current()]),
+      "t1",
+      { c1: "allow" },
+      change,
+    );
+    expect(approved).toMatchObject({
+      outdated: true,
+      sentBack: [{ id: "c1", name: "log_expense", message: expect.stringMatching(/^Not run/) }],
+    });
+    const denied = await buildResumeCommand(
+      pausedOn("log_expense", withTip, [current()]),
+      "t1",
+      { c1: "deny" },
+      change,
+    );
+    expect(denied).toMatchObject({ outdated: true, sentBack: [] });
+  });
+
+  it("runs a call that still fits, and any call when the release is the same or unknown", async () => {
+    const fits = pausedOn("log_expense", { amount: 5, note: "Lunch" }, [current()]);
+    expect(await decisionsOf(fits)).toEqual([{ type: "approve" }]);
+    const outdated = pausedOn("log_expense", withTip, [current()]);
+    expect(await decisionsOf(outdated, null)).toEqual([{ type: "approve" }]);
+  });
+
+  it("leaves a connected server's tool alone: its arguments aren't Cameron's to version", async () => {
+    const mcp = pausedOn("mail_search", { q: "invoice" }, [current()]);
+    expect(await decisionsOf(mcp)).toEqual([{ type: "approve" }]);
   });
 });
 

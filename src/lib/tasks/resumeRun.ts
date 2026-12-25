@@ -9,7 +9,7 @@ import { ALWAYS_ALLOW_KEY, type AlwaysAllowed } from "@/lib/agent/alwaysAllowNot
 import { ELICITATION_OUTCOMES_KEY } from "@/lib/agent/elicitationNotes";
 import type { ElicitationAction } from "@/lib/mcp/elicitation";
 import { getCheckpointRelease } from "@/lib/agent/memory";
-import { releaseChangeOnResume } from "@/lib/agent/release";
+import { releaseChangeForApproval, releaseChangeOnResume } from "@/lib/agent/release";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import { tracingEnabled } from "@/lib/tracing/config";
 import { buildAnswersResume, buildResumeCommand } from "@/services/resumeInputs";
@@ -40,32 +40,42 @@ const deps: ResumeDeps = {
     // (checked below, before anything runs). The same tools as the run had, or a paused
     // `ask_owner` call couldn't resume.
     const runGrants = await grantsForThread(threadId);
-    const alwaysAllow = "decisions" in input ? [...new Set(input.alwaysAllow ?? [])] : [];
+    let alwaysAllow = "decisions" in input ? [...new Set(input.alwaysAllow ?? [])] : [];
     const decidedIds = "decisions" in input ? Object.keys(input.decisions) : [];
-    const agent = await ensureAgent({
-      preApprovedTools: [...new Set([...runGrants, ...alwaysAllow])],
-      recordWrites: {
-        origin: sourced.sourceKind === "channel" ? "email" : "task",
-        runId: run.id,
-        threadId,
-      },
-      // Only read for a tool just granted; a forged id matches no call and changes nothing.
-      ...("decisions" in input && {
-        approvedCallIds: Object.keys(input.decisions).filter(
-          (id) => decisionOf(input.decisions[id]) === "allow",
-        ),
-      }),
-      askOwner: sourced.sourceKind === "task",
-    });
+    const buildAgent = () =>
+      ensureAgent({
+        preApprovedTools: [...new Set([...runGrants, ...alwaysAllow])],
+        recordWrites: {
+          origin: sourced.sourceKind === "channel" ? "email" : "task",
+          runId: run.id,
+          threadId,
+        },
+        // Only read for a tool just granted; a forged id matches no call and changes nothing.
+        ...("decisions" in input && {
+          approvedCallIds: Object.keys(input.decisions).filter(
+            (id) => decisionOf(input.decisions[id]) === "allow",
+          ),
+        }),
+        askOwner: sourced.sourceKind === "task",
+      });
+
+    let agent = await buildAgent();
 
     let command: Command;
     let outcomes: Record<string, ElicitationAction> = {};
     let grantAlways = async () => {};
     let logDecisions = async () => {};
     if ("decisions" in input) {
-      const built = await buildResumeCommand(agent, threadId, input.decisions);
+      const release = await releaseChangeForApproval(threadId, getCheckpointRelease);
+      if (!release.ok) return release;
+      const built = await buildResumeCommand(agent, threadId, input.decisions, release.change);
       if (!built.ok) return built;
       command = built.command;
+      if (built.outdated && alwaysAllow.length > 0) {
+        // Granted now, the call that replaces this one would run unseen. Its card offers it again.
+        alwaysAllow = [];
+        agent = await buildAgent();
+      }
       if (actor) {
         const where = { runId: run.id, threadId };
         logDecisions = () => logApprovalDecisions(built.decided, where, actor, alwaysAllow);
@@ -92,6 +102,7 @@ const deps: ResumeDeps = {
         };
       }
     } else {
+      await releaseChangeOnResume(threadId, getCheckpointRelease);
       const built = await buildAnswersResume(agent, threadId, input);
       if (!built.ok) return built;
       command = built.command;
@@ -106,7 +117,6 @@ const deps: ResumeDeps = {
         await logDecisions();
         await grantAlways();
         await threadRepo.clearRunError(threadId);
-        await releaseChangeOnResume(threadId, getCheckpointRelease);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await agent.invoke(command as any, {
           configurable: {
