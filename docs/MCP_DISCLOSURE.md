@@ -102,7 +102,7 @@ sequenceDiagram
 - **`load_tools` returns a plain string; `wrapToolCall` applies the state change.** The chat UI
   streams a tool's raw return value, so a tool returning a `Command` showed up as a serialized
   object. `planLoadTools` is the single source for both.
-- **`sanitizeTool` is for built-in tools only.** MCP schemas are never converted (see below).
+- **Schemas are never rewritten for a provider**, built-in or MCP (see below).
 - **The package must resolve the same `langchain` and `@langchain/langgraph` instances `langchain`
   itself uses.** Its peers are ranges, so pnpm dedupes them; pinning an exact version there can
   split instances. It ships TypeScript source, compiled through `transpilePackages`.

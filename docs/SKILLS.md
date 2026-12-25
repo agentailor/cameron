@@ -32,8 +32,8 @@ agent mistyped something it could see — rare — and the `unknown_skill` paylo
 `availableSkills`, which corrects it in one turn.
 
 An enum would cost three things: it breaks the legitimate zero-skills case (`z.enum([])` is invalid
-in Zod); it makes the tool's schema depend on what happens to be on disk, which then flows through
-`sanitizeTool`'s provider-specific rewriting; and it converts a correctable payload into a schema
+in Zod); it makes the tool's schema depend on what happens to be on disk, which then reaches
+every provider; and it converts a correctable payload into a schema
 throw the agent has _less_ to recover from. Same reasoning as `set_config`'s `key`.
 
 ## Where skills live
