@@ -46,6 +46,22 @@ export function recordedAnswer(
   });
 }
 
+/** For a write the owner undid since, replayed without a new approval: their undo stands. */
+export function undoneAnswer(call: { id?: string; name: string }): ToolMessage {
+  return new ToolMessage({
+    tool_call_id: call.id ?? "",
+    name: call.name,
+    status: "error",
+    content: JSON.stringify({
+      ok: false,
+      error: "undone_by_owner",
+      message:
+        "This call ran, and the owner then undid it, so it is not in effect. It was not run " +
+        "again. Don't report it as done, and don't repeat it unless they ask.",
+    }),
+  });
+}
+
 /** For a call whose record couldn't be looked up: writing blind could write twice. */
 export function uncheckedAnswer(call: { id?: string; name: string }): ToolMessage {
   return new ToolMessage({

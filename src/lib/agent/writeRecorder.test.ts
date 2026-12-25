@@ -15,7 +15,12 @@ import {
   toResumeCommand,
   type GraphSnapshot,
 } from "@/services/approvalDecisions";
-import type { MemorySnapshot, NewWriteRecord, WriteOrigin } from "@/types/writeRecord";
+import type {
+  MemorySnapshot,
+  NewWriteRecord,
+  RecordedCall,
+  WriteOrigin,
+} from "@/types/writeRecord";
 
 /** The record of a run's writes, through a real agent and the real approval gate. */
 
@@ -78,7 +83,8 @@ const VERSION = "2026-11-29 10:00:00.000";
 const base = {
   origin: "task" as WriteOrigin,
   runId: "run-1" as string | null,
-  recorded: async (): Promise<{ result: unknown } | null> => null,
+  recorded: async (): Promise<RecordedCall | null> => null,
+  release: async () => {},
   memoriesOf: async (ids: string[]) => STORED.filter((m) => ids.includes(m.id)),
 };
 
@@ -428,10 +434,14 @@ describe("a write runs once", () => {
     });
 
   /** An agent whose write counts its runs, recording like the app: one record per call. */
-  function counting(replies: AIMessage[], over: { failLookup?: boolean } = {}) {
+  function counting(
+    replies: AIMessage[],
+    over: { failLookup?: boolean; approvedCallIds?: string[] } = {},
+  ) {
     let ran = 0;
     const logs: string[] = [];
     const records = new Map<string, NewWriteRecord>();
+    const undone = new Set<string>();
     const agent = createAgent({
       model: new ScriptedModel(replies),
       tools: [
@@ -449,8 +459,15 @@ describe("a write runs once", () => {
           record: async (w) => records.set(`${w.threadId}:${w.toolCallId}`, w),
           recorded: async (threadId, key) => {
             if (over.failLookup) throw new Error("db down");
-            return records.get(`${threadId}:${key}`) ?? null;
+            const id = `${threadId}:${key}`;
+            const found = records.get(id);
+            return found ? { id, result: found.result, undone: undone.has(id) } : null;
           },
+          release: async (id) => {
+            undone.delete(id);
+            records.delete(id);
+          },
+          approvedCallIds: over.approvedCallIds,
           versionsOf: async () => [],
           log: (line) => logs.push(line),
         }),
@@ -458,7 +475,7 @@ describe("a write runs once", () => {
         approvalGateMiddleware({ preApproved: [] }),
       ],
     });
-    return { agent, ran: () => ran, records, logs };
+    return { agent, ran: () => ran, records, undone, logs };
   }
   const resultsOf = (state: { messages: BaseMessage[] }) =>
     state.messages
@@ -481,6 +498,34 @@ describe("a write runs once", () => {
     expect(resultsOf(again)).toEqual([{ ok: true, id: "txn-1" }]);
     expect(records.size).toBe(1);
     expect(logs.join()).toContain("not run again");
+  });
+
+  /** A write that ran, was undone by the owner, and is replayed from the pause before it. */
+  async function replayUndone(over: { approvedCallIds?: string[] }) {
+    const run = counting([ai("c1")], over);
+    await run.agent.invoke({ messages: [new HumanMessage("log")] }, config("u"));
+    const paused = await run.agent.graph.getState(config("u"));
+    await decideAll(run.agent as never, "u", "allow");
+    run.undone.add("u:c1");
+    const again = await run.agent.invoke(
+      toResumeCommand([{ type: "approve" }]),
+      paused.config as never,
+    );
+    return { ...run, results: resultsOf(again) };
+  }
+
+  it("writes again when the owner undid it and approves the card again", async () => {
+    const { ran, results, records, undone } = await replayUndone({ approvedCallIds: ["c1"] });
+    expect(ran()).toBe(2);
+    expect(results).toEqual([{ ok: true, id: "txn-2" }]);
+    expect(records.get("u:c1")?.result).toEqual({ ok: true, id: "txn-2" });
+    expect(undone.size).toBe(0);
+  });
+
+  it("leaves an undo alone when the run replays by itself, and doesn't call it done", async () => {
+    const { ran, results } = await replayUndone({});
+    expect(ran()).toBe(1);
+    expect(results).toMatchObject([{ ok: false, error: "undone_by_owner" }]);
   });
 
   it("runs a new call whose id the provider used before in this thread", async () => {

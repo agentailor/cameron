@@ -164,6 +164,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
             approvedCallIds: cfg.approvedCallIds,
             record: writeRecordRepo.record,
             recorded: writeRecordRepo.findCall,
+            release: writeRecordRepo.releaseCall,
             versionsOf: async (ids) =>
               (await transactionRepo.getManyByIds(ids)).map((r) => ({
                 id: r.id,

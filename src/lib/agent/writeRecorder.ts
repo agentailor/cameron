@@ -2,11 +2,12 @@ import { createMiddleware } from "langchain";
 import { ToolMessage } from "@langchain/core/messages";
 import { ANNOUNCED_TOOL_NAMES, pausesFor, requiresApproval } from "./gatedTools";
 import { createdTransactionsOf } from "@/lib/tasks/undo";
-import { recordedAnswer, uncheckedAnswer, writeKeyOf } from "./writeGuard";
+import { recordedAnswer, uncheckedAnswer, undoneAnswer, writeKeyOf } from "./writeGuard";
 import type { Memory } from "@/types/memory";
 import type {
   MemorySnapshot,
   NewWriteRecord,
+  RecordedCall,
   UndoTarget,
   WriteBefore,
   WriteOrigin,
@@ -24,7 +25,9 @@ export interface WriteRecorderOptions {
   approvedCallIds?: readonly string[];
   record(write: NewWriteRecord): Promise<unknown>;
   /** What this call returned when it already ran in this thread; null when it didn't. */
-  recorded(threadId: string, toolCallId: string): Promise<{ result: unknown } | null>;
+  recorded(threadId: string, toolCallId: string): Promise<RecordedCall | null>;
+  /** Frees an undone write's call, so running it again can be recorded. */
+  release(recordId: string): Promise<unknown>;
   /** The rows' current versions; missing ids are absent. */
   versionsOf(ids: string[]): Promise<UndoTarget[]>;
   /** The memories with these ids, as they are now; missing ids are absent. */
@@ -96,7 +99,15 @@ export function writeRecorderMiddleware(options: WriteRecorderOptions) {
       if (threadId && key) {
         try {
           const before = await options.recorded(threadId, key);
-          if (before) {
+          if (before?.undone && approvedNow.has(id ?? "")) {
+            // Undone, then approved again: the owner wants it written.
+            await options.release(before.id);
+          } else if (before?.undone) {
+            log(
+              `[writes] ${name} ran as ${key} in thread ${threadId} and was undone; not run again`,
+            );
+            return undoneAnswer(request.toolCall);
+          } else if (before) {
             log(`[writes] ${name} already ran as ${key} in thread ${threadId}; not run again`);
             return recordedAnswer(request.toolCall, before);
           }
