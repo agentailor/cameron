@@ -25,7 +25,9 @@ const Write = z
       .nullable()
       .openapi({ description: "Only when the record honestly has one" }),
     allowance: z.enum(["granted", "approved", "ungated"]),
-    external: z.boolean(),
+    external: z.boolean().openapi({
+      description: "A connected server's tool: it may have changed something or only read it",
+    }),
     from: z.object({ label: z.string(), href: z.string().nullable() }),
     undo: z.enum(["available", "undone", "none"]),
     undoneAt: z.string().nullable(),
@@ -65,7 +67,7 @@ registry.registerPath({
   description:
     "Writes that succeeded (chat, task runs, email runs) and runs, merged by time and paged by " +
     "a cursor on (time, kind, id). `source` (all, chat, task, email) narrows where it started; " +
-    "`changes=true` keeps only the writes.",
+    "`changes=true` keeps only Cameron's own writes: no runs, and no connected servers' tools.",
   tags: ["Activity"],
   request: {
     query: z.object({

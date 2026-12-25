@@ -71,7 +71,7 @@ describe("filters", () => {
     expect(runKindsOf("chat")).toEqual([]);
   });
 
-  it("only changes to my data drops runs, keeps every write (memory too)", () => {
+  it("only changes to my data drops runs", () => {
     expect(wantsRuns({ source: "all", changesOnly: true })).toBe(false);
     expect(wantsRuns({ source: "all", changesOnly: false })).toBe(true);
   });
@@ -201,7 +201,7 @@ describe("toActivityWrite", () => {
           record: record({ tool: "mail_send", args: {}, result: { ok: true }, targets: null }),
         }),
       );
-      expect(w.summary).toBe("Called mail_send on a connected server");
+      expect(w.summary).toBe("Used a connected tool: mail_send");
       expect(w.external).toBe(true);
       expect(w.undo).toBe("none");
       expect(toActivityWrite(row()).external).toBe(false);

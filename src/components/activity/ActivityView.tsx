@@ -322,9 +322,10 @@ export function ActivityView({ initial }: { initial: ActivityFilter }) {
       )}
 
       <p className={`text-muted-foreground m-0 text-xs leading-relaxed`}>
-        Undo is offered for what Cameron logged and for memories it saved or forgot. Changes made
-        through a connected server can&apos;t be undone from here; open the run to see what was
-        sent. Removing an entry only removes the record, not what it wrote.
+        Undo is offered for what Cameron logged and for memories it saved or forgot. Cameron
+        can&apos;t tell whether a connected tool changed something or only read it, so those calls
+        aren&apos;t under &ldquo;Only changes to my data&rdquo; and can&apos;t be undone from here.
+        Removing an entry only removes the record, not what it wrote.
       </p>
     </div>
   );

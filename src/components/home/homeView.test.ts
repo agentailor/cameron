@@ -31,18 +31,31 @@ describe("needsYouTag", () => {
 });
 
 describe("writesLine", () => {
+  it("never calls a connected tool's call a write", () => {
+    expect(writesLine({ written: 0, connected: 3, granted: 0, failed: 0 })).toBe(
+      "wrote nothing · 3 connected tool calls",
+    );
+    expect(writesLine({ written: 2, connected: 1, granted: 1, failed: 0 })).toBe(
+      "2 written · 1 connected tool call · 1 without asking",
+    );
+  });
+
   it("says a run wrote nothing", () => {
-    expect(writesLine({ written: 0, granted: 0, failed: 0 })).toBe("wrote nothing");
+    expect(writesLine({ written: 0, connected: 0, granted: 0, failed: 0 })).toBe("wrote nothing");
   });
 
   it("counts what ran without asking", () => {
-    expect(writesLine({ written: 3, granted: 2, failed: 0 })).toBe("3 written · 2 without asking");
-    expect(writesLine({ written: 1, granted: 0, failed: 0 })).toBe("1 written");
+    expect(writesLine({ written: 3, connected: 0, granted: 2, failed: 0 })).toBe(
+      "3 written · 2 without asking",
+    );
+    expect(writesLine({ written: 1, connected: 0, granted: 0, failed: 0 })).toBe("1 written");
   });
 
   it("never hides a failed write", () => {
-    expect(writesLine({ written: 0, granted: 0, failed: 2 })).toBe("wrote nothing · 2 failed");
-    expect(writesLine({ written: 1, granted: 1, failed: 1 })).toBe(
+    expect(writesLine({ written: 0, connected: 0, granted: 0, failed: 2 })).toBe(
+      "wrote nothing · 2 failed",
+    );
+    expect(writesLine({ written: 1, connected: 0, granted: 1, failed: 1 })).toBe(
       "1 written · 1 without asking · 1 failed",
     );
   });

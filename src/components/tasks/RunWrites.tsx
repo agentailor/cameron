@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Loader2, Undo2 } from "lucide-react";
 import { undoRunWrite } from "@/lib/tasks/client";
+import { connectedCalls } from "@/lib/tasks/writes";
 import type { WriteRecordView } from "@/types/writeRecord";
 import { Panel, StatusDot, panelRow, tagClass } from "@/components/ui/panel";
 
@@ -21,10 +22,12 @@ const secondaryButton =
 
 function countLine(writes: WriteRecordView[]): string {
   const ok = writes.filter((w) => w.ok).length;
+  const connected = writes.filter((w) => w.ok && w.external).length;
   const undone = writes.filter((w) => w.undo === "undone").length;
   const failed = writes.length - ok;
   return [
-    `${ok} written`,
+    `${ok - connected} written`,
+    ...(connected > 0 ? [connectedCalls(connected)] : []),
     ...(undone ? [`${undone} undone`] : []),
     ...(failed ? [`${failed} failed`] : []),
   ].join(" · ");

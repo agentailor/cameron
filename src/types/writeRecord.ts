@@ -53,6 +53,7 @@ export interface WriteRecord {
 /** A write reduced to what counting it needs (Home). */
 export interface WriteRecordOutline {
   runId: string;
+  tool: string;
   allowance: WriteAllowance;
   /** Only the result's `ok` and `error` fields. */
   result: { ok?: unknown; error?: unknown };

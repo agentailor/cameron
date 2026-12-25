@@ -65,7 +65,7 @@ export interface NotifierDeps {
   replyTargetFor: (runId: string) => Promise<ReplyTarget | null>;
 }
 
-const NO_WRITES: WriteCounts = { written: 0, granted: 0, failed: 0 };
+const NO_WRITES: WriteCounts = { written: 0, connected: 0, granted: 0, failed: 0 };
 
 const replyContextFor: NotifierDeps["replyContextFor"] = async (run, summary) => {
   const fallback: ReplyContext = { answer: summary, pending: [] };

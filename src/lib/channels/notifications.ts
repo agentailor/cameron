@@ -2,6 +2,7 @@ import type { OutboundMessage } from "@agentailor/agent-channels";
 import type { TaskRun } from "@agentailor/agent-tasks";
 import type { NotificationKind } from "@/lib/repositories/channelNotificationRepository";
 import type { ChannelSetting } from "@/types/channels";
+import { connectedCalls } from "@/lib/tasks/writes";
 import type { WriteCounts } from "@/types/home";
 import type { AIMessageData, MessageResponse } from "@/types/message";
 
@@ -104,12 +105,20 @@ function capped(text: string): string {
 }
 
 function written(writes: WriteCounts): string | null {
-  const total = writes.written + writes.failed;
-  if (total === 0) return null;
-  const parts = [`${writes.written} change${writes.written === 1 ? "" : "s"} written`];
+  if (writes.written + writes.connected + writes.failed === 0) return null;
+  // "0 changes" is worth saying when a write failed, not when the run only used connected tools.
+  const parts =
+    writes.written > 0 || writes.connected === 0
+      ? [`${writes.written} change${writes.written === 1 ? "" : "s"} written`]
+      : [];
+  if (writes.connected > 0) parts.push(connectedCalls(writes.connected));
   if (writes.granted > 0) parts.push(`${writes.granted} without asking`);
   if (writes.failed > 0) parts.push(`${writes.failed} failed`);
-  return `${parts.join(", ")}. Every change is listed on the run page, where a logged expense can be undone.`;
+  const where =
+    writes.written > 0 || writes.connected === 0
+      ? "Every change is listed on the run page, where a logged expense can be undone."
+      : "Every call is listed on the run page.";
+  return `${parts.join(", ")}. ${where}`;
 }
 
 /** A call a run paused on, as its reply names it. */
