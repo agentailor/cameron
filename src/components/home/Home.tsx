@@ -122,26 +122,35 @@ const RecentRun = ({ run, timeZone }: { run: HomeRun; timeZone: string }) => {
   const full = source ? plainSummary(source, 600) : "";
   const description = source ? plainSummary(source, ROW_DESCRIPTION_MAX) : "";
   return (
-    <Link href={runHref(run.id)} className={`${rowLink} flex items-baseline gap-3`}>
+    <Link
+      href={runHref(run.id)}
+      className={`${rowLink} flex flex-wrap items-baseline gap-x-3 gap-y-0.5 @xl:flex-nowrap`}
+    >
       <span className="self-center">
         <StatusDot tone={tone} />
       </span>
-      <span className="text-foreground shrink-0 text-sm font-medium">{runTitle(run)}</span>
-      <span
-        className={`shrink-0 text-xs ${run.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
-      >
-        {run.status === "done" ? "" : `${label} · `}
-        {run.status !== "running" && writesLine(run.writes)}
+      <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium @xl:flex-none">
+        {runTitle(run)}
       </span>
-      {description && (
+      {/* Narrow: under the title and the date, lined up with the title. Wide: between them. */}
+      <span className="order-last flex min-w-0 basis-full flex-col gap-0.5 pl-[18px] @xl:order-none @xl:flex-1 @xl:basis-0 @xl:flex-row @xl:items-baseline @xl:gap-3 @xl:pl-0">
         <span
-          title={full}
-          className={`min-w-0 flex-1 truncate text-[13px] ${run.status === "failed" ? "text-destructive/80" : "text-muted-foreground"}`}
+          className={`shrink-0 text-xs ${run.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
         >
-          {description}
+          {[run.status !== "done" && label, run.status !== "running" && writesLine(run.writes)]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
-      )}
-      <span className="text-muted-foreground ml-auto shrink-0 text-xs">{when(at, timeZone)}</span>
+        {description && (
+          <span
+            title={full}
+            className={`min-w-0 truncate text-[13px] @xl:flex-1 ${run.status === "failed" ? "text-destructive/80" : "text-muted-foreground"}`}
+          >
+            {description}
+          </span>
+        )}
+      </span>
+      <span className="text-muted-foreground shrink-0 text-xs">{when(at, timeZone)}</span>
     </Link>
   );
 };
@@ -157,9 +166,11 @@ const RecentRuns = ({ runs, timeZone }: { runs: HomeRun[]; timeZone: string }) =
     }
   >
     {runs.length > 0 ? (
-      runs
-        .slice(0, GROUP_MAX)
-        .map((run) => <RecentRun key={run.id} run={run} timeZone={timeZone} />)
+      <div className="@container">
+        {runs.slice(0, GROUP_MAX).map((run) => (
+          <RecentRun key={run.id} run={run} timeZone={timeZone} />
+        ))}
+      </div>
     ) : (
       <p className="border-border text-muted-foreground m-0 border-t px-3.5 py-3 text-[13px]">
         No runs have finished yet.
