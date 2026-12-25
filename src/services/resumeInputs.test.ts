@@ -3,7 +3,6 @@ import { AIMessage } from "@langchain/core/messages";
 import { toOwnerQuestion } from "@/lib/questions/ownerQuestion";
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
-import { sanitizeTool } from "@/lib/agent/util";
 import { buildAnswersResume, buildResumeCommand } from "./resumeInputs";
 
 const question = toOwnerQuestion(
@@ -124,12 +123,6 @@ describe("buildResumeCommand across an upgrade", () => {
     expect(decision.type).toBe("reject");
     expect(decision.message).toContain("APPROVED");
     expect(decision.message).toContain("v11.2.0 to v11.3.0");
-    expect(decision.message).toContain("no longer used: tip");
-  });
-
-  it("checks the tool's own schema when a provider needed it rewritten", async () => {
-    const rewritten = sanitizeTool(sanitizeTool(current() as never) as never);
-    const [decision] = await decisionsOf(pausedOn("log_expense", withTip, [rewritten]));
     expect(decision.message).toContain("no longer used: tip");
   });
 

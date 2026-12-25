@@ -2,7 +2,6 @@ import type { Command } from "@langchain/langgraph";
 import { parseDecision, type DecisionInput } from "@/lib/agent/denyReason";
 import { misfitsAcross } from "@/lib/agent/pausedCallCheck";
 import type { ReleaseChange } from "@/lib/agent/release";
-import { originalSchemaOf } from "@/lib/agent/util";
 import type { DecidedCall } from "@/lib/security/approvalLog";
 import type { ElicitationAction, ElicitationAnswers } from "@/lib/mcp/elicitation";
 import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
@@ -57,11 +56,7 @@ export async function buildResumeCommand(
   const snapshot = await stateOf(agent, threadId);
   const batch = readPendingBatch(snapshot);
   // The agent's own tools; a connected server's aren't registered on it.
-  const tools = ((agent.options?.tools ?? []) as { name: string; schema?: unknown }[]).map((t) => ({
-    name: t.name,
-    schema: originalSchemaOf(t),
-  }));
-  const misfits = misfitsAcross(releaseChange, batch.pausedCalls, tools);
+  const misfits = misfitsAcross(releaseChange, batch.pausedCalls, agent.options?.tools ?? []);
   for (const why of misfits.values()) console.warn(`[agent] thread ${threadId}: ${why}`);
   const resolved = resolveDecisions({ ...batch, decisions, misfits });
   if (!resolved.ok) return resolved;

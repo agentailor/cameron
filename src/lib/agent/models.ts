@@ -70,11 +70,3 @@ function createOpenAICompatibleModel({
     configuration: { baseURL: baseUrl },
   });
 }
-
-export function needsSchemaSanitizing(provider: string): boolean {
-  if (provider === "google") return true;
-  if (provider === OPENAI_COMPATIBLE_PROVIDER) {
-    return process.env.OPENAI_COMPATIBLE_SANITIZE_SCHEMA === "true";
-  }
-  return false;
-}
