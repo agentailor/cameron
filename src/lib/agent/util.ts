@@ -30,7 +30,7 @@ export interface AgentConfigOptions {
   recordWrites?: { origin: WriteOrigin; runId?: string | null; threadId?: string | null };
   /**
    * Calls the owner approved in this resume: recorded as approved even when their tool was
-   * just granted ("always allow"). Checked against the pause first; never from a request as is.
+   * just granted ("always allow"), and run again if the owner had undone them. Checked against the pause first; never from a request as is.
    */
   approvedCallIds?: readonly string[];
   /** Offer `ask_owner`: task runs only, for now (docs/TASKS.md). Never from a request's input. */

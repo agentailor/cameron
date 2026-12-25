@@ -364,6 +364,7 @@ export const writeRecords = pgTable(
     runId: text("run_id").references(() => taskRuns.id, { onDelete: "cascade" }),
     // The conversation it ran on. No FK: deleting a chat or a transcript keeps the record.
     threadId: text("thread_id"),
+    // The call, unique in its thread (writeKeyOf in agent/writeGuard.ts); empty when unknown.
     toolCallId: text("tool_call_id").notNull(),
     tool: text("tool").notNull(),
     // `granted`: ran without asking. `approved`: the owner approved it. `ungated`: a tool that
@@ -383,6 +384,10 @@ export const writeRecords = pgTable(
     index("write_record_run_id_idx").on(table.runId),
     index("write_record_created_at_idx").on(table.createdAt, table.id),
     index("write_record_origin_created_at_idx").on(table.origin, table.createdAt, table.id),
+    // A call is recorded once, so a replayed write can be answered from its record.
+    uniqueIndex("write_record_thread_call_key")
+      .on(table.threadId, table.toolCallId)
+      .where(sql`${table.threadId} is not null and ${table.toolCallId} <> ''`),
   ],
 );
 

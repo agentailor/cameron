@@ -1,5 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import db from "@/lib/database/db";
 import { taskRuns, threads, writeRecords } from "@/lib/database/schema";
 import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
@@ -7,6 +21,7 @@ import type { ActivityWriteRow } from "@/types/activity";
 import type { Bound } from "@/lib/activity/cursor";
 import type {
   NewWriteRecord,
+  RecordedCall,
   UndoTarget,
   WriteAllowance,
   WriteBefore,
@@ -61,6 +76,28 @@ export async function record(input: NewWriteRecord, at = new Date()): Promise<Wr
     })
     .returning();
   return toDomain(row);
+}
+
+/** What was recorded for a call of this thread (`writeKeyOf`), or null when it never ran. */
+export async function findCall(threadId: string, toolCallId: string): Promise<RecordedCall | null> {
+  const [row] = await db
+    .select({
+      id: writeRecords.id,
+      result: writeRecords.result,
+      undoneAt: writeRecords.undoneAt,
+    })
+    .from(writeRecords)
+    .where(and(eq(writeRecords.threadId, threadId), eq(writeRecords.toolCallId, toolCallId)))
+    .limit(1);
+  return row ? { id: row.id, result: row.result ?? null, undone: row.undoneAt !== null } : null;
+}
+
+/** Frees an undone write's call to be recorded again; its record stays, without the call id. */
+export async function releaseCall(id: string): Promise<void> {
+  await db
+    .update(writeRecords)
+    .set({ toolCallId: "" })
+    .where(and(eq(writeRecords.id, id), isNotNull(writeRecords.undoneAt)));
 }
 
 /**

@@ -278,6 +278,18 @@ record of every source), one row per write, shown on the run page as **Written b
   record is logged, not thrown: the write already happened, and failing the run would retry it.
 - A call interrupted mid-way (a server's question, an abort) is recorded only if and when it
   returns.
+- **A write runs once.** A run that stops after a write but before its step is saved resumes from
+  before it: the approval card is still there, or the scheduler recovers the run. The same call would
+  then write again. Before it runs, the middleware looks for the call's record in its thread and, if
+  there is one, returns the recorded result, success or failure, and logs it
+  (`src/lib/agent/writeGuard.ts`). When the lookup fails nothing runs (`write_not_checked`).
+  If the owner undid the write since, approving its card again writes it again (the old record stays,
+  without its call id); a run that replays by itself doesn't, and is told so (`undone_by_owner`).
+  Migration `0030` makes `(thread_id, tool_call_id)` unique; rows recorded twice before it keep
+  everything but the later ones' call id. A provider that reuses ids in a thread gets `id#2`, `id#3`,
+  from the saved messages, so a new call never passes for an old one.
+  **Not covered:** a crash between the write and its record, a record the owner removed, and
+  denying a card whose write already ran, which doesn't take the write back.
 - **A deleted chat keeps its records** (`thread_id` has no foreign key), like a run keeps its
   record when its transcript is deleted: they are the owner's audit trail of what Cameron did.
   A file a record names stays while it does ([ARCHITECTURE.md](ARCHITECTURE.md#deleting-files)).

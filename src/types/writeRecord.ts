@@ -60,6 +60,14 @@ export interface WriteRecordOutline {
 
 export type NewWriteRecord = Omit<WriteRecord, "id" | "createdAt" | "undoneAt">;
 
+/** The record of a call that already ran in its thread. */
+export interface RecordedCall {
+  id: string;
+  result: unknown;
+  /** The owner undid it since. */
+  undone: boolean;
+}
+
 /** One row of the run page's "Written by this run". */
 export interface WriteRecordView {
   id: string;

@@ -474,6 +474,10 @@ LangChain.
   its records (no FK on `thread_id`). A finished run's transcript can be deleted from its page
   (`DELETE …/thread`, both stores; the run keeps its record and `thread_deleted_at`). See
   [docs/TASKS.md](docs/TASKS.md#what-a-run-wrote).
+- **A write runs once** (`writeGuard.ts`, in the recorder): a call its thread already recorded is
+  answered from the record, and one that can't be looked up doesn't run. One the owner undid runs again only if they approve it again (`approvedCallIds`). The key is the call id, or
+  `id#n` when the provider reuses it (`writeKeyOf`, from the saved messages): never look a call up by
+  its raw id. `write_record` is unique on `(thread_id, tool_call_id)` (migration `0030`).
 - **Activity (`/activity`) is every write and run, newest first** (v11,
   `src/components/activity/`, `GET /api/activity`, [docs/UI.md](docs/UI.md#activity)): writes from
   `write_record` and runs from `task_run`, merged by time and grouped by day in `ownerTimezone()`.
