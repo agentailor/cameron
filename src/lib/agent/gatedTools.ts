@@ -64,6 +64,20 @@ export const UNGATED_TOOL_NAMES = [
   LOAD_TOOLS_TOOL_NAME,
 ] as const;
 
+/**
+ * Cameron's own writes: the only recorded calls known to change the owner's data. Any other one is
+ * a connected server's tool, and Cameron can't tell its reads from its writes.
+ */
+export const OWN_WRITE_TOOL_NAMES: readonly string[] = [
+  ...GATED_TOOL_NAMES,
+  ...ANNOUNCED_TOOL_NAMES,
+];
+
+/** Whether a recorded call was to a connected server's tool. */
+export function isConnectedTool(name: string): boolean {
+  return !OWN_WRITE_TOOL_NAMES.includes(name);
+}
+
 /** A built-in write. For "does this call pause?", use {@link requiresApproval}. */
 export function isGatedTool(name: string): boolean {
   return (GATED_TOOL_NAMES as readonly string[]).includes(name);

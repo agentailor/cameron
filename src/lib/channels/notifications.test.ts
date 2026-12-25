@@ -119,7 +119,7 @@ it("encodes the run id in the link", () => {
 });
 
 describe("planRunReply", () => {
-  const none = { written: 0, granted: 0, failed: 0 };
+  const none = { written: 0, connected: 0, granted: 0, failed: 0 };
   const reply = (
     r: TaskRun,
     answer: string | null = "You spent $412.80 on dining.",
@@ -149,12 +149,24 @@ describe("planRunReply", () => {
   });
 
   it("says what it wrote, and where a logged expense can be undone", () => {
-    const p = reply(run(), "Logged it.", { written: 2, granted: 1, failed: 1 })!;
+    const p = reply(run(), "Logged it.", { written: 2, connected: 0, granted: 1, failed: 1 })!;
     expect(p.message.text).toContain("2 changes written, 1 without asking, 1 failed.");
     expect(p.message.text).toContain(
       "Every change is listed on the run page, where a logged expense can be undone.",
     );
     expect(p.message.text).not.toContain("a granted one");
+  });
+
+  it("counts connected tool calls apart, and never as changes", () => {
+    const only = reply(run(), "Read.", { written: 0, connected: 3, granted: 0, failed: 0 })!;
+    expect(only.message.text).toContain(
+      "3 connected tool calls. Every call is listed on the run page.",
+    );
+    expect(only.message.text).not.toContain("change");
+    const both = reply(run(), "Done.", { written: 1, connected: 1, granted: 1, failed: 0 })!;
+    expect(both.message.text).toContain(
+      "1 change written, 1 connected tool call, 1 without asking. Every change is listed",
+    );
   });
 
   it("names each call a paused run waits on, with its plain arguments", () => {
@@ -175,7 +187,7 @@ describe("planRunReply", () => {
         },
         { name: "server_tool", args: {} },
       ],
-      writes: { written: 0, granted: 0, failed: 0 },
+      writes: { written: 0, connected: 0, granted: 0, failed: 0 },
       appUrl: APP,
     })!;
     const text = p.message.text;
@@ -194,7 +206,7 @@ describe("planRunReply", () => {
       run: run(),
       answer: "Done.",
       pending: [{ name: "log_expense", args: { amount: 1 } }],
-      writes: { written: 0, granted: 0, failed: 0 },
+      writes: { written: 0, connected: 0, granted: 0, failed: 0 },
       appUrl: APP,
     })!;
     expect(p.message.text).not.toContain("Waiting for your approval");

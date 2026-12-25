@@ -3,11 +3,13 @@ import type { TaskRunStatus } from "./task";
 
 /** What a run wrote, from its recorded writes. */
 export interface WriteCounts {
-  /** Writes that succeeded. */
+  /** Cameron's own writes that succeeded. */
   written: number;
-  /** Of those, the ones that ran under a grant, without asking. */
+  /** Calls to connected servers' tools that succeeded: each may have only read something. */
+  connected: number;
+  /** Of both, the ones that ran under a grant, without asking. */
   granted: number;
-  /** Writes the tool reported as failed. */
+  /** Calls of either kind that the tool reported as failed. */
   failed: number;
 }
 

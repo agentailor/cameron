@@ -159,7 +159,7 @@ function setup(runs: NotifiableRun[], overrides: Partial<NotifierDeps> = {}) {
     appUrl: () => "https://cameron.example.com",
     now: () => NOW,
     replyContextFor: async (run) => ({ answer: `The full answer on ${run.ref}.`, pending: [] }),
-    writesFor: async () => ({ written: 1, granted: 1, failed: 0 }),
+    writesFor: async () => ({ written: 1, connected: 0, granted: 1, failed: 0 }),
     replyTargetFor: async (runId) => ({ id: `msg-${runId}`, threadId: `provider-${runId}` }),
     ...overrides,
   };

@@ -153,7 +153,7 @@ adopted with `replaceState`, and the same `Thread` shows the conversation with n
   a guess.
 - **Since you were away**: the latest five runs that aren't paused (not filtered by time), with
   **All activity →** to `/activity`. Each is one line: status dot, name, what it wrote
-  (`writesLine`: "wrote nothing", "3 written · 2 without asking", failures always named), its summary
+  (`writesLine`: "wrote nothing", "3 written · 2 without asking", "wrote nothing · 3 connected tool calls", failures always named), its summary
   or a failed run's error cut to 60 characters (`ROW_DESCRIPTION_MAX`, full text on hover) and the
   time. In a narrow column (a phone) the name and time stay on the first line, and what it wrote and
   its summary go under them. They link to the run page. The column is 720px wide, the groups are stacked, and clear space
@@ -177,9 +177,10 @@ message with text, capped at 1,000 characters, saved where a run settles: at the
 `executeTask` and in `syncTaskRun` after a resume. It is cleared with the transcript. The run
 page still reads the full report from the thread. Runs from before the column have none.
 
-The write counts come from `write_record`, reading only each row's allowance and its result's
+The write counts come from `write_record`, reading only each row's tool, allowance and its result's
 `ok` / `error` fields (`outlinesForRuns`, gated writes only: memory writes aren't counted), counted by `countWrites` with the run page's own
-failure rule (`failureOf`).
+failure rule (`failureOf`). Calls to connected tools are counted apart (`connected`), here, on the run
+page and in the emails: they may only have read something.
 
 ## First run
 
@@ -242,11 +243,17 @@ one cursor; the page loads 30 and **Show older** asks for the next (`useInfinite
   "undone by you". **Remove** asks first ("only removes the record, not what Cameron wrote", and
   that it can't be undone from here when an undo was still open), then deletes the record and
   frees the uploads only it named.
+- **A connected server's tool** is recorded and listed like a write, as "Used a connected tool:
+  <name>". Every one is approved or granted first, reads included, and Cameron can't tell which ones
+  changed something, so it doesn't say one did, and it leaves them out of **Only changes to my
+  data** (`isConnectedTool`; the filter is in SQL, so a page stays full). One that did change
+  something, such as a sent email, shows in the full list only.
 - **A run** (from `task_run`, any status): its title, status, and its saved summary or a failed
   run's error, linking to the run page. A paused one carries the amber **Waiting for you** pill,
   also a link. Amber means nothing else here.
 - **Filters**: where it started (All, Chats, Tasks, Email; a chat has no runs) and **Only changes
-  to my data**, which is the writes and no runs, memory writes included. Both are query
+  to my data**, which is Cameron's own writes, memory writes included: no runs and no connected
+  tools. Both are query
   parameters of the same endpoint, so a page boundary never lands inside a filtered gap. The page
   reads the same parameters (`?source=task`, `&changes=true`) and keeps the address in step, so a
   link opens a filtered view.

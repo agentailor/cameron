@@ -19,6 +19,8 @@ export const MAX_PAGE = 100;
 export interface ActivityDeps {
   listWrites(o: {
     origins: ("chat" | "task" | "email")[];
+    /** Cameron's own writes only, no connected tools. */
+    ownOnly: boolean;
     bound: Bound | null;
     limit: number;
   }): Promise<ActivityWriteRow[]>;
@@ -40,6 +42,7 @@ export async function activityPage(
   const [writes, runs] = await Promise.all([
     deps.listWrites({
       origins: originsOf(filter.source),
+      ownOnly: filter.changesOnly,
       bound: boundFor("write", cursor),
       limit: take,
     }),

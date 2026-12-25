@@ -123,7 +123,7 @@ describe("toWriteRecordView", () => {
       write({ tool: "mail_send_message", result: "sent", targets: null, args: {} }),
     );
     expect(view).toMatchObject({ undo: "none", external: true, ok: true });
-    expect(view.summary).toBe("Called mail_send_message on a connected server");
+    expect(view.summary).toBe("Used a connected tool: mail_send_message");
   });
 
   it("shows a reported failure with its message", () => {

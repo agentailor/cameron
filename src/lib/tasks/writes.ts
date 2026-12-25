@@ -1,4 +1,4 @@
-import { ANNOUNCED_TOOL_NAMES, isGatedTool } from "@/lib/agent/gatedTools";
+import { isConnectedTool } from "@/lib/agent/gatedTools";
 import { undoFor } from "./undo";
 import type { MemorySnapshot, UndoTarget, WriteRecord, WriteRecordView } from "@/types/writeRecord";
 
@@ -28,6 +28,9 @@ function money(r: Obj): string {
   const amount = typeof r.amount === "number" ? r.amount.toFixed(2) : str(r.amount);
   return [amount, str(r.currency)].filter(Boolean).join(" ");
 }
+
+/** "1 connected tool call": how a count names them, never as writes. */
+export const connectedCalls = (n: number) => `${n} connected tool call${n === 1 ? "" : "s"}`;
 
 /** One line in plain words. The result's values when it succeeded, else what was asked. */
 export function describeWrite(
@@ -84,7 +87,8 @@ export function describeWrite(
         ];
       }
       default:
-        return ["Called", "Tried to call", `${tool} on a connected server`];
+        // Not "wrote": it may only have read something.
+        return ["Used", "Tried to use", `a connected tool: ${tool}`];
     }
   })();
   return `${failed ? tried : done} ${what}`;
@@ -106,8 +110,7 @@ export function toWriteRecordView(write: WriteRecord): WriteRecordView {
     tool: write.tool,
     origin: write.origin,
     allowance: write.allowance,
-    external:
-      !isGatedTool(write.tool) && !(ANNOUNCED_TOOL_NAMES as readonly string[]).includes(write.tool),
+    external: isConnectedTool(write.tool),
     summary: describeWrite(write.tool, write.args, write.result),
     ok: error === null,
     error,

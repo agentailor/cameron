@@ -1,7 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import { listCapabilities, GATED_TOOL_NAMES } from "./capabilities";
-import { ANNOUNCED_TOOL_NAMES, LOAD_TOOLS_TOOL_NAME, UNGATED_TOOL_NAMES } from "./gatedTools";
+import {
+  ANNOUNCED_TOOL_NAMES,
+  LOAD_TOOLS_TOOL_NAME,
+  UNGATED_TOOL_NAMES,
+  isConnectedTool,
+} from "./gatedTools";
 
 /**
  * The /capabilities page is only honest if it matches the tools actually registered. Most groups
@@ -47,6 +52,13 @@ describe("listCapabilities", () => {
       .map((c) => c.name)
       .sort();
     expect(gated).toEqual([...GATED_TOOL_NAMES].sort());
+  });
+
+  it("takes every built-in write for Cameron's own, and any other recorded tool for a server's", () => {
+    for (const name of [...GATED_TOOL_NAMES, ...ANNOUNCED_TOOL_NAMES]) {
+      expect(isConnectedTool(name), name).toBe(false);
+    }
+    expect(isConnectedTool("mail_search")).toBe(true);
   });
 
   it("classes every built-in tool as gated or ungated, never both (any other name is gated)", () => {

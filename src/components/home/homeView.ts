@@ -1,3 +1,4 @@
+import { connectedCalls } from "@/lib/tasks/writes";
 import type { HomeResponse, WriteCounts } from "@/types/home";
 
 /** Pure: what Home says about runs and when it shows at all. See docs/UI.md. */
@@ -17,10 +18,11 @@ export function pauseLine(pauseReason: string | null): string {
   return "waiting for you";
 }
 
-/** "wrote nothing", "3 written · 2 without asking", "1 written · 1 failed". */
-export function writesLine({ written, granted, failed }: WriteCounts): string {
+/** "wrote nothing", "3 written · 2 without asking", "wrote nothing · 3 connected tool calls". */
+export function writesLine({ written, connected, granted, failed }: WriteCounts): string {
   const parts = [
     written > 0 ? `${written} written` : "wrote nothing",
+    ...(connected > 0 ? [connectedCalls(connected)] : []),
     ...(granted > 0 ? [`${granted} without asking`] : []),
     ...(failed > 0 ? [`${failed} failed`] : []),
   ];

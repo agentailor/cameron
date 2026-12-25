@@ -66,7 +66,7 @@ const NeedsYou = ({ runs, timeZone }: { runs: HomeRun[]; timeZone: string }) => 
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {runs.map((run, i) => {
           const tag = needsYouTag(run.pauseReason);
-          const { written, failed } = run.writes;
+          const { written, connected, failed } = run.writes;
           const verb = tag === "ANSWER" ? "Answer" : "Review";
           return (
             <DecisionTile
@@ -76,7 +76,7 @@ const NeedsYou = ({ runs, timeZone }: { runs: HomeRun[]; timeZone: string }) => 
               meta={
                 <>
                   {pauseLine(run.pauseReason)} · started {when(run.startedAt, timeZone)}
-                  {written + failed > 0 && ` · so far ${writesLine(run.writes)}`}
+                  {written + connected + failed > 0 && ` · so far ${writesLine(run.writes)}`}
                 </>
               }
               action={

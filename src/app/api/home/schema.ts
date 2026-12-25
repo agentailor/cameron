@@ -22,8 +22,11 @@ export const HomeRunResponse = z
       description: "The run's last agent message with text, saved when it settled",
     }),
     writes: z.object({
-      written: z.number().int(),
-      granted: z.number().int().openapi({ description: "Succeeded writes that ran under a grant" }),
+      written: z.number().int().openapi({ description: "Cameron's own writes that succeeded" }),
+      connected: z.number().int().openapi({
+        description: "Calls to connected servers' tools that succeeded; each may only have read",
+      }),
+      granted: z.number().int().openapi({ description: "Of both, those that ran under a grant" }),
       failed: z.number().int(),
     }),
     amount: z

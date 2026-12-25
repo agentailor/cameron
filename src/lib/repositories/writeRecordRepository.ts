@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm";
 import db from "@/lib/database/db";
 import { taskRuns, threads, writeRecords } from "@/lib/database/schema";
+import { OWN_WRITE_TOOL_NAMES } from "@/lib/agent/gatedTools";
 import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
 import type { ActivityWriteRow } from "@/types/activity";
 import type { Bound } from "@/lib/activity/cursor";
@@ -139,7 +140,7 @@ export async function markUndone(id: string, at = new Date()): Promise<boolean> 
 }
 
 /**
- * Enough of each gated write to count it: allowance, and the result's `ok` and `error` fields
+ * Enough of each gated call to count it: tool, allowance, and the result's `ok` and `error` fields
  * only. Memory writes (`ungated`) are left out: Home and the emails count what the gate covers.
  */
 export async function outlinesForRuns(runIds: string[]): Promise<WriteRecordOutline[]> {
@@ -147,6 +148,7 @@ export async function outlinesForRuns(runIds: string[]): Promise<WriteRecordOutl
   const rows = await db
     .select({
       runId: writeRecords.runId,
+      tool: writeRecords.tool,
       allowance: writeRecords.allowance,
       ok: sql<unknown>`${writeRecords.result} -> 'ok'`,
       error: sql<unknown>`${writeRecords.result} -> 'error'`,
@@ -155,6 +157,7 @@ export async function outlinesForRuns(runIds: string[]): Promise<WriteRecordOutl
     .where(and(inArray(writeRecords.runId, runIds), ne(writeRecords.allowance, "ungated")));
   return rows.map((r) => ({
     runId: r.runId ?? "",
+    tool: r.tool,
     allowance: r.allowance as WriteAllowance,
     result: { ok: r.ok ?? undefined, error: r.error ?? undefined },
   }));
@@ -196,6 +199,8 @@ function boundSql(bound: Bound | null): SQL | undefined {
  */
 export async function listActivity(options: {
   origins: WriteOrigin[];
+  /** Leaves out connected servers' tools (`isConnectedTool`), in SQL so a page stays full. */
+  ownOnly: boolean;
   bound: Bound | null;
   limit: number;
 }): Promise<ActivityWriteRow[]> {
@@ -214,6 +219,7 @@ export async function listActivity(options: {
       and(
         succeededSql,
         options.origins.length < 3 ? inArray(writeRecords.origin, options.origins) : undefined,
+        options.ownOnly ? inArray(writeRecords.tool, [...OWN_WRITE_TOOL_NAMES]) : undefined,
         boundSql(options.bound),
       ),
     )

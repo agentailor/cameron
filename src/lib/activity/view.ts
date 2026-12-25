@@ -1,4 +1,4 @@
-import { ANNOUNCED_TOOL_NAMES, isGatedTool } from "@/lib/agent/gatedTools";
+import { isConnectedTool } from "@/lib/agent/gatedTools";
 import { toWriteRecordView, describeWrite, failureOf } from "@/lib/tasks/writes";
 import type { RunWithSummary } from "@/lib/repositories/taskRepository";
 import type {
@@ -20,8 +20,9 @@ import type { WriteAllowance } from "@/types/writeRecord";
 export const succeeded = (result: unknown): boolean => failureOf(result) === null;
 
 /**
- * "Only changes to my data": the writes (the memory tools included, they change what Cameron
- * keeps), and no runs: a run is something that happened, not something that changed.
+ * "Only changes to my data": Cameron's own writes (the memory tools included, they change what
+ * Cameron keeps). No connected tools, which may only have read something, and no runs: a run is
+ * something that happened, not something that changed.
  */
 export type ActivityFilter = { source: ActivitySource; changesOnly: boolean };
 
@@ -107,9 +108,7 @@ export function toActivityWrite(row: ActivityWriteRow): ActivityWrite {
     summary: describeWrite(record.tool, record.args, record.result, { amount: false }),
     amount: amountOf(record.tool, record.result),
     allowance: record.allowance,
-    external:
-      !isGatedTool(record.tool) &&
-      !(ANNOUNCED_TOOL_NAMES as readonly string[]).includes(record.tool),
+    external: isConnectedTool(record.tool),
     from: fromOf(row),
     undo: view.undo,
     undoneAt: view.undoneAt,

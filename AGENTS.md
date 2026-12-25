@@ -487,7 +487,7 @@ LangChain.
   on `(time, kind, id)`** (`src/lib/activity/cursor.ts`): `boundFor` turns it into each source's
   own bound (a kind that sorts below the cursor's keeps the same instant), `mergePage` takes the
   first `limit` of both and `activityPage` (`page.ts`) ties them together; never an offset.
-  "Only changes to my data" = the writes, memory writes included, and no runs. **Remove** deletes
+  "Only changes to my data" = Cameron's own writes, memory writes included: no runs, and no connected tools (`isConnectedTool`), which are listed as "Used a connected tool" since a read is recorded too. **Remove** deletes
   one record (`DELETE /api/writes/{id}`, `removeWriteRecord`): it reads the file keys first, then
   `releaseFiles`, and never touches what the record wrote. Migration `0028` adds
   `task_run(started_at, id)`.

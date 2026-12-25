@@ -6,15 +6,24 @@ import { comingUpOf, countWrites, homeHeaderOf, pendingAmountOf, toHomeRun } fro
 describe("countWrites", () => {
   it("counts successes, granted successes and failures per run", () => {
     const counts = countWrites([
-      { runId: "a", allowance: "granted", result: { ok: true } },
-      { runId: "a", allowance: "approved", result: {} },
-      { runId: "a", allowance: "granted", result: { ok: false } },
-      { runId: "a", allowance: "granted", result: { error: "tool_failed" } },
-      { runId: "b", allowance: "granted", result: {} },
+      { runId: "a", tool: "log_expense", allowance: "granted", result: { ok: true } },
+      { runId: "a", tool: "log_expense", allowance: "approved", result: {} },
+      { runId: "a", tool: "log_expense", allowance: "granted", result: { ok: false } },
+      { runId: "a", tool: "log_expense", allowance: "granted", result: { error: "tool_failed" } },
+      { runId: "b", tool: "log_expense", allowance: "granted", result: {} },
     ]);
-    expect(counts.get("a")).toEqual({ written: 2, granted: 1, failed: 2 });
-    expect(counts.get("b")).toEqual({ written: 1, granted: 1, failed: 0 });
+    expect(counts.get("a")).toEqual({ written: 2, connected: 0, granted: 1, failed: 2 });
+    expect(counts.get("b")).toEqual({ written: 1, connected: 0, granted: 1, failed: 0 });
     expect(counts.has("c")).toBe(false);
+  });
+
+  it("counts connected tools apart from Cameron's own writes", () => {
+    const counts = countWrites([
+      { runId: "a", tool: "mail_search", allowance: "granted", result: {} },
+      { runId: "a", tool: "mail_search", allowance: "approved", result: {} },
+      { runId: "a", tool: "log_expense", allowance: "approved", result: { ok: true } },
+    ]);
+    expect(counts.get("a")).toEqual({ written: 1, connected: 2, granted: 1, failed: 0 });
   });
 });
 

@@ -2,6 +2,7 @@ import type { AppRun, RunWithSummary } from "@/lib/repositories/taskRepository";
 import type { HomeAmount, HomeHeader, HomeRun, HomeTask, WriteCounts } from "@/types/home";
 import type { WriteRecordOutline } from "@/types/writeRecord";
 import type { TaskView } from "@/types/task";
+import { isConnectedTool } from "@/lib/agent/gatedTools";
 import { failureOf } from "./writes";
 
 /** Pure projections for `GET /api/home`. See docs/UI.md. */
@@ -9,16 +10,17 @@ import { failureOf } from "./writes";
 /** How many runs "Recent runs" shows. */
 export const RECENT_RUNS = 5;
 
-const NONE: WriteCounts = { written: 0, granted: 0, failed: 0 };
+const NONE: WriteCounts = { written: 0, connected: 0, granted: 0, failed: 0 };
 
-/** Per run: succeeded, of those granted, and failed. A run with no writes is absent. */
+/** Per run: own writes, connected tool calls, those granted, and failures. None: absent. */
 export function countWrites(outlines: WriteRecordOutline[]): Map<string, WriteCounts> {
   const counts = new Map<string, WriteCounts>();
   for (const w of outlines) {
     const c = { ...(counts.get(w.runId) ?? NONE) };
     if (failureOf(w.result) !== null) c.failed++;
     else {
-      c.written++;
+      if (isConnectedTool(w.tool)) c.connected++;
+      else c.written++;
       if (w.allowance === "granted") c.granted++;
     }
     counts.set(w.runId, c);

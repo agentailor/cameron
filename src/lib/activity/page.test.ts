@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { activityPage, type ActivityDeps } from "./page";
 import { parseCursor } from "./cursor";
 import { compareDesc, mergePage } from "./merge";
+import { isConnectedTool } from "@/lib/agent/gatedTools";
 import type { Bound } from "./cursor";
 import type { ActivityFilter } from "./view";
 import type { ActivityWriteRow } from "@/types/activity";
@@ -62,13 +63,14 @@ function sources(writes: ActivityWriteRow[], runs: RunWithSummary[]): ActivityDe
   const newest = <T>(rows: T[], at: (r: T) => string, id: (r: T) => string) =>
     [...rows].sort((a, b) => (at(a) === at(b) ? (id(a) < id(b) ? 1 : -1) : at(a) < at(b) ? 1 : -1));
   return {
-    listWrites: async ({ origins, bound, limit }) =>
+    listWrites: async ({ origins, ownOnly, bound, limit }) =>
       newest(
         writes,
         (r) => r.record.createdAt.toISOString(),
         (r) => r.record.id,
       )
         .filter((r) => origins.includes(r.record.origin))
+        .filter((r) => !ownOnly || !isConnectedTool(r.record.tool))
         .filter((r) => keep(r.record.createdAt.toISOString(), r.record.id, bound))
         .slice(0, limit),
     listRuns: async ({ sourceKinds, bound, limit }) =>
@@ -161,6 +163,20 @@ describe("activityPage", () => {
   it("asks for no runs when only changes are wanted", async () => {
     const walked = await walk(sources(writes, runs), { source: "all", changesOnly: true }, 3);
     expect(walked).toEqual(["write:w1", "write:w2", "write:w4", "write:w3"]);
+  });
+
+  it("leaves connected tools out when only changes are wanted, and still fills the page", async () => {
+    const own = writeRow("own", "2026-12-01T08:00:00.000Z");
+    const read = writeRow("read", "2026-12-01T09:00:00.000Z");
+    read.record.tool = "mail_search";
+    const deps = sources([own, read], []);
+    expect(await walk(deps, { source: "all", changesOnly: false })).toEqual([
+      "write:read",
+      "write:own",
+    ]);
+    const changes = await activityPage(deps, { source: "all", changesOnly: true }, null, 1);
+    expect(changes.items.map((i) => i.id)).toEqual(["own"]);
+    expect(changes.nextCursor).toBeNull();
   });
 
   it("filters by where it started: runs follow their source kind", async () => {
