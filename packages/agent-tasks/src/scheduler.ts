@@ -52,6 +52,11 @@ export interface SchedulerOptions {
   /** For tests: how to wait between attempts. Must reject or resolve early when aborted. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   onError?: (error: unknown, context: { phase: SchedulerErrorPhase; runId?: string }) => void;
+  /**
+   * A run left `running` was taken over and started again; `run` is as restarted. When it
+   * stopped isn't known, only when the interrupted attempt started.
+   */
+  onRecovered?: (run: TaskRun, context: { lastStartedAt: Date }) => void;
 }
 
 export type RunNowResult =
@@ -298,6 +303,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
       const resumed = { ...run, startedAt: now, attempts };
       launch(task, resumed);
       recovered.push(resumed);
+      opts.onRecovered?.(resumed, { lastStartedAt: run.startedAt });
     }
     return recovered;
   }

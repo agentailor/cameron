@@ -86,7 +86,10 @@ async function main() {
     console.log(`[migrate] Backup written: ${dump(databaseUrl, backupDir)}`);
   }
 
-  const migrate = spawnSync("pnpm", ["exec", "drizzle-kit", "migrate"], { stdio: "inherit" });
+  // Run directly, not through pnpm: corepack would download it first, at every start.
+  const migrate = spawnSync(process.execPath, ["node_modules/drizzle-kit/bin.cjs", "migrate"], {
+    stdio: "inherit",
+  });
   process.exit(migrate.status ?? 1);
 }
 

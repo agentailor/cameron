@@ -216,6 +216,9 @@ services:
     container_name: cameron-ai-phoenix-prod
     environment:
       PHOENIX_TELEMETRY_ENABLED: "false"
+      # Days traces are kept; 0 keeps them. Read only when Phoenix creates its database: change an
+      # existing install in Phoenix's settings (docs/OBSERVABILITY.md).
+      PHOENIX_DEFAULT_RETENTION_POLICY_DAYS: ${PROD_PHOENIX_RETENTION_DAYS:-90}
       # Phoenix 21+ turns on login in Docker; off keeps the exporter key-free (loopback only).
       PHOENIX_ENABLE_AUTH: "false"
     ports:

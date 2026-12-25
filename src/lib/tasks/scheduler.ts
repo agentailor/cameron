@@ -165,6 +165,13 @@ export function getScheduler(): Scheduler {
     maxConcurrentRuns: async () => (await readGlobalLimits()).maxConcurrentRuns,
     onError: (error, { phase, runId }) =>
       console.error(`[tasks] ${phase} failed${runId ? ` (run ${runId})` : ""}:`, error),
+    onRecovered: (run, { lastStartedAt }) => {
+      const minutes = Math.round((run.startedAt.getTime() - lastStartedAt.getTime()) / 60_000);
+      console.warn(
+        `[tasks] run ${run.id} (${run.taskName}) was interrupted and continues: attempt ` +
+          `${run.attempts}, last started ${lastStartedAt.toISOString()} (${minutes} min ago)`,
+      );
+    },
   });
   return g[GLOBAL_KEY];
 }

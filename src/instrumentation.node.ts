@@ -36,11 +36,14 @@ export async function startTracing() {
 
   const { NodeSDK } = await import("@opentelemetry/sdk-node");
   const { OTLPTraceExporter } = await import("@opentelemetry/exporter-trace-otlp-proto");
+  const { createSampler } = await import("./lib/tracing/sampler");
 
   // Endpoint and headers come from the standard OTEL_EXPORTER_OTLP_* variables.
   const sdk = new NodeSDK({
     serviceName: process.env.OTEL_SERVICE_NAME ?? "cameron",
     traceExporter: new OTLPTraceExporter(),
+    // A sampler the owner names in the environment wins: the SDK reads it when none is passed.
+    ...(process.env.OTEL_TRACES_SAMPLER ? {} : { sampler: createSampler() }),
   });
   sdk.start();
   process.once("SIGTERM", () => void sdk.shutdown());

@@ -192,6 +192,9 @@ and continues it instead of opening a new one. `continuationOf` reads that threa
 
 If the owner deleted that thread, the attempt starts on a new one.
 
+A run taken over after a restart logs one line: its id, task, attempt and when the interrupted
+attempt started. When it stopped isn't recorded, so the line can't say.
+
 The package retries what the executor **throws** and never what it **returns**. So the executor
 returns the two failures another attempt would only repeat (`permanentFailureOf` in
 `outcome.ts`): running out of steps ("Ran out of steps (limit 50).") and a missing model setup.

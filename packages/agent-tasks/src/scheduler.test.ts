@@ -360,6 +360,26 @@ describe("recovery after a restart", () => {
     expect(store.runs[0]).toMatchObject({ status: "done", attempts: 2 });
   });
 
+  it("reports a run it takes over, and only that", async () => {
+    const onRecovered = vi.fn();
+    const { scheduler, store } = setup({ onRecovered });
+    const lastStartedAt = new Date("2026-11-25T11:58:00Z");
+    store.enable("weekly-digest", ENABLED_AT);
+    store.seed({ taskName: "weekly-digest", startedAt: lastStartedAt });
+    store.seed({ taskName: "removed-task", startedAt: lastStartedAt });
+
+    await scheduler.tick();
+    await scheduler.idle();
+    await scheduler.tick(); // starts the due slot: a new run, not a recovery
+    await scheduler.idle();
+
+    expect(onRecovered).toHaveBeenCalledTimes(1);
+    expect(onRecovered).toHaveBeenCalledWith(
+      expect.objectContaining({ taskName: "weekly-digest", attempts: 2, startedAt: new Date(NOW) }),
+      { lastStartedAt },
+    );
+  });
+
   it("fails a left-over run whose task is gone", async () => {
     const { scheduler, store, execute } = setup();
     store.seed({ taskName: "removed-task", startedAt: new Date("2026-11-25T11:58:00Z") });

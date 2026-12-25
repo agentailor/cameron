@@ -1331,6 +1331,8 @@ Phoenix by default. Full detail in [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md
 
 - **Off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set** (`src/lib/tracing/config.ts`). There is no
   default destination in code; the production compose stack points at its own `phoenix-prod`.
+- **`/api/health` is never traced** (`src/lib/tracing/sampler.ts`, unless `OTEL_TRACES_SAMPLER` is set),
+  and a new production install deletes traces after 90 days ([docs/OBSERVABILITY.md](docs/OBSERVABILITY.md#how-long-traces-are-kept)).
 - **Content capture is a separate opt-in** (`OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true`).
   Off, no prompt, message, tool argument, tool result or error message leaves the process — only
   names, counts, timings and token usage. On, each `chat` span also gets
