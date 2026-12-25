@@ -1,9 +1,9 @@
 import { buildSystemPrompt } from "./prompt";
 import { postgresCheckpointer, setupCheckpointer } from "./memory";
 import type { DynamicTool, StructuredToolInterface } from "@langchain/core/tools";
-import { AgentConfigOptions, sanitizeTool } from "./util";
+import type { AgentConfigOptions } from "./util";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
-import { createChatModel, needsSchemaSanitizing } from "./models";
+import { createChatModel } from "./models";
 import {
   ModelNotConfiguredError,
   readDocumentModel,
@@ -11,7 +11,6 @@ import {
   type ModelSettings,
 } from "./modelSettings";
 import { DocumentModelEnvError } from "@/lib/config/documentModel";
-import type { DynamicStructuredTool } from "@langchain/core/tools";
 import { financeTools } from "./tools/finance";
 import { transactionEditTools } from "./tools/transactionEdits";
 import { csvImportTools } from "./tools/csvImport";
@@ -114,7 +113,6 @@ async function buildAgent(cfg?: AgentConfigOptions) {
   // Per-request tools supplied by the caller — not ./tools/config, which is `settingsTools`.
   const configTools = (cfg?.tools || []) as StructuredToolInterface[];
 
-  // Some function-calling APIs reject JSON Schema keywords Zod emits (format, $defs, …).
   const builtin = [
     ...financeTools,
     ...transactionEditTools,
@@ -134,10 +132,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
       ? createOwnTaskTools(cfg.mcpForEval ? { servers: () => draftServersOf(mcp.servers) } : {})
       : []),
   ];
-  const builtinTools = (needsSchemaSanitizing(provider)
-    ? builtin.map((t) => sanitizeTool(t as unknown as DynamicStructuredTool))
-    : builtin) as unknown as StructuredToolInterface[];
-  const allTools = [...builtinTools, ...configTools] as DynamicTool[];
+  const allTools = [...builtin, ...configTools] as unknown as DynamicTool[];
 
   // Human-in-the-loop approval: built-in writes and every MCP tool pause for approve/reject
   // (`requiresApproval` in ./gatedTools); built-in reads, memory and load_tools run.

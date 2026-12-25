@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createChatModel, needsSchemaSanitizing, OPENAI_COMPATIBLE_PROVIDER } from "./models";
+import { createChatModel, OPENAI_COMPATIBLE_PROVIDER } from "./models";
 
 const ENV_KEYS = [
   "OPENAI_COMPATIBLE_API_KEY",
-  "OPENAI_COMPATIBLE_SANITIZE_SCHEMA",
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
   "GOOGLE_API_KEY",
@@ -120,20 +119,6 @@ describe("createChatModel", () => {
       });
       expect(apiKeyOf(llm)).toBe("gsk-compatible");
     });
-  });
-});
-
-describe("needsSchemaSanitizing", () => {
-  it("always sanitizes for Google and never for the other built-ins", () => {
-    expect(needsSchemaSanitizing("google")).toBe(true);
-    expect(needsSchemaSanitizing("openai")).toBe(false);
-    expect(needsSchemaSanitizing("anthropic")).toBe(false);
-  });
-
-  it("is opt-in for the compatible provider", () => {
-    expect(needsSchemaSanitizing(OPENAI_COMPATIBLE_PROVIDER)).toBe(false);
-    process.env.OPENAI_COMPATIBLE_SANITIZE_SCHEMA = "true";
-    expect(needsSchemaSanitizing(OPENAI_COMPATIBLE_PROVIDER)).toBe(true);
   });
 });
 

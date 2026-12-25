@@ -183,7 +183,6 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
   step goes back to the agent (`outdatedMessage` / `OUTDATED_STEP_MESSAGE`, like a held-back
   sibling), which asks again, and grants nothing even with "Always allow" (`outdated`). A failed release read
   refuses the approval (`releaseChangeForApproval`). Both resume paths pass the release change to `buildResumeCommand`.
-  Read a tool's schema with `originalSchemaOf`: `sanitizeTool` rewrites it in place.
 
 ### Request hardening (v11, [docs/REQUEST_HARDENING.md](docs/REQUEST_HARDENING.md))
 
