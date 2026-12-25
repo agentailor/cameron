@@ -1,4 +1,10 @@
-import { HumanMessage, isAIMessage, isToolMessage } from "@langchain/core/messages";
+import {
+  AIMessage,
+  HumanMessage,
+  ToolMessage,
+  isAIMessage,
+  isToolMessage,
+} from "@langchain/core/messages";
 import type { BaseMessage } from "@langchain/core/messages";
 import { randomUUID } from "node:crypto";
 import {
@@ -31,6 +37,7 @@ import type {
   AskedQuestion,
   ConversationTurn,
   EvalCase,
+  HistoryMessage,
   Inconclusive,
   RunCapture,
   SimulatedUser,
@@ -72,6 +79,17 @@ function collect(messages: BaseMessage[], trajectory: ToolCall[], toolResults: T
       toolResults.push({ name: m.name ?? "unknown", content: flatten(m.content) });
     }
   }
+}
+
+function toMessage(m: HistoryMessage): BaseMessage {
+  if (m.role === "user") return new HumanMessage(m.text);
+  if (m.role === "tool") {
+    return new ToolMessage({ content: m.text, tool_call_id: m.toolCallId, name: m.name });
+  }
+  return new AIMessage({
+    content: m.text,
+    tool_calls: (m.toolCalls ?? []).map((c) => ({ ...c, type: "tool_call" as const })),
+  });
 }
 
 /** Last AI message with non-empty text — the answer the user would actually read. */
@@ -212,11 +230,29 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
       const agent = await agentFor();
       const config = {
         configurable: { thread_id: threadId },
-        recursionLimit: LIMITS.recursionLimit,
-        signal: AbortSignal.any([deadline, AbortSignal.timeout(LIMITS.timeoutMs)]),
+        recursionLimit: testCase.turnLimits?.recursionLimit ?? LIMITS.recursionLimit,
+        signal: AbortSignal.any([
+          deadline,
+          AbortSignal.timeout(testCase.turnLimits?.timeoutMs ?? LIMITS.timeoutMs),
+        ]),
       };
 
-      let result = await agent.invoke({ messages: [new HumanMessage(await asSent(text))] }, config);
+      // A case with a history continues it: nothing new is said, and its own calls aren't collected.
+      const input = testCase.history?.map(toMessage) ?? [new HumanMessage(await asSent(text))];
+      if (testCase.history) seen = input.length;
+      let result: { messages: BaseMessage[] };
+      try {
+        result = await agent.invoke({ messages: input }, config);
+      } catch (err) {
+        // What a long turn did before it hit a limit is evidence too; keep it beside the error.
+        if (testCase.history) {
+          const state = (await agent.graph.getState({
+            configurable: { thread_id: threadId },
+          })) as { values?: { messages?: BaseMessage[] } };
+          take((state.values?.messages ?? []).slice(seen));
+        }
+        throw err;
+      }
       let fresh = result.messages.slice(seen);
       take(fresh);
       seen = result.messages.length;

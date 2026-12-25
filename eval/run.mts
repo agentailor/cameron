@@ -133,7 +133,8 @@ async function main() {
   const outcomes: CaseOutcome[] = [];
   try {
     for (const testCase of selected) {
-      if (testCase.skip) {
+      // Naming a skipped case in full runs it: a known-red case is there to be worked on.
+      if (testCase.skip && testCase.id !== only) {
         console.log(`  ${testCase.id} ${dim("SKIP")}`);
         outcomes.push({
           testCase,
@@ -189,6 +190,9 @@ async function main() {
             baseUrl: MODEL.baseUrl,
             bypassApprovalForEval: !testCase.approval,
             ...(testCase.grants ? { preApprovedTools: [...testCase.grants] } : {}),
+            ...(testCase.contextClearing
+              ? { contextClearingForEval: testCase.contextClearing }
+              : {}),
             // A task run's agent, as the app builds it for task runs only.
             ...(testCase.questions ? { askOwner: true } : { ownerTasks: true }),
             ...(testCase.mcp

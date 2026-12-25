@@ -30,7 +30,7 @@ import { listSkills } from "@/lib/skills/registry";
 import { createAgent } from "langchain";
 import { mcpServerDisclosureMiddleware } from "@agentailor/mcp-disclosure";
 import { invalidToolCallMiddleware } from "./invalidToolCalls";
-import { contextEditingMiddleware } from "./contextEditing";
+import { contextClearing } from "./contextEditing";
 import { toolFailureMiddleware } from "./toolFailures";
 import { alwaysAllowNoteMiddleware } from "./alwaysAllowNotes";
 import { elicitationNoteMiddleware } from "./elicitationNotes";
@@ -99,6 +99,12 @@ async function buildAgent(cfg?: AgentConfigOptions) {
   const documentTools = stored
     ? await buildDocumentTools(stored, llm)
     : createDocumentTools({ model: llm, readWith: `${provider}:${modelName}` });
+  const describeReader = cfg?.contextClearingForEval?.readDocument;
+  if (describeReader) {
+    for (const t of documentTools) {
+      if (t.name === "read_document") t.description = describeReader(t.description);
+    }
+  }
 
   // Built-in finance tools are registered here (server-side) so they are always present and
   // cannot be omitted by the client. MCP tools are NOT registered: the disclosure middleware shows
@@ -146,7 +152,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
   // on a pooled connection. load_tools is not gated: it only changes visibility.
   const disclosure = mcpServerDisclosureMiddleware(mcp);
   // Inside disclosure, so the retry sees the full tool list, loaded MCP tools included.
-  // Context editing is innermost, so retries are trimmed too; it never touches the saved thread.
+  // Context clearing is off in the app (docs/MEMORY.md). On, it is innermost, so retries are trimmed.
   // Tool failures is outermost, so it catches a throw from any tool or middleware below it.
   // Elicitation notes mark a result whose server request the owner declined.
   // Always-allow notes tell the agent which tools the owner granted in the middle of its run.
@@ -178,7 +184,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
     alwaysAllowNoteMiddleware(),
     disclosure,
     invalidToolCallMiddleware(),
-    contextEditingMiddleware(),
+    ...contextClearing(cfg?.contextClearingForEval),
     ...approval,
   ];
 

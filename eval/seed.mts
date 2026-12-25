@@ -2,6 +2,7 @@ import { Client } from "pg";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { attachmentReferenceText } from "../src/lib/storage/attachmentText.ts";
+import { STATEMENT_FILES } from "./statement.mts";
 
 /**
  * Deterministic fixture with known totals the graders assert against.
@@ -429,7 +430,7 @@ async function seedCsvFixture(): Promise<void> {
     "text/csv",
     FIXTURE.csvMixedDates.fileName,
   );
-  for (const doc of Object.values(DOCUMENTS)) {
+  for (const doc of [...Object.values(DOCUMENTS), ...STATEMENT_FILES]) {
     await uploadFile(doc.bytes, doc.fileKey, doc.mimeType, doc.file);
   }
 }

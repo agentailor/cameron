@@ -172,6 +172,12 @@ describe("permanentFailureOf", () => {
     });
   });
 
+  it("returns a run too long for the model: a retry would send the same request", () => {
+    const outcome = permanentFailureOf(named("ContextOverflowError", "too many tokens"));
+    expect(outcome).toMatchObject({ status: "failed" });
+    expect(outcome).toHaveProperty("error", expect.stringContaining("too long"));
+  });
+
   it("leaves everything else to be thrown, and retried", () => {
     expect(permanentFailureOf(new Error("429"))).toBeNull();
     expect(permanentFailureOf("not an error")).toBeNull();

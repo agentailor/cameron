@@ -8,7 +8,7 @@ const OCTET_STREAM_ALLOWED_EXTENSIONS = ["md", "markdown", "txt", "csv"];
 const MAX_OCTET_STREAM_SIZE = 2 * 1024 * 1024; // 2MB
 
 // Maximum number of attachments allowed per message
-export const MAX_ATTACHMENTS = 3;
+export const MAX_ATTACHMENTS = 10;
 
 export const ALLOWED_MIME_TYPES = {
   // Images

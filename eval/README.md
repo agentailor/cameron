@@ -68,6 +68,7 @@ So a case earns its place by guarding a **defect class**, not by exercising a fe
 | `cases/questions.cases.mts`    | Task runs asking the owner — asks before guessing, a decline writes nothing, no question a saved preference answers, a sign-in asked for.                                                                                                                                                                       |
 | `cases/taskRuns.cases.mts`     | Task runs reading their own day — a late run's "last month" is the month before its slot, not before the real date.                                                                                                                                                                                             |
 | `cases/onboarding.cases.mts`   | The first conversation (`cameron-onboarding`): a CSV export imported, a connection sampled then a sync task drafted, that task's run logging each row once and a second run none (`ext:` ids), existing data skipping to a question, one expense from a sentence. Never `set_config` for currency or time zone. |
+| `cases/longThread.cases.mts`   | A long import that stays true to its source: rows logged from a statement with a large file earlier in the thread, none invented. Two skipped cases replay context clearing.                                                                                                                                    |
 | `cases/taskCreation.cases.mts` | Drafting a task in chat — real tool names, a schedule that means what was asked (first Monday), facts from memory in the brief, a vague job drafted with the owner, nothing created over an existing task. Changing a seeded task (`ownTasks`): only what was asked changes; a built-in task is never changed.  |
 
 ## The fixture
@@ -544,6 +545,20 @@ does the same, and some tools depend on it: `recall`'s description lists the mem
 existed when the agent was built. With one agent per run, a memory saved in thread 1 would be
 missing from thread 2's `recall`, and the case would grade the harness instead of the agent.
 
+## Starting from an existing conversation
+
+A failure that needs a long thread is slow and costly to rebuild on every run. A case can give the
+conversation so far as `history`, ending on tool results; the agent speaks next, and only what it does
+from there is captured. `prompt` then just labels the report. `turnLimits` raises the step and time
+limits for a turn that is long by design, and if the run still hits one, what it did before is kept.
+
+- Build the history from made-up data (`eval/statement.mts`), never from a real thread.
+- Upload any file the history mentions, so that reading it again works.
+- Put rows the history says were written into the ledger with `ledger`.
+
+`contextClearing` turns on the clearing of old tool results, which the app doesn't do
+([docs/MEMORY.md](../docs/MEMORY.md#context-clearing)).
+
 ## Memory cases
 
 `memory` is in `RESET_TABLES`, so every run starts with nothing remembered. A case about USING a
@@ -568,7 +583,8 @@ stored preference seeds it with `memories: [{ title, content }]`, applied after 
    question the fact sheet couldn't answer, and adding that fact is usually the whole fix.
 
 Use `skip: true` with a comment rather than deleting a known-red case — a skipped case with a
-recorded reason is a tracked finding; a deleted one is lost.
+recorded reason is a tracked finding; a deleted one is lost. Naming a skipped case by its full id runs
+it: `pnpm eval statement-import-after-readings-cleared`.
 
 ## Known gaps
 

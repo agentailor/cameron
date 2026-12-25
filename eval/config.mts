@@ -115,9 +115,12 @@ export const LIMITS = {
   conversationTimeoutMs: 600_000,
 } as const;
 
-/** The sandbox database, provisioned by `compose.eval.yaml` on its own port. */
+/**
+ * The sandbox database, provisioned by `compose.eval.yaml` on its own port. Not `localhost`: on
+ * Windows that can go through a WSL relay that drops connections in the middle of a run.
+ */
 export const DATABASE = {
-  url: process.env.DATABASE_URL ?? "postgresql://user:password@localhost:5545/cameron_eval",
+  url: process.env.DATABASE_URL ?? "postgresql://user:password@127.0.0.1:5545/cameron_eval",
   /** `db.mts` refuses to TRUNCATE anything else. */
   name: "cameron_eval",
 } as const;

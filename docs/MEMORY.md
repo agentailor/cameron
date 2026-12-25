@@ -1,7 +1,6 @@
 # Memory
 
-Two things: preferences Cameron remembers across threads, and how it keeps a long thread within
-the model's context.
+Two things: preferences Cameron remembers across threads, and what the model sees of a long thread.
 
 ## Preferences
 
@@ -143,60 +142,55 @@ a preference. So the system prompt says nothing about memory. The open signal is
 treating a correction as a fix for this answer only. Add a prompt line only for a case that keeps
 failing after a description change, and keep that case as its guard.
 
-## Context editing
+## Context clearing
 
-Tool results are most of what makes a thread long: one `run_sql`, `query_transactions` or
-`read_document` result can be larger than the whole conversation around it. Once a request passes
-`CONTEXT_CLEAR_TRIGGER` approximate tokens, older tool results are replaced in **the request sent
-to the model** with:
+**Off: the model gets every message of the conversation, with every tool result in full.**
 
-```
-[cleared to save context; call the tool again if you need this result]
-```
+Until v11.3.0, once a request passed about 40,000 tokens, all but the 5 most recent tool results
+were replaced in the request with "[cleared to save context; call the tool again if you need this
+result]". The saved thread was never touched, but the model worked from what was left.
 
-The placeholder tells the agent what to do, so the system prompt carries no rule about it. The
-`CONTEXT_KEEP_RESULTS` most recent results are always sent in full.
+### Why it is off
 
-Code: `src/lib/agent/contextEditing.ts`, installed in `src/lib/agent/index.ts` as the innermost
-`wrapModelCall`, so the malformed-call retry is trimmed too.
+One large result is enough to break an import. A file a connected server returns as text can hold
+hundreds of thousands of characters, so every later request is over the limit. Logging a batch of
+rows from a statement then pushes out the readings those rows came from, and the next rows are
+invented.
 
-### The saved thread is never edited
+`eval/cases/longThread.cases.mts` replays it: a 42-line statement, 11 rows logged, 31 to go. Runs of 5
+on 2026-12-25:
 
-The thread the owner sees, approval-card previews (`linkPreviews`) and `pendingToolCallIds` are
-all read from the checkpoint. Clearing a result there would remove it from the owner's history,
-not just from the model's view.
+| What the model sees                  | Muse Ember 1.1                      | Claude Haiku 5.5                        |
+| ------------------------------------ | ----------------------------------- | --------------------------------------- |
+| Readings cleared                     | invented rows in 4 of 5 runs        | none invented; finished 2 of 5          |
+| Readings cleared, clearer wording    | invented rows in 3 of 5 runs        | all rows right in 5 of 5                |
+| Readings visible, no large file      | none invented                       | none invented                           |
+| **Nothing cleared, large file kept** | none invented; 1 of 5 stopped early | none invented; all rows right in 5 of 5 |
 
-That's why Cameron does not install langchain's `contextEditingMiddleware`. `createAgent` hands
-`wrapModelCall` the **state's own message array**, and the built-in edits that array in place, so
-its placeholders were saved into the checkpoint after one model call. Cameron's middleware runs
-langchain's `ClearToolUsesEdit` on a copy. `contextEditing.test.ts` pins this: it fails if the
-copy is removed.
+Haiku read the placeholder as "the call returned nothing" and told the owner that correct rows were
+made up. Clearer wording fixed that, but not a model that doesn't go back to the source. No gain from
+clearing was ever measured.
 
-For the same reason, langchain's `summarizationMiddleware` is not used: it runs in `beforeModel`
-and replaces the thread's messages with a summary (`RemoveMessage(REMOVE_ALL_MESSAGES)`).
+### When a conversation is too long
 
-### Never cleared
+The model refuses it, and the chat says so: `context_too_long` in `src/lib/agent/runErrors.ts`, which
+tells the owner to start a new chat or pick a model with a larger context. The same chat keeps failing
+until one of the two, since its length doesn't change. A task run fails without a retry
+(`permanentFailureOf`). Some local servers cut a long request silently instead of refusing it; set
+their context size to what the model supports.
 
-`NEVER_CLEARED_TOOLS` holds results the agent keeps acting on:
+### What is left in the code
 
-| Tool                                                                                | Why                                                                                                                                           |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `recall`                                                                            | Clearing it makes the agent forget a preference mid-task.                                                                                     |
-| `load_skill`                                                                        | Clearing it makes the agent forget a skill's instructions mid-task.                                                                           |
-| `validate_csv_import`, `validate_transaction_update`, `validate_transaction_delete` | The agent acts on what they report. (The gate itself doesn't depend on them: validation fingerprints are kept in memory, not in the history.) |
-| `describe_finance_schema`                                                           | Small, and used before every `run_sql`.                                                                                                       |
+`contextEditingMiddleware` (`src/lib/agent/contextEditing.ts`) runs only for the eval harness
+(`contextClearingForEval`), to replay clearing and to compare its wording. Two rules hold for any
+later version:
 
-A test pins every name to a registered tool, so a rename can't silently make a tool clearable.
+- **Never edit the saved thread.** The owner's history, approval previews (`linkPreviews`) and
+  `pendingToolCallIds` are read from the checkpoint. `createAgent` hands `wrapModelCall` the state's
+  own message array, and langchain's `contextEditingMiddleware` edits it in place, so its
+  placeholders were saved. Cameron's works on a copy, and `contextEditing.test.ts` fails without it.
+  langchain's `summarizationMiddleware` replaces the thread's messages, so it isn't used either.
+- **Some results are never cleared** (`NEVER_CLEARED_TOOLS`): skills, memories, validations and the
+  finance schema, which the agent keeps acting on. A test pins each name to a registered tool.
 
-### Settings
-
-- **Approximate token counts** (character-based). Exact counting only works with OpenAI models.
-- **An absolute token limit, not a fraction of the context window.** A fraction needs the model's
-  context size, which `openai-compatible` endpoints don't report. A model with a small context
-  window may still need a lower `CONTEXT_CLEAR_TRIGGER`.
-- Constants, not owner settings.
-
-### Tracing
-
-A `chat` span carries `cameron.context.cleared_results` (a count) when that call had results
-cleared. It's recorded with content capture off, since it's a count, not content.
+A `chat` span carries `cameron.context.cleared_results` (a count) when a call had results cleared.

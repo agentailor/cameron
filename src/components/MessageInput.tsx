@@ -228,7 +228,7 @@ export const MessageInput = ({
         {/* Input */}
         <div className="px-4 pt-3 pb-2">
           {attachments.length > 0 && (
-            <div className="mb-2 flex flex-wrap gap-2">
+            <div className="mb-2 flex max-h-36 flex-wrap gap-2 overflow-y-auto sm:max-h-none">
               {attachments.map((attachment) => (
                 <div
                   key={attachment.key}

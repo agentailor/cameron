@@ -24,7 +24,8 @@ const RESET_TABLES = [...SEEDED_TABLES, "config", "document", "memory", "task"] 
 export type CountableTable = (typeof SEEDED_TABLES)[number];
 
 async function withClient<T>(fn: (c: Client) => Promise<T>): Promise<T> {
-  const client = new Client({ connectionString: DATABASE.url });
+  // Without a limit, a connection that never opens hangs the run instead of failing it.
+  const client = new Client({ connectionString: DATABASE.url, connectionTimeoutMillis: 10_000 });
   await client.connect();
   try {
     return await fn(client);
@@ -51,20 +52,29 @@ function assertEvalDatabase(): void {
 export async function prepareDatabase(): Promise<{ name: string }> {
   assertEvalDatabase();
 
-  // drizzle-kit reads DATABASE_URL from the environment. Its failure output is a Node stack trace
-  // that buries the usual cause — the sandbox stack simply isn't up — so translate it.
+  // Connect first: drizzle-kit exits without saying why it failed.
+  const { port } = new URL(DATABASE.url);
+  try {
+    await withClient((c) => c.query("SELECT 1"));
+  } catch (err) {
+    throw new Error(
+      `Could not connect to the eval database on port ${port}: ${err instanceof Error ? err.message || err.name : err}\n` +
+        `  If the sandbox stack isn't running, start it with:\n\n` +
+        `    docker compose -f compose.eval.yaml up -d\n\n` +
+        `  (check with: docker ps --filter name=cameron-eval)`,
+    );
+  }
+
   try {
     execSync("pnpm exec drizzle-kit migrate", {
       env: { ...process.env, DATABASE_URL: DATABASE.url },
       stdio: "pipe",
+      timeout: 60_000,
     });
   } catch {
-    const { port } = new URL(DATABASE.url);
     throw new Error(
-      `Could not migrate the eval database at ${DATABASE.url}.\n` +
-        `  The sandbox stack is probably not running. Start it with:\n\n` +
-        `    docker compose -f compose.eval.yaml up -d\n\n` +
-        `  (expects Postgres on port ${port}; check with: docker ps --filter name=cameron-eval)`,
+      `The eval database is reachable, but its migrations failed or took over a minute. Run them by ` +
+        `hand to see: DATABASE_URL=… pnpm exec drizzle-kit migrate`,
     );
   }
 
