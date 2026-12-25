@@ -12,6 +12,7 @@ import {
   toAnswersResume,
 } from "./ownerQuestionAnswers";
 import { readPendingBatch, resolveDecisions, toResumeCommand } from "./approvalDecisions";
+import type { SentBackCall } from "./messageStream";
 import {
   readPendingElicitations,
   resolveElicitationAnswers,
@@ -51,7 +52,16 @@ export async function buildResumeCommand(
   decisions: Record<string, DecisionInput>,
   releaseChange: ReleaseChange | null = null,
 ): Promise<
-  | { ok: true; command: Command; approved: string[]; decided: DecidedCall[] }
+  | {
+      ok: true;
+      command: Command;
+      approved: string[];
+      decided: DecidedCall[];
+      /** An upgrade left a call out of date: grant nothing now, or its replacement runs unseen. */
+      outdated: boolean;
+      /** The approved calls that go back because of that, siblings included: none of them runs. */
+      sentBack: SentBackCall[];
+    }
   | { ok: false; error: string }
 > {
   const snapshot = await stateOf(agent, threadId);
@@ -77,7 +87,24 @@ export async function buildResumeCommand(
     const { decision, reason } = read(c.id);
     return { name: c.name, decision, ...(reason && { withReason: true }) };
   });
-  return { ok: true, command: toResumeCommand(resolved.decisions), approved, decided };
+  // Only when nothing was denied: a denial sends the step back by itself.
+  const anyDenied = decided.some((d) => d.decision === "deny");
+  const sentBack =
+    misfits.size > 0 && !anyDenied
+      ? batch.pausedCalls.map((c, i) => ({
+          id: c.id,
+          name: c.name,
+          message: (resolved.decisions[i] as { message?: string }).message ?? "",
+        }))
+      : [];
+  return {
+    ok: true,
+    command: toResumeCommand(resolved.decisions),
+    approved,
+    decided,
+    outdated: misfits.size > 0,
+    sentBack,
+  };
 }
 
 /**

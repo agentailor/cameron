@@ -133,6 +133,26 @@ describe("buildResumeCommand across an upgrade", () => {
     expect(decision.message).toContain("no longer used: tip");
   });
 
+  it("reports the calls sent back, and an outdated step even when a denial sends it back", async () => {
+    const approved = await buildResumeCommand(
+      pausedOn("log_expense", withTip, [current()]),
+      "t1",
+      { c1: "allow" },
+      change,
+    );
+    expect(approved).toMatchObject({
+      outdated: true,
+      sentBack: [{ id: "c1", name: "log_expense", message: expect.stringMatching(/^Not run/) }],
+    });
+    const denied = await buildResumeCommand(
+      pausedOn("log_expense", withTip, [current()]),
+      "t1",
+      { c1: "deny" },
+      change,
+    );
+    expect(denied).toMatchObject({ outdated: true, sentBack: [] });
+  });
+
   it("runs a call that still fits, and any call when the release is the same or unknown", async () => {
     const fits = pausedOn("log_expense", { amount: 5, note: "Lunch" }, [current()]);
     expect(await decisionsOf(fits)).toEqual([{ type: "approve" }]);

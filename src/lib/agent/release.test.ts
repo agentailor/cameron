@@ -1,6 +1,12 @@
 import { MemorySaver, StateGraph, Annotation, START, END } from "@langchain/langgraph";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { releaseChangeOf, releaseChangeOnResume, stampReleases, releaseOf } from "./release";
+import {
+  releaseChangeForApproval,
+  releaseChangeOf,
+  releaseChangeOnResume,
+  stampReleases,
+  releaseOf,
+} from "./release";
 import { CAMERON_RELEASE } from "@/lib/version";
 
 describe("release metadata", () => {
@@ -68,11 +74,38 @@ describe("releaseChangeOnResume", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("never blocks a resume when the read fails", async () => {
+  it("never blocks an answer when the read fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const read = async () => {
       throw new Error("db down");
     };
     expect(await releaseChangeOnResume("t1", read, "11.0.1")).toBeNull();
+  });
+});
+
+describe("releaseChangeForApproval", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("returns the change, or null for the same or an unknown release", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const changeFrom = (release: string | null) =>
+      releaseChangeForApproval("t1", async () => release, "11.0.1");
+    expect(await changeFrom("11.0.0")).toEqual({
+      ok: true,
+      change: { askedOn: "11.0.0", current: "11.0.1" },
+    });
+    expect(await changeFrom("11.0.1")).toEqual({ ok: true, change: null });
+    expect(await changeFrom(null)).toEqual({ ok: true, change: null });
+  });
+
+  it("refuses when the read fails, so nothing runs unchecked", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const read = async () => {
+      throw new Error("db down");
+    };
+    expect(await releaseChangeForApproval("t1", read, "11.0.1")).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("Nothing was resumed"),
+    });
   });
 });

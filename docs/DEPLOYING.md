@@ -380,7 +380,9 @@ An approved call then runs only if its arguments still fit the tool as it is now
 missing, or the tool no longer knows an argument: it would drop that one without a word and run
 anyway, so you would have approved something else than what happened. Such a call isn't run. It goes
 back to Cameron with the reason, along with the other calls of its step, and Cameron asks again with
-the current arguments. The log says which call and why. A denial works as always.
+the current arguments. The log says which call and why. A denial works as always. "Always allow" on
+such a step grants nothing, or the call that replaces it would run unseen; its card offers it again.
+If the release can't be read, the approval is refused and the run stays paused.
 
 Not checked: a connected server's tools, which Cameron doesn't version, and a change in what an
 argument means while its name and type stay the same. A pause written before releases were recorded
