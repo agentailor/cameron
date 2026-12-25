@@ -137,7 +137,8 @@ change them without a restart.
 - **Recovery:** a `running` run that started before this scheduler was created was left by a
   previous process. A tick takes it over with `restartRun` (compare-and-set on `startedAt`, so
   only one scheduler wins) and calls the executor with `previousRef`. If its task is gone, it
-  fails. A later `start()` of the same scheduler recovers the runs its own `stop()` aborted.
+  fails. `onRecovered` is told of each run taken over, so the app can log it. A later
+  `start()` of the same scheduler recovers the runs its own `stop()` aborted.
   **Recovery counts against `maxRetries`**: a run whose process died mid-attempt (killed, out of
   memory) never reaches the retry check, so a left-over run with no retries left is failed
   ("The process stopped during attempt 2, and no retries are left.") instead of restarting on

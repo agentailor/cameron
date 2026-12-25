@@ -84,7 +84,8 @@ a commit while testing); the two agree on a release image. The
 The `migrate` service (`src/lib/database/migrateWithBackup.mjs`) compares drizzle's journal with
 the migrations the database has applied, the way drizzle's migrator does. When one is pending
 and the database has tables, it runs `pg_dump --clean --if-exists` into `./backups` (bind-mounted,
-gitignored) as `cameron-premigrate-<UTC timestamp>.sql`, then runs `drizzle-kit migrate`. No
+gitignored) as `cameron-premigrate-<UTC timestamp>.sql`, then runs `drizzle-kit migrate` from the
+image's own files, so it needs no network beyond the database. No
 pending migration, no dump; an empty database, no dump. If the dump fails, nothing is migrated
 and `web` does not start. Compose retries `migrate` at most 3 times (`restart: on-failure:3`), so
 a dump that keeps failing stops rather than looping: read `docker compose --profile full logs
@@ -496,7 +497,8 @@ tool argument and tool result ([OBSERVABILITY.md](OBSERVABILITY.md#what-a-trace-
 Production publishes it on `127.0.0.1:6016` only. Keep it that way: to look from another machine,
 forward the port over SSH or your private network rather than publishing it. Leave content capture
 off unless you are debugging, and turn it off again after. Traces live in `prod_phoenix_data` and
-are not in `pnpm backup`.
+are not in `pnpm backup`. A new install deletes them after 90 days; an existing one keeps them until
+you set that in Phoenix ([OBSERVABILITY.md](OBSERVABILITY.md#how-long-traces-are-kept)).
 
 ### Treat container logs as financial data
 

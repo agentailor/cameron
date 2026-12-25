@@ -48,15 +48,30 @@ financial data.
 The production variables are `PROD_`-prefixed so a host-dev value in `.env` can never redirect
 production traces:
 
-| Variable                                                  | Default                            |
-| --------------------------------------------------------- | ---------------------------------- |
-| `PROD_OTEL_EXPORTER_OTLP_ENDPOINT`                        | `http://phoenix-prod:6006`         |
-| `PROD_OTEL_EXPORTER_OTLP_HEADERS`                         | _(empty)_                          |
-| `PROD_OTEL_SDK_DISABLED`                                  | `false` — `true` turns tracing off |
-| `PROD_OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | `false`                            |
+| Variable                                                  | Default                              |
+| --------------------------------------------------------- | ------------------------------------ |
+| `PROD_OTEL_EXPORTER_OTLP_ENDPOINT`                        | `http://phoenix-prod:6006`           |
+| `PROD_OTEL_EXPORTER_OTLP_HEADERS`                         | _(empty)_                            |
+| `PROD_OTEL_SDK_DISABLED`                                  | `false` — `true` turns tracing off   |
+| `PROD_OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | `false`                              |
+| `PROD_PHOENIX_RETENTION_DAYS`                             | `90` (a new install only, see below) |
 
 Both Phoenix services bind to loopback only and run with Phoenix's usage telemetry disabled.
 Phoenix runs without a login here (`PHOENIX_ENABLE_AUTH=false` in `compose.yaml`; Phoenix 21+ would otherwise require an API key from every exporter); don't publish its port.
+
+### How long traces are kept
+
+**90 days** in production. That is long enough to look back at a run from an earlier release or a
+monthly task's last three runs, and a trace is only a debugging aid: the records of what Cameron
+did (Activity, the runs, the security log) live in Postgres and aren't affected.
+
+Phoenix deletes older traces itself, once a week. It reads the number from the environment **only
+when it creates its database**, so `PROD_PHOENIX_RETENTION_DAYS` sets it for a new install. An
+install that already has a `prod_phoenix_data` volume keeps every trace until you edit the default
+policy in Phoenix's own settings, under data retention. `0` keeps traces forever. Dev traces are kept until you
+remove the volume.
+
+Another backend has its own retention setting: set it there.
 
 ## Configuration
 
@@ -69,6 +84,7 @@ Everything is a standard OpenTelemetry variable:
 | `OTEL_EXPORTER_OTLP_HEADERS`                         | Auth for backends that need it (`key=value,key2=value2`).              |
 | `OTEL_SERVICE_NAME`                                  | Defaults to `cameron`.                                                 |
 | `OTEL_SDK_DISABLED`                                  | `true` turns tracing off even with an endpoint set.                    |
+| `OTEL_TRACES_SAMPLER`                                | Replaces Cameron's sampler, so health checks are traced again.         |
 | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | `true` adds prompts, messages, tool arguments, results and error text. |
 
 ## What a trace contains
@@ -84,6 +100,9 @@ GET /api/agent/stream                       Next.js route span
    │  └─ chat <model>
    └─ fetch POST <provider url>              Next.js's own fetch spans
 ```
+
+`GET /api/health` is not traced (`src/lib/tracing/sampler.ts`): the container's health check calls it
+every 30 seconds, and those traces buried the agent's.
 
 Graph nodes and middleware get no span. **With content capture off**, these are the only
 attributes Cameron sets:
@@ -148,6 +167,7 @@ if you do.
 | -------------------------------- | ------------------------------------------------------------------------------------- |
 | `src/instrumentation.ts`         | Starts the OTel Node SDK with the OTLP/proto exporter, only when tracing is enabled   |
 | `src/lib/tracing/config.ts`      | `tracingEnabled()` and `captureContent()`, read from the environment                  |
+| `src/lib/tracing/sampler.ts`     | Leaves health checks out; everything else is traced                                   |
 | `src/lib/tracing/genAiTracer.ts` | LangChain callback handler that turns one run's callbacks into spans; one per request |
 | `src/lib/tracing/semconv.ts`     | The only file naming `gen_ai.*` and `cameron.*` attributes                            |
 | `src/lib/tracing/messages.ts`    | LangChain messages → the semconv message format (content capture only)                |
