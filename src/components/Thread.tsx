@@ -129,7 +129,11 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
 
     // Created at send time, so an abandoned visit to `/` leaves no empty row behind.
     if (!creatingRef.current) {
-      creatingRef.current = createThread(deriveThreadTitle(message)).then((t) => t.id);
+      const title = deriveThreadTitle(
+        message,
+        opts?.attachments?.map((file) => file.name),
+      );
+      creatingRef.current = createThread(title).then((t) => t.id);
     }
     const newId = await creatingRef.current;
 

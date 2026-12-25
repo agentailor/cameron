@@ -155,7 +155,8 @@ adopted with `replaceState`, and the same `Thread` shows the conversation with n
   **All activity →** to `/activity`. Each is one line: status dot, name, what it wrote
   (`writesLine`: "wrote nothing", "3 written · 2 without asking", failures always named), its summary
   or a failed run's error cut to 60 characters (`ROW_DESCRIPTION_MAX`, full text on hover) and the
-  time. They link to the run page. The column is 720px wide, the groups are stacked, and clear space
+  time. In a narrow column (a phone) the name and time stay on the first line, and what it wrote and
+  its summary go under them. They link to the run page. The column is 720px wide, the groups are stacked, and clear space
   sits above the message box.
 - **Coming up** (with **Automated tasks →**): at most five enabled tasks, soonest first, a date box and their next run; the number of tasks turned
   off is a footnote.

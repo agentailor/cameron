@@ -660,7 +660,8 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   `handleSendMessage`. "New" in the sidebar navigates to `/` rather than POSTing. Home is that
   screen's empty state (`renderEmpty`), not a separate page, so it changes none of this. Creating on mount
   is what filled the DB with empty "New thread" rows, one per refresh.
-- **The title is derived from that first message** (`deriveThreadTitle`, word-boundary truncated)
+- **The title is derived from that first message** (`deriveThreadTitle`, word-boundary truncated;
+  with no text, from its files: "Uploaded receipt.pdf and 2 more", "Pasted image")
   and passed to `POST /api/agent/threads`. The body is optional and the title falls back to
   `DEFAULT_THREAD_TITLE`, so a bare POST still works. There is no title-generating model call.
 - **The URL is the active thread.** `useActiveThreadId()` parses the pathname; the sidebar's
