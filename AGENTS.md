@@ -1039,6 +1039,12 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   check. Keys and the compatible endpoint's base URL are never returned by `/api/agent/config`.
 - `buildAgent` uses an explicit `cfg.provider` + `cfg.model` when given (the eval path), else the
   stored settings.
+- **Claude's prompt cache is asked for in one middleware**, `promptCaching`
+  (`src/lib/agent/promptCaching.ts`, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#prompt-caching)):
+  `anthropic`, and `anthropic/…` models on OpenRouter only (with `session_id` = the thread id). It
+  must stay inside every middleware that changes the system prompt, and off the `llm` that
+  `read_document` shares. Anything that varies per call at the start of the prompt (tools, system)
+  makes every call pay in full.
 - **Documents can be read by another model** (`read_document`, [docs/DOCUMENTS.md](docs/DOCUMENTS.md#which-model-reads)):
   first the one picked under "Reading documents" on `/settings/model` (`document_model_*` keys, also
   outside the catalog), then `CAMERON_DOCUMENT_MODEL_PROVIDER` / `_MODEL` / `_BASE_URL`, then the chat
