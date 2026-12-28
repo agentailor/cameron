@@ -30,6 +30,7 @@ import { createAgent } from "langchain";
 import { mcpServerDisclosureMiddleware } from "@agentailor/mcp-disclosure";
 import { invalidToolCallMiddleware } from "./invalidToolCalls";
 import { contextClearing } from "./contextEditing";
+import { promptCaching } from "./promptCaching";
 import { toolFailureMiddleware } from "./toolFailures";
 import { alwaysAllowNoteMiddleware } from "./alwaysAllowNotes";
 import { elicitationNoteMiddleware } from "./elicitationNotes";
@@ -182,6 +183,9 @@ async function buildAgent(cfg?: AgentConfigOptions) {
     disclosure,
     invalidToolCallMiddleware(),
     ...contextClearing(cfg?.contextClearingForEval),
+    // Inside disclosure, which adds to the system prompt whose end this marks. Not on `llm` itself:
+    // `read_document` shares it, and a one-off read would pay for a cache nothing reads.
+    ...promptCaching({ provider, model: modelName, temperature: 1, baseUrl }),
     ...approval,
   ];
 

@@ -133,6 +133,30 @@ async function buildAgent(cfg?: AgentConfigOptions) {
 - Model configuration (`createChatModel`) and system prompt
 - Checkpointer integration for persistence
 
+#### Prompt caching
+
+An agent resends its tools, system prompt and whole conversation on every model call. Most
+providers cache that repeated start on their own; Claude does it only when the request asks.
+`promptCaching` (`src/lib/agent/promptCaching.ts`) asks, for the `anthropic` provider and for
+`anthropic/…` models on OpenRouter. The app and the evals build the same agent, so both get it.
+
+- **Two cache points.** A top-level `cache_control` covers the conversation and moves forward as it
+  grows. A second one on the last block of the system prompt covers the tools and the prompt, so a
+  new thread can reuse them. It runs inside the disclosure middleware, which appends its catalog to
+  that prompt.
+- **On OpenRouter, `session_id` is the thread id.** It keeps a thread on the provider that holds its
+  cache. The id is random, not a name.
+- **Other OpenAI-compatible endpoints are left alone**, even for a Claude model: one may refuse a
+  field it doesn't know.
+- **`read_document` isn't cached.** Writing to the cache costs more than plain input (1.25x), and
+  each file is read once.
+- The cache lasts five minutes, renewed on each use. A reply after a longer pause, such as a late
+  approval, pays for the prompt again. So does the call after `load_tools`, because the tool list
+  comes first in the prompt.
+
+To check it, compare the cached tokens on the provider's dashboard, or the `cache_read` and
+`cache_creation` attributes in a trace ([OBSERVABILITY.md](OBSERVABILITY.md)).
+
 ### 2. MCP Integration (`src/lib/mcp/connector.ts`)
 
 MCP servers are disclosed progressively (see [MCP_DISCLOSURE.md](MCP_DISCLOSURE.md)): the model
