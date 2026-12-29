@@ -86,3 +86,15 @@ describe("runErrorMessage", () => {
     });
   });
 });
+
+describe("where to change the model", () => {
+  it.each([
+    Object.assign(new Error("nope"), { status: 404 }),
+    new Error("maximum context length is 8192 tokens"),
+  ])("is the message box in a chat, Settings for a run: %s", (error) => {
+    const chat = describeRunError(error, { chat: true }).message;
+    expect(chat).toContain("model button on the message box");
+    expect(chat).not.toContain("Settings");
+    expect(describeRunError(error).message).toContain("in Settings");
+  });
+});

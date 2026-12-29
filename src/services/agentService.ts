@@ -199,13 +199,15 @@ async function buildMessageContent(
 export async function recordRunError(threadId: string, error: unknown): Promise<RunError> {
   console.error(`[agent] run failed on thread ${threadId}:`, error);
   let keyEnvVar: string | undefined;
+  let chat = false;
   try {
+    chat = (await threadRepo.getById(threadId))?.kind === "chat";
     const settings = await readThreadModelSettings(threadId);
     if (settings) keyEnvVar = getProviderDef(settings.provider).apiKeyEnvVar;
   } catch {
     // The settings read can fail for the same reason the run did; the message still helps.
   }
-  const described = describeRunError(error, { keyEnvVar });
+  const described = describeRunError(error, { keyEnvVar, chat });
   try {
     await threadRepo.setRunError(threadId, described);
   } catch (e) {

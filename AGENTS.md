@@ -1036,7 +1036,9 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   single definition of "unconfigured".
 - **API keys stay in env and are never read for readiness.** Settings names the variable each
   provider needs and never inspects it; a bad key surfaces as a failed message, not a pre-flight
-  check. Keys and the compatible endpoint's base URL are never returned by `/api/agent/config`.
+  check. `/api/agent/config` never returns a key; it does return the compatible endpoint's base URL,
+  which the settings form and the model picker need. A failed chat points to the model button, a run
+  to Settings (`chat` in `describeRunError`).
 - `buildAgent` uses an explicit `cfg.provider` + `cfg.model` when given (the eval path), else
   `cfg.modelSettings` (a chat's), else the default.
 - **A chat can have its own model** (`thread.model_provider` / `model_name`, migration `0032`,

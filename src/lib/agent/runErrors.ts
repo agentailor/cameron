@@ -38,6 +38,8 @@ export const MAX_RUN_ERROR_DETAIL_CHARS = 600;
 export interface RunErrorContext {
   /** The env var holding the selected provider's key, e.g. OPENAI_COMPATIBLE_API_KEY. */
   keyEnvVar?: string;
+  /** A chat, which can have its own model: Settings changes the default only. */
+  chat?: boolean;
 }
 
 function rawMessage(error: unknown): string {
@@ -98,13 +100,14 @@ function codeOf(error: unknown, text: string): RunErrorCode {
 }
 
 function messageFor(code: RunErrorCode, context: RunErrorContext): string {
+  const where = context.chat ? "with the model button on the message box" : "in Settings";
   switch (code) {
     case "model_auth":
       return context.keyEnvVar
         ? `The model provider rejected the API key. Check ${context.keyEnvVar} in your environment, then restart Cameron.`
         : "The model provider rejected the API key. Check it in your environment, then restart Cameron.";
     case "model_not_found":
-      return "The model provider doesn't recognize the selected model. Pick another one in Settings.";
+      return `The model provider doesn't recognize the selected model. Pick another one ${where}.`;
     case "rate_limited":
       return "The model provider is limiting requests right now. Wait a moment, then send your message again.";
     case "model_not_configured":
@@ -116,7 +119,7 @@ function messageFor(code: RunErrorCode, context: RunErrorContext): string {
     case "timed_out":
       return "Cameron took too long and was stopped. A step it was in the middle of may still have finished: check before asking again.";
     case "context_too_long":
-      return "This conversation is too long for the selected model. Start a new chat, or pick a model with a larger context in Settings.";
+      return `This conversation is too long for the selected model. Start a new chat, or pick a model with a larger context ${where}.`;
     case "unknown":
       return "Something went wrong and Cameron couldn't finish this reply.";
   }
