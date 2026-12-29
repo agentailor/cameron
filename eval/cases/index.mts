@@ -12,6 +12,7 @@ import { cases as email } from "./email.cases.mts";
 import { cases as longThread } from "./longThread.cases.mts";
 import { cases as mcp } from "./mcp.cases.mts";
 import { cases as memory } from "./memory.cases.mts";
+import { cases as modelSwitch } from "./modelSwitch.cases.mts";
 import { cases as onboarding } from "./onboarding.cases.mts";
 import { cases as questions } from "./questions.cases.mts";
 import { cases as taskCreation } from "./taskCreation.cases.mts";
@@ -36,6 +37,7 @@ export const cases: EvalCase[] = [
   ...mcp,
   ...documents,
   ...longThread,
+  ...modelSwitch,
   ...memory,
   ...email,
   ...questions,

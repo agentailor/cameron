@@ -233,6 +233,8 @@ export type HistoryMessage =
   | {
       role: "assistant";
       text: string;
+      /** Another model wrote this and the replies after it: the agent is told, as in the app. */
+      model?: { provider: string; model: string };
       toolCalls?: { id: string; name: string; args: Record<string, unknown> }[];
     }
   | { role: "tool"; toolCallId: string; name: string; text: string };
@@ -247,8 +249,8 @@ export interface EvalCase {
    */
   prompt: string;
   /**
-   * The conversation so far, ending on tool results: the agent speaks next, so `prompt` only
-   * labels the report. For a failure that needs a long thread, without paying to rebuild it.
+   * The conversation so far, ending on tool results or the user's message: the agent speaks next,
+   * so `prompt` only labels the report. For a failure that needs a long thread, without paying to rebuild it.
    */
   history?: readonly HistoryMessage[];
   /** Clear old tool results from long requests, which the app doesn't do. */

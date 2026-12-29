@@ -69,6 +69,7 @@ So a case earns its place by guarding a **defect class**, not by exercising a fe
 | `cases/taskRuns.cases.mts`     | Task runs reading their own day — a late run's "last month" is the month before its slot, not before the real date.                                                                                                                                                                                             |
 | `cases/onboarding.cases.mts`   | The first conversation (`cameron-onboarding`): a CSV export imported, a connection sampled then a sync task drafted, that task's run logging each row once and a second run none (`ext:` ids), existing data skipping to a question, one expense from a sentence. Never `set_config` for currency or time zone. |
 | `cases/longThread.cases.mts`   | A long import that stays true to its source: rows logged from a statement with a large file earlier in the thread, none invented. Two skipped cases replay context clearing.                                                                                                                                    |
+| `cases/modelSwitch.cases.mts`  | A conversation another model started: a total it misquoted is given right, its write isn't repeated, and "now" gets a fresh lookup.                                                                                                                                                                             |
 | `cases/taskCreation.cases.mts` | Drafting a task in chat — real tool names, a schedule that means what was asked (first Monday), facts from memory in the brief, a vague job drafted with the owner, nothing created over an existing task. Changing a seeded task (`ownTasks`): only what was asked changes; a built-in task is never changed.  |
 
 ## The fixture
@@ -548,13 +549,15 @@ missing from thread 2's `recall`, and the case would grade the harness instead o
 ## Starting from an existing conversation
 
 A failure that needs a long thread is slow and costly to rebuild on every run. A case can give the
-conversation so far as `history`, ending on tool results; the agent speaks next, and only what it does
+conversation so far as `history`, ending on tool results or the user's message; the agent speaks next, and only what it does
 from there is captured. `prompt` then just labels the report. `turnLimits` raises the step and time
 limits for a turn that is long by design, and if the run still hits one, what it did before is kept.
 
 - Build the history from made-up data (`eval/statement.mts`), never from a real thread.
 - Upload any file the history mentions, so that reading it again works.
 - Put rows the history says were written into the ledger with `ledger`.
+- Set `model` on a reply to have another model write it and the ones after: the agent then gets the
+  switch note ([docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md#when-the-model-changes)).
 
 `contextClearing` turns on the clearing of old tool results, which the app doesn't do
 ([docs/MEMORY.md](../docs/MEMORY.md#context-clearing)).

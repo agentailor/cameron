@@ -196,6 +196,27 @@ The owner can change the model at any time, so Cameron records which one did wha
   model on its first agent chunk. Activity, "Written by this run", the run page's facts and the
   `read_document` card name it too. Anything from before migration `0031` shows nothing.
 
+#### When the model changes
+
+A new model gets the whole conversation and would take the earlier replies as its own. So
+`modelSwitchNoteMiddleware` (`src/lib/agent/modelSwitchNote.ts`) adds one `[cameron]` note naming the
+model or models that wrote them, in the chat, task and email runs alike.
+
+- **What it asks for.** Check a figure against the tool results in the conversation, which are what the
+  earlier model saw. Look it up again only if they don't settle it or the user needs it as of now: the
+  data may have changed, so a different result doesn't mean the reply was wrong. Never repeat a write to
+  check it.
+- **Where.** After the last reply of another model and that reply's tool results. The saved marks decide
+  it, so it doesn't move on later turns and a prompt cache keeps it.
+- **In each request, never saved.** Switching back changes what it says, and a thread that never
+  switched has none.
+- **Not said:** replies from before models were recorded (unknown), and a provider's new name for the same
+  model.
+- A `read_document` result is a model's reading of the file, so checking against it can't catch a misread.
+
+The evals are `eval/cases/modelSwitch.cases.mts`. They don't grade whether the new model blames the
+earlier one for data that only changed: read those answers in the report.
+
 ### 2. MCP Integration (`src/lib/mcp/connector.ts`)
 
 MCP servers are disclosed progressively (see [MCP_DISCLOSURE.md](MCP_DISCLOSURE.md)): the model
