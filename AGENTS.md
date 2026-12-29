@@ -1060,6 +1060,11 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   missing for Gemini and for streamed Claude. `write_record.model` is the model that **asked** for
   the call; `task_run.models` lists a run's models (`recordRunModel` before every attempt and
   resume; a new path that runs one must call it). Migration `0031`.
+- **A model is told when earlier replies aren't its own** (`modelSwitchNoteMiddleware`,
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#when-the-model-changes)): one note per request, never
+  saved, placed by the marks after the other model's last reply and its results, inside
+  `toolFailureMiddleware`. Its wording is prompt text: change it with the evals
+  (`eval/cases/modelSwitch.cases.mts`).
 - **Documents can be read by another model** (`read_document`, [docs/DOCUMENTS.md](docs/DOCUMENTS.md#which-model-reads)):
   first the one picked under "Reading documents" on `/settings/model` (`document_model_*` keys, also
   outside the catalog), then `CAMERON_DOCUMENT_MODEL_PROVIDER` / `_MODEL` / `_BASE_URL`, then the chat

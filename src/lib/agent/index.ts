@@ -32,6 +32,7 @@ import { invalidToolCallMiddleware } from "./invalidToolCalls";
 import { contextClearing } from "./contextEditing";
 import { promptCaching } from "./promptCaching";
 import { modelMarkMiddleware } from "./modelMarkMiddleware";
+import { modelSwitchNoteMiddleware } from "./modelSwitchNote";
 import { toolFailureMiddleware } from "./toolFailures";
 import { alwaysAllowNoteMiddleware } from "./alwaysAllowNotes";
 import { elicitationNoteMiddleware } from "./elicitationNotes";
@@ -152,6 +153,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
   // Context clearing is off in the app (docs/MEMORY.md). On, it is innermost, so retries are trimmed.
   // Tool failures is outermost, so it catches a throw from any tool or middleware below it.
   // Elicitation notes mark a result whose server request the owner declined.
+  // The switch note tells a model that earlier replies came from another one.
   // Always-allow notes tell the agent which tools the owner granted in the middle of its run.
   // Every write is recorded where it returns (chat, task and email runs, memory writes too);
   // outermost, so it sees the final result.
@@ -182,6 +184,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
     toolFailureMiddleware(),
     elicitationNoteMiddleware(),
     alwaysAllowNoteMiddleware(),
+    modelSwitchNoteMiddleware({ provider, model: modelName }),
     disclosure,
     invalidToolCallMiddleware(),
     ...contextClearing(cfg?.contextClearingForEval),

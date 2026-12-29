@@ -29,6 +29,7 @@ import {
 import type { PendingElicitation } from "../src/lib/mcp/elicitation.ts";
 import type { OwnerAnswer, PendingQuestion } from "../src/lib/questions/ownerQuestion.ts";
 import { ELICITATION_OUTCOMES_KEY } from "../src/lib/agent/elicitationNotes.ts";
+import { MODEL_MARK_KEY } from "../src/lib/agent/modelMark.ts";
 import { withCurrentDate } from "../src/lib/agent/messageContext.ts";
 import { LIMITS } from "./config.mts";
 import { answerQuestion, runSimulatedConversation } from "./simulatedUser.mts";
@@ -88,6 +89,7 @@ function toMessage(m: HistoryMessage): BaseMessage {
   }
   return new AIMessage({
     content: m.text,
+    ...(m.model ? { additional_kwargs: { [MODEL_MARK_KEY]: m.model } } : {}),
     tool_calls: (m.toolCalls ?? []).map((c) => ({ ...c, type: "tool_call" as const })),
   });
 }
