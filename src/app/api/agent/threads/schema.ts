@@ -1,6 +1,7 @@
 import { z } from "@/lib/api/openapi/zod";
 import { registry } from "@/lib/api/openapi/registry";
 import { ErrorResponse, SuccessResponse } from "@/lib/api/openapi/common";
+import { ThreadModel } from "./[id]/model/schema";
 
 // Mirrors `Thread` in src/types/message.ts (dates serialized as ISO strings).
 export const ThreadResponse = z
@@ -42,6 +43,9 @@ export const ListThreadsQuery = z.object({
 export const CreateThreadBody = z
   .object({
     title: z.string().min(1).max(200).optional(),
+    model: ThreadModel.optional().openapi({
+      description: "The chat's own model; left out, it follows the default",
+    }),
   })
   .openapi("CreateThreadBody");
 
@@ -96,7 +100,7 @@ registry.registerPath({
   request: { body: { required: false, ...jsonBody(CreateThreadBody) } },
   responses: {
     201: { description: "Created thread", ...jsonBody(ThreadResponse) },
-    400: { description: "Invalid title", ...jsonBody(ErrorResponse) },
+    400: { description: "Invalid title or model", ...jsonBody(ErrorResponse) },
   },
 });
 

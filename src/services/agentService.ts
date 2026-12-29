@@ -31,7 +31,7 @@ import {
   type RunError,
 } from "@/lib/agent/runErrors";
 import { REPLACED_CALLS_KEY } from "@/lib/agent/replacedCalls";
-import { readModelSettings } from "@/lib/agent/modelSettings";
+import { readThreadModelSettings } from "@/lib/agent/modelSettings";
 import { getProviderDef } from "@/lib/config/modelSettings";
 import { isThreadRunning } from "@/lib/chat/runClaims";
 import { logApprovalDecisions, type ApprovalActor } from "@/lib/security/approvalLog";
@@ -75,9 +75,10 @@ export async function streamResponse(params: {
   // A task run's thread is resumed from its run page (lib/tasks/resumeRun.ts), and the stream
   // route refuses it.
   const granted = await chatGrantedTools();
+  // The chat's own model, else the default. Never from the request.
+  const modelSettings = (await readThreadModelSettings(threadId)) ?? undefined;
   const agent = await ensureAgent({
-    model: opts?.model,
-    provider: opts?.provider,
+    modelSettings,
     tools: opts?.tools,
     // The owner is here: the chat is where tasks are drafted.
     ownerTasks: true,
@@ -141,14 +142,13 @@ export async function streamResponse(params: {
     ...(tracingEnabled() ? { callbacks: [new GenAiTracer()] } : {}),
   };
 
-  const model =
-    opts?.provider && opts.model
-      ? { provider: opts.provider, model: opts.model }
-      : ((await readModelSettings()) ?? undefined);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const run = (await agent.streamEvents(inputs as any, config)) as unknown as AgentRun;
   const readElicitations = () => pendingElicitationsOf(agent, threadId);
-  return withTimeLimit(streamMessages(run, { readElicitations, sentBack, model }), signal);
+  return withTimeLimit(
+    streamMessages(run, { readElicitations, sentBack, model: modelSettings }),
+    signal,
+  );
 }
 
 /** Passes the run through; an abort by the time limit fails as one, whatever the graph threw. */
@@ -200,7 +200,7 @@ export async function recordRunError(threadId: string, error: unknown): Promise<
   console.error(`[agent] run failed on thread ${threadId}:`, error);
   let keyEnvVar: string | undefined;
   try {
-    const settings = await readModelSettings();
+    const settings = await readThreadModelSettings(threadId);
     if (settings) keyEnvVar = getProviderDef(settings.provider).apiKeyEnvVar;
   } catch {
     // The settings read can fail for the same reason the run did; the message still helps.

@@ -225,6 +225,13 @@
       "when": 1798549909564,
       "tag": "0031_model_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798551625705,
+      "tag": "0032_model_per_chat",
+      "breakpoints": true
     }
   ]
 }

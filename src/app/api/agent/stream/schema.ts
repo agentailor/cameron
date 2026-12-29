@@ -45,11 +45,6 @@ export const ElicitationAnswersParam = z
 const StreamQuery = z.object({
   content: z.string().openapi({ description: "User message text", example: "Hello" }),
   threadId: z.string().optional().openapi({ description: "Thread identifier" }),
-  model: z.string().optional().openapi({ description: "LLM model name" }),
-  provider: z
-    .string()
-    .optional()
-    .openapi({ description: "Model provider (openai/google/anthropic)" }),
   decisions: z
     .string()
     .optional()

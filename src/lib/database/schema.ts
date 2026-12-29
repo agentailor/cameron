@@ -45,6 +45,9 @@ export const threads = pgTable("thread", {
   lastError: jsonb("last_error"),
   // "chat", or "task" for a scheduled run's thread: those are shown as runs, not in the chat list.
   kind: text("kind").default("chat").notNull(),
+  // The chat's own model, both or neither; NULL follows the default (always so for a run's thread).
+  modelProvider: text("model_provider"),
+  modelName: text("model_name"),
 });
 
 export const mcpServers = pgTable(

@@ -3,7 +3,7 @@ import { Button } from "./ui/button";
 import Link from "next/link";
 import { ArrowUp, KeyRound, Loader2, Paperclip, X } from "lucide-react";
 import { MessageOptions, FileAttachment } from "@/types/message";
-import { useModelSettings } from "@/hooks/useModelSettings";
+import { ModelPicker } from "./ModelPicker";
 import { MessageNotSentError } from "@/hooks/useChatThread";
 import { MAX_ATTACHMENTS } from "@/lib/storage/validation";
 import { dragHasFiles, filesFromDrop, filesFromPaste } from "@/lib/chat/transferFiles";
@@ -40,10 +40,6 @@ export const MessageInput = ({
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-
-  // A link to Settings, not a switcher; nothing until the settings have loaded.
-  const { settings } = useModelSettings();
-  const model = settings?.configured === false ? "" : (settings?.model ?? "");
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -290,19 +286,7 @@ export const MessageInput = ({
         {/* Toolbar */}
         <div className="border-border bg-background flex items-center justify-between gap-3 rounded-b-xl border-t px-3 py-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            {settings && (
-              <Link
-                href="/settings/model"
-                title="Model settings"
-                className="text-muted-foreground hover:bg-accent hover:text-foreground flex max-w-28 min-w-0 items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] transition-colors sm:max-w-48"
-              >
-                <span
-                  aria-hidden
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${model ? "bg-muted-foreground" : "border-muted-foreground border"}`}
-                />
-                <span className="truncate">{model || "Choose a model"}</span>
-              </Link>
-            )}
+            <ModelPicker />
 
             <Link
               href="/settings/capabilities#chat-grants-label"

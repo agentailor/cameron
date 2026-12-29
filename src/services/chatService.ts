@@ -1,4 +1,5 @@
 import type { MessageOptions, MessageResponse, Thread } from "@/types/message";
+import type { ModelRef } from "@/types/model";
 
 export interface ChatServiceConfig {
   baseUrl?: string;
@@ -171,11 +172,37 @@ export async function fetchThreads(
   return await response.json();
 }
 
-export async function createNewThread(title?: string): Promise<Thread> {
+/** The chat's own model; null when it follows the default. */
+export async function fetchThreadModel(threadId: string): Promise<ModelRef | null> {
+  const response = await fetch(`${getUrl("threads")}/${threadId}/model`, {
+    headers: config.headers,
+  });
+  // A chat that is gone has no model of its own.
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("Failed to load the chat's model");
+  return ((await response.json()) as { model: ModelRef | null }).model;
+}
+
+/** Sets the chat's own model, or null to follow the default. Returns what was saved. */
+export async function saveThreadModel(
+  threadId: string,
+  model: ModelRef | null,
+): Promise<ModelRef | null> {
+  const response = await fetch(`${getUrl("threads")}/${threadId}/model`, {
+    method: model ? "PUT" : "DELETE",
+    headers: { "Content-Type": "application/json", ...config.headers },
+    ...(model ? { body: JSON.stringify(model) } : {}),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || "Failed to save the chat's model");
+  return (body as { model: ModelRef | null }).model;
+}
+
+export async function createNewThread(title?: string, model?: ModelRef | null): Promise<Thread> {
   const response = await fetch(getUrl("threads"), {
     method: "POST",
     headers: { "Content-Type": "application/json", ...config.headers },
-    body: JSON.stringify(title ? { title } : {}),
+    body: JSON.stringify({ ...(title ? { title } : {}), ...(model ? { model } : {}) }),
   });
   if (!response.ok) {
     throw new Error("Failed to create thread");

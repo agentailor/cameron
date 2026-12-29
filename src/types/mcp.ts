@@ -1,3 +1,4 @@
+import type { ModelRef } from "./model";
 import type { PreregisteredClient } from "@/lib/mcp/oauthClient";
 
 export enum MCPServerType {
@@ -44,6 +45,8 @@ export interface ThreadRecord {
   title: string;
   /** A scheduled run's thread is "task": shown as its run, never in the chat list. */
   kind: ThreadKind;
+  /** The chat's own model; null follows the default. */
+  model: ModelRef | null;
   createdAt: Date;
   updatedAt: Date;
 }
