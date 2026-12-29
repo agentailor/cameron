@@ -12,6 +12,8 @@ import type { ToolActivity } from "@/services/toolActivity";
 import { summarizeActivities, summarizeResult } from "@/services/toolSummary";
 import { ToolArgs, ToolResult, renderersFor } from "./toolRenderers";
 import { Chart } from "./charts/Chart";
+import { ModelName } from "./ui/ModelName";
+import type { ModelRef } from "@/types/model";
 import { isGatedTool } from "@/lib/agent/gatedTools";
 import {
   ApprovalCard,
@@ -64,6 +66,13 @@ function chartOf(activity: ToolActivity): ChartPayload | null {
   if (renderersFor(activity.name).result !== "chart") return null;
   const artifact = (activity.result?.data as { artifact?: unknown } | undefined)?.artifact;
   return isChartPayload(artifact) ? artifact : null;
+}
+
+/** The model that read a document, sent beside the result (tools/documents.ts). */
+function readerOf(activity: ToolActivity): ModelRef | null {
+  const artifact = (activity.result?.data as { artifact?: { readBy?: ModelRef } } | undefined)
+    ?.artifact;
+  return artifact?.readBy ?? null;
 }
 
 /** What a decided gate says in place of its buttons. */
@@ -238,12 +247,18 @@ const ActivityDetail = ({
 }) => {
   const content = contentOf(activity);
   const gist = activity.result ? summarizeResult(content, activity.name) : null;
+  const reader = readerOf(activity);
 
   return (
     <div className="min-w-0 space-y-2.5">
       <div className="flex items-baseline gap-2">
         <span className="text-foreground font-mono text-xs font-medium">{activity.name}</span>
         {gist && <span className="text-muted-foreground font-mono text-[11px]">· {gist}</span>}
+        {reader && (
+          <span className="text-muted-foreground font-mono text-[11px]">
+            · read by <ModelName model={reader} />
+          </span>
+        )}
       </div>
 
       {showArgs && <ToolArgs toolName={activity.name} args={activity.args} />}

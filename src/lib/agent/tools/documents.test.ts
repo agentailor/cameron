@@ -7,7 +7,7 @@ import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
 import type { DocumentReading } from "@/lib/documents/reading";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import type { StructuredToolInterface } from "@langchain/core/tools";
-import { callTool } from "./testing";
+import { callToolWithArtifact, callTool } from "./testing";
 
 const getFileWithType = vi.fn();
 vi.mock("@/lib/storage/upload", () => ({
@@ -78,7 +78,10 @@ function fakeModel() {
 
 let fake: ReturnType<typeof fakeModel>;
 const tools = () =>
-  createDocumentTools({ model: fake.model as never, readWith: "openai:test-model" });
+  createDocumentTools({
+    model: fake.model as never,
+    reader: { provider: "openai", model: "test-model" },
+  });
 /** One of the document tools by name. */
 const toolNamed = (name: string) =>
   tools().find((t) => t.name === name) as unknown as StructuredToolInterface;
@@ -96,7 +99,7 @@ describe("read_document — a misconfigured reader", () => {
   it("reads nothing and says why, rather than reading with another model", async () => {
     const readDocument = createDocumentTools({
       model: fake.model as never,
-      readWith: "openai:test-model",
+      reader: { provider: "openai", model: "test-model" },
       misconfigured: "CAMERON_DOCUMENT_MODEL is not set.",
     }).find((t) => t.name === "read_document") as unknown as StructuredToolInterface;
     const result = await callTool(readDocument, { fileKey: "a.png" });
@@ -381,5 +384,23 @@ describe("log_from_document", () => {
     getFileWithType.mockResolvedValue({ buffer: BYTES, contentType: "text/csv" });
     expect((await log()).error).toBe("unsupported_type");
     expect(createFromDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe("read_document's reader", () => {
+  const readBoth = (input: Record<string, unknown>) =>
+    callToolWithArtifact(toolNamed("read_document"), input);
+
+  it("goes beside the reading, never in what the agent sees", async () => {
+    const { content, artifact } = await readBoth({ fileKey: "f.png" });
+    expect(artifact).toEqual({ readBy: { provider: "openai", model: "test-model" } });
+    expect(JSON.stringify(content)).not.toContain("test-model");
+  });
+
+  it("is absent when no model was called", async () => {
+    getFileWithType.mockRejectedValue(new Error("gone"));
+    const { content, artifact } = await readBoth({ fileKey: "f.png" });
+    expect(content.error).toBe("file_unreadable");
+    expect(artifact).toBeUndefined();
   });
 });

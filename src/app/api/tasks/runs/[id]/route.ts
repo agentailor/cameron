@@ -52,6 +52,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       run: toRunView(run),
       task: task ? { name: task.name, description: task.description } : null,
       grantedTools,
+      models: run.models ?? [],
       alwaysAllowable: allowable,
       summary: runAnswerOf({ isLatest: latest?.id === run.id, messages, saved }),
       lastError,

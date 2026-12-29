@@ -8,6 +8,7 @@ import * as transactionRepo from "@/lib/repositories/transactionRepository";
 import { Account, TransactionType } from "@/types/finance";
 import { isReadableType, readWithModel } from "@/lib/documents/vision";
 import type { DocumentReading } from "@/lib/documents/reading";
+import type { ModelRef } from "@/types/model";
 
 /**
  * `read_document`: the only way the agent sees an uploaded image or PDF. Attachments reach the
@@ -21,8 +22,8 @@ export interface DocumentToolsOptions {
    * CAMERON_DOCUMENT_MODEL_* variables, else the agent's own (agent/modelSettings.ts).
    */
   model: BaseChatModel;
-  /** "provider:model", named in errors. */
-  readWith: string;
+  /** That model, named in errors and recorded beside each reading. */
+  reader: ModelRef;
   /**
    * Set when the CAMERON_DOCUMENT_MODEL_* variables are invalid: nothing is read, rather than
    * sending documents to a provider the owner didn't choose for them.
@@ -91,11 +92,23 @@ function failure(error: unknown, readWith: string) {
   };
 }
 
-export function createDocumentTools({ model, readWith, misconfigured }: DocumentToolsOptions) {
+/** What the client gets beside a reading; the agent never sees it. */
+export interface ReadingArtifact {
+  readBy: ModelRef;
+}
+
+export function createDocumentTools({ model, reader, misconfigured }: DocumentToolsOptions) {
+  const readWith = `${reader.provider}:${reader.model}`;
+  // The artifact only once the model was called: a refusal before that was read by nobody.
+  const unread = (payload: object) => [JSON.stringify(payload), undefined];
+  const read = (payload: object) => [
+    JSON.stringify(payload),
+    { readBy: reader } satisfies ReadingArtifact,
+  ];
   const readDocument = tool(
     async (input, config?: { callbacks?: Callbacks }) => {
       if (misconfigured) {
-        return JSON.stringify({
+        return unread({
           error: "reader_misconfigured",
           message:
             `The model for reading documents is set up wrong, so nothing was read: ${misconfigured} ` +
@@ -108,7 +121,7 @@ export function createDocumentTools({ model, readWith, misconfigured }: Document
         file = await getFileWithType(input.fileKey);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        return JSON.stringify({
+        return unread({
           error: "file_unreadable",
           message:
             `Could not read the file for fileKey "${input.fileKey}": ${message}. Use the exact ` +
@@ -118,7 +131,7 @@ export function createDocumentTools({ model, readWith, misconfigured }: Document
       }
 
       if (!isReadableType(file.contentType)) {
-        return JSON.stringify({
+        return unread({
           error: "unsupported_type",
           message:
             `read_document reads PNG, JPEG and PDF files; this one is ${file.contentType ?? "of unknown type"}. ` +
@@ -134,14 +147,15 @@ export function createDocumentTools({ model, readWith, misconfigured }: Document
           { callbacks: config?.callbacks },
         );
         // Withheld whole, by rule: the agent never sees text a document addresses to it.
-        if (reading.addressedToAssistant) return JSON.stringify(UNTRUSTED_DOCUMENT);
-        return JSON.stringify(readingPayload(reading, answer));
+        if (reading.addressedToAssistant) return read(UNTRUSTED_DOCUMENT);
+        return read(readingPayload(reading, answer));
       } catch (err) {
-        return JSON.stringify(failure(err, readWith));
+        return read(failure(err, readWith));
       }
     },
     {
       name: "read_document",
+      responseFormat: "content_and_artifact",
       description:
         "Read an uploaded image (PNG, JPEG) or PDF. Attached images and PDFs reach you only as a " +
         "fileKey reference, never as content — call this to see what is in one, before answering " +

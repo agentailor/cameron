@@ -112,6 +112,7 @@ export function toActivityWrite(row: ActivityWriteRow): ActivityWrite {
     from: fromOf(row),
     undo: view.undo,
     undoneAt: view.undoneAt,
+    model: view.model,
   };
 }
 

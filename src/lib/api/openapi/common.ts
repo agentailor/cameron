@@ -25,3 +25,14 @@ export const SuccessResponse = z
     success: z.literal(true),
   })
   .openapi("SuccessResponse");
+
+export const ModelMark = z
+  .object({
+    provider: z.string().openapi({ example: "anthropic" }),
+    model: z.string().openapi({ description: "As set in Settings" }),
+    reported: z
+      .string()
+      .optional()
+      .openapi({ description: "The provider's own name for it, when it gives one" }),
+  })
+  .openapi("ModelMark");

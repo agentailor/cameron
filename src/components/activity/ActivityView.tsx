@@ -8,6 +8,7 @@ import { groupByDay, timeLabel } from "@/lib/activity/days";
 import { ALLOWANCE_WORDS, type ActivityFilter } from "@/lib/activity/view";
 import { TASKS_QUERY_KEY, removeWriteRecord, undoWriteById } from "@/lib/tasks/client";
 import { plainSummary } from "@/components/home/homeView";
+import { ModelName } from "@/components/ui/ModelName";
 import { RUN_STATUS, Status, monoLabel, panelRow } from "@/components/ui/panel";
 import type {
   ActivityAmount,
@@ -120,6 +121,12 @@ function WriteRow({ write, timeZone }: { write: ActivityWrite; timeZone: string 
               write.from.label
             )}{" "}
             · {ALLOWANCE_WORDS[write.allowance]}
+            {write.model && (
+              <>
+                {" "}
+                · <ModelName model={write.model} />
+              </>
+            )}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">

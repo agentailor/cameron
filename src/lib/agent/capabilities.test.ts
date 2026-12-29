@@ -86,7 +86,10 @@ describe("listCapabilities", () => {
       .filter((c) => c.group === "Documents")
       .map((c) => c.name)
       .sort();
-    const real = createDocumentTools({ model: {} as never, readWith: "test:model" });
+    const real = createDocumentTools({
+      model: {} as never,
+      reader: { provider: "test", model: "model" },
+    });
     expect(listed).toEqual(real.map((t) => t.name).sort());
   });
 

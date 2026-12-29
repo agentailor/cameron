@@ -14,7 +14,7 @@ import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import { tracingEnabled } from "@/lib/tracing/config";
 import { buildAnswersResume, buildResumeCommand } from "@/services/resumeInputs";
 import { recordRunError } from "@/services/agentService";
-import { grantsForThread, policyForRun, syncTaskRun } from "./scheduler";
+import { grantsForThread, policyForRun, recordRunModel, syncTaskRun } from "./scheduler";
 import { permanentFailureOf } from "./outcome";
 import { createResumer, type ResumeDeps } from "./resume";
 import { alwaysAllowRefusal, toGrantsView, withServers } from "./grantsView";
@@ -116,6 +116,7 @@ const deps: ResumeDeps = {
         // After the claim: a second click on the same pause records nothing.
         await logDecisions();
         await grantAlways();
+        await recordRunModel(run.id);
         await threadRepo.clearRunError(threadId);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await agent.invoke(command as any, {

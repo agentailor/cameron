@@ -2,6 +2,7 @@ import type { BaseMessage } from "@langchain/core/messages";
 import type { ReleaseChange } from "@/lib/agent/release";
 import { stripCurrentDate } from "@/lib/agent/messageContext";
 import { replacedCallsOf } from "@/lib/agent/replacedCalls";
+import { modelMarkOf } from "@/lib/agent/modelMark";
 import type {
   AIMessageData,
   BasicMessageData,
@@ -50,6 +51,7 @@ function projectMessage(raw: CheckpointMessage): MessageResponse {
     if (!isRedundantToolCallContent(d.content, toolCalls)) put(data, "content", d.content);
     put(data, "tool_calls", toolCalls);
     put(data, "pendingToolCallIds", d.pendingToolCallIds);
+    put(data, "model", modelMarkOf(d.additional_kwargs));
     return { type: "ai", data };
   }
 

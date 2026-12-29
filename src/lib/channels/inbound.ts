@@ -10,7 +10,7 @@ import * as settingRepo from "@/lib/repositories/channelSettingRepository";
 import { processAttachmentsForAI } from "@/lib/storage/content";
 import { uploadFile } from "@/lib/storage/upload";
 import { verifyFileType, type FileTypeError } from "@/lib/storage/fileType";
-import { grantsForRun } from "@/lib/tasks/scheduler";
+import { grantsForRun, recordRunModel } from "@/lib/tasks/scheduler";
 import { outcomeOf, permanentFailureOf, summaryOf } from "@/lib/tasks/outcome";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import { tracingEnabled } from "@/lib/tracing/config";
@@ -143,6 +143,7 @@ export async function handleEmail(
       preApprovedTools: granted,
       recordWrites: { origin: "email", runId: run.id, threadId },
     });
+    await recordRunModel(run.id);
     await threadRepo.clearRunError(threadId);
     const config = {
       configurable: { thread_id: threadId },

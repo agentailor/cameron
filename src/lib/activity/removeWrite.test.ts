@@ -16,6 +16,7 @@ const stored = (over: Partial<WriteRecord> = {}): WriteRecord => ({
   result: { ok: true },
   targets: null,
   before: null,
+  model: null,
   createdAt: new Date("2026-12-01T10:00:00Z"),
   undoneAt: null,
   ...over,

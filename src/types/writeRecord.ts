@@ -1,4 +1,5 @@
 /** The record of every write Cameron made. Type imports only, so client components can use them. */
+import type { ModelMark } from "./model";
 
 /** What started the write. */
 export type WriteOrigin = "chat" | "task" | "email";
@@ -46,6 +47,8 @@ export interface WriteRecord {
   targets: UndoTarget[] | null;
   /** Null unless the write replaced or deleted something an undo restores. */
   before: WriteBefore | null;
+  /** The model that asked for the call; null when unknown. */
+  model: ModelMark | null;
   createdAt: Date;
   undoneAt: Date | null;
 }
@@ -87,6 +90,8 @@ export interface WriteRecordView {
   /** `available`: the owner can undo it. `undone`: already undone. `none`: not in the catalog. */
   undo: "available" | "undone" | "none";
   undoneAt: string | null;
+  /** The model that asked for the call; null when unknown. */
+  model: ModelMark | null;
   args: unknown;
   result: unknown;
 }

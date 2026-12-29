@@ -1,5 +1,6 @@
 import { z } from "@/lib/api/openapi/zod";
 import { registry } from "@/lib/api/openapi/registry";
+import { ModelMark } from "@/lib/api/openapi/common";
 
 const jsonBody = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schema } } });
 
@@ -31,6 +32,9 @@ const Write = z
     from: z.object({ label: z.string(), href: z.string().nullable() }),
     undo: z.enum(["available", "undone", "none"]),
     undoneAt: z.string().nullable(),
+    model: ModelMark.nullable().openapi({
+      description: "The model that asked for the call; null when unknown",
+    }),
   })
   .openapi("ActivityWrite");
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ToolMessage } from "@langchain/core/messages";
 import { streamMessages, type AgentRun } from "./messageStream";
 import type { MessageResponse, ToolCall } from "@/types/message";
+import type { PendingElicitation } from "@/lib/mcp/elicitation";
 
 /**
  * Contract tests for the SSE chunk ordering. See docs/TESTING.md.
@@ -499,5 +500,74 @@ describe("streamMessages suspended calls", () => {
       output: Promise.resolve({ messages: [] }),
     };
     expect((await collect(run)).filter((c) => c.type === "tool")).toEqual([]);
+  });
+});
+
+describe("streamMessages model", () => {
+  it("names the model once, on the run's first agent chunk", async () => {
+    const run: AgentRun = {
+      messages: fromArray([aiMessage(["a", "b"]), aiMessage(["c"])]),
+      toolCalls: fromArray([]),
+      values: fromArray([]),
+      output: Promise.resolve({ messages: [] }),
+    };
+    const model = { provider: "google", model: "b", baseUrl: "https://private.example" };
+    const out: MessageResponse[] = [];
+    for await (const chunk of streamMessages(run, { model })) out.push(chunk);
+    expect(out.map((c) => (c.data as { model?: unknown }).model)).toEqual([
+      { provider: "google", model: "b" },
+      undefined,
+      undefined,
+    ]);
+  });
+});
+
+describe("streamMessages model on a question", () => {
+  it("doesn't name the model on a server question it hasn't replied to", async () => {
+    const run: AgentRun = {
+      messages: fromArray([]),
+      toolCalls: fromArray([]),
+      values: fromArray([]),
+      output: Promise.resolve({ messages: [] }),
+    };
+    const asked = [{ interruptId: "i1" }] as unknown as PendingElicitation[];
+    const out: MessageResponse[] = [];
+    const opts = { model: { provider: "google", model: "b" }, readElicitations: async () => asked };
+    for await (const chunk of streamMessages(run, opts)) out.push(chunk);
+    expect(out).toHaveLength(1);
+    expect(out[0].data).toMatchObject({ pendingElicitations: asked });
+    expect(out[0].data).not.toHaveProperty("model");
+  });
+});
+
+describe("streamMessages results read from the state", () => {
+  it("sends a document reading with its reader, before the run ends", async () => {
+    const gate = deferred<unknown>();
+    const artifact = { readBy: { provider: "google", model: "b" } };
+    const call: ToolCall = { id: "d1", name: "read_document", args: {}, type: "tool_call" };
+    const result = new ToolMessage({
+      tool_call_id: "d1",
+      name: "read_document",
+      content: "{}",
+      artifact,
+    });
+    async function* snapshots() {
+      // After the call was requested, as the graph does.
+      await new Promise((r) => setTimeout(r, 5));
+      yield { messages: [result] };
+    }
+    const run: AgentRun = {
+      messages: fromArray([aiMessage([], [call])]),
+      toolCalls: fromArray([toolCall("read_document", "d1", "{}")]),
+      values: snapshots(),
+      output: gate.promise,
+    };
+    const sent: MessageResponse[] = [];
+    for await (const chunk of streamMessages(run)) {
+      if (chunk.type !== "tool") continue;
+      sent.push(chunk);
+      gate.resolve({ messages: [result] });
+    }
+    expect(sent.map((c) => c.data)).toMatchObject([{ tool_call_id: "d1", artifact }]);
   });
 });

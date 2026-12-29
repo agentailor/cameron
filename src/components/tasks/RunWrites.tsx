@@ -4,6 +4,7 @@ import { Loader2, Undo2 } from "lucide-react";
 import { undoRunWrite } from "@/lib/tasks/client";
 import { connectedCalls } from "@/lib/tasks/writes";
 import type { WriteRecordView } from "@/types/writeRecord";
+import { ModelName } from "@/components/ui/ModelName";
 import { Panel, StatusDot, panelRow, tagClass } from "@/components/ui/panel";
 
 /** "Written by this run": every gated call the run made, with Undo where Cameron has one. */
@@ -72,6 +73,7 @@ function WriteRow({
             <span className="font-mono break-all">{write.tool}</span>
             <span>{ALLOWANCE_TEXT[write.allowance]}</span>
             <span>{time(write.at)}</span>
+            {write.model && <ModelName model={write.model} />}
           </p>
           {!write.ok && write.error && (
             <p className="text-destructive m-0 mt-1 text-xs break-words">Failed: {write.error}</p>

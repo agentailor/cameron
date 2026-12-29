@@ -1,6 +1,6 @@
 import { z } from "@/lib/api/openapi/zod";
 import { registry } from "@/lib/api/openapi/registry";
-import { ErrorResponse } from "@/lib/api/openapi/common";
+import { ErrorResponse, ModelMark } from "@/lib/api/openapi/common";
 import { HistoryMessage } from "@/app/api/agent/history/[threadId]/schema";
 import { TaskRunResponse } from "../../schema";
 import { RunWriteResponse } from "./writes/[writeId]/undo/schema";
@@ -19,6 +19,9 @@ export const TaskRunDetailResponse = z
           "Tools this run may use without asking: fixed when it started, plus any the owner " +
           "chose to always allow while it was paused",
       }),
+    models: z.array(ModelMark.omit({ reported: true })).openapi({
+      description: "The models it ran on, in order; empty when none was recorded",
+    }),
     alwaysAllowable: z.array(z.string()).openapi({
       description:
         "Tools a paused task run's approval cards may offer to always allow; empty otherwise",

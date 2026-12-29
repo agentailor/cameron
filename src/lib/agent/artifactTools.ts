@@ -12,6 +12,16 @@
  */
 export const ARTIFACT_TOOL_NAMES = ["render_chart"] as const;
 
+/**
+ * Tools whose result is sent from the graph's state, which carries the artifact, as soon as their
+ * step completes. For an artifact worth showing but not worth holding a result until the run ends.
+ */
+export const RESULT_FROM_STATE_TOOL_NAMES = ["read_document"] as const;
+
+export function resultFromState(name: string): boolean {
+  return (RESULT_FROM_STATE_TOOL_NAMES as readonly string[]).includes(name);
+}
+
 export function producesArtifact(name: string): boolean {
   return (ARTIFACT_TOOL_NAMES as readonly string[]).includes(name);
 }

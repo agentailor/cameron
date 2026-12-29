@@ -238,7 +238,7 @@ one cursor; the page loads 30 and **Show older** asks for the next (`useInfinite
   words (`describeWrite`) with the amount beside it when the result honestly has one (a logged
   expense's own `amount` and `currency`, never guessed), where it came from (a link to the chat or
   the run, plain words when it is gone: "a chat that was deleted") and how it was allowed ("you
-  approved", "allowed without asking", "no approval needed" for the memory tools). **Undo** shows
+  approved", "allowed without asking", "no approval needed" for the memory tools), and the model that asked for it when known. **Undo** shows
   where the closed catalog has one; an undone entry stays, struck through and muted, marked
   "undone by you". **Remove** asks first ("only removes the record, not what Cameron wrote", and
   that it can't be undone from here when an undo was still open), then deletes the record and
@@ -287,12 +287,12 @@ status, then a main column and an aside (one column below `lg`).
   and read-only (the chat's `MessageList`, without approval callbacks, not auto-scrolling).
 - **Written by this run** (`RunWrites.tsx`), between the waiting bar and the transcript: one row
   per recorded write, MCP calls included: what it did in plain words (`describeWrite`), the tool,
-  "ran without asking" or "approved by you", and the time. A write with an undo has an **Undo**
+  "ran without asking" or "approved by you", the time and the model that asked. A write with an undo has an **Undo**
   button (a plain bordered button, not amber: it is not an approval); an undone one is struck
   through and tagged `undone` (a pill); a refusal shows under its row. Arguments and result sit behind
   "details".
 - **Aside**: the run's facts (trigger, when it was scheduled or asked for, started, finished,
-  attempts, the task's description) and **Ran without asking**, the run's fixed grants. A finished
+  attempts, the models it ran on, the task's description) and **Ran without asking**, the run's fixed grants. A finished
   run with a thread has **Delete transcript**, which asks inline before deleting.
 - **Waiting for you** reuses the chat's cards: `ToolActivityGroupCard` for the gated calls (one
   decision per call, `change` to undo), `ElicitationCard` for a server's question and

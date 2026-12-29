@@ -3,6 +3,7 @@ import { ToolMessage } from "@langchain/core/messages";
 import { ANNOUNCED_TOOL_NAMES, pausesFor, requiresApproval } from "./gatedTools";
 import { createdTransactionsOf } from "@/lib/tasks/undo";
 import { recordedAnswer, uncheckedAnswer, undoneAnswer, writeKeyOf } from "./writeGuard";
+import { modelOfCall } from "./modelMark";
 import type { Memory } from "@/types/memory";
 import type {
   MemorySnapshot,
@@ -139,6 +140,7 @@ export function writeRecorderMiddleware(options: WriteRecorderOptions) {
           tool: name,
           args: args ?? {},
           result: payload,
+          model: modelOfCall(request.state?.messages, id),
         };
         if (memory) {
           const recorded = await memoryRecord(name, payload, previous, options);

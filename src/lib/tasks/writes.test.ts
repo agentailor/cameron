@@ -19,6 +19,7 @@ const write = (over: Partial<WriteRecord> = {}): WriteRecord => ({
   result: { ok: true, id: "txn-1", note: "Coffee", amount: 4.5, currency: "EUR", type: "expense" },
   targets: [target],
   before: null,
+  model: null,
   createdAt: new Date("2026-11-29T10:00:00Z"),
   undoneAt: null,
   ...over,

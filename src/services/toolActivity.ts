@@ -3,6 +3,8 @@ import type { PendingElicitation } from "@/lib/mcp/elicitation";
 import type { PendingQuestion } from "@/lib/questions/ownerQuestion";
 import type { ReleaseChange } from "@/lib/agent/release";
 import { requiresApproval } from "@/lib/agent/gatedTools";
+import { isNewMark, sameModel } from "@/lib/agent/modelMark";
+import type { ModelMark } from "@/types/model";
 import { linkPreviews } from "./editPreview";
 import { linkDocumentReadings } from "./documentPreview";
 import {
@@ -61,7 +63,15 @@ export interface PlainMessageItem {
   message: MessageResponse;
 }
 
-export type ThreadItem = ToolActivityGroup | PlainMessageItem;
+/** The replies after this came from another model than the ones before. */
+export interface ModelChangeItem {
+  kind: "modelChange";
+  id: string;
+  from: ModelMark;
+  to: ModelMark;
+}
+
+export type ThreadItem = ToolActivityGroup | PlainMessageItem | ModelChangeItem;
 
 /**
  * Fold a repeated message's fields into the one already kept. Only additive fields are copied —
@@ -84,6 +94,7 @@ function mergeInto(target: MessageResponse, extra: MessageResponse): void {
   if (Array.isArray(from.pendingQuestions) && from.pendingQuestions.length > 0) {
     into.pendingQuestions = from.pendingQuestions;
   }
+  if (from.model) into.model = from.model;
   if (typeof from.content === "string" && from.content.trim() !== "" && !into.content) {
     into.content = from.content;
   }
@@ -168,6 +179,7 @@ export function buildThreadItems(
 
   const items: ThreadItem[] = [];
   let openGroup: ToolActivityGroup | null = null;
+  let model: ModelMark | null = null;
 
   const pushActivity = (activity: ToolActivity, groupId: string) => {
     if (!openGroup) {
@@ -201,6 +213,21 @@ export function buildThreadItems(
 
     if (message.type === "ai") {
       const toolCalls = getToolCalls(message);
+
+      const mark = (message.data as AIMessageData).model;
+      if (mark && isNewMark(model, mark)) {
+        // A first reported name is news to Cameron, not a change.
+        if (model && (!sameModel(model, mark) || model.reported)) {
+          openGroup = null;
+          items.push({
+            kind: "modelChange",
+            id: `model-${message.data?.id || index}`,
+            from: model,
+            to: mark,
+          });
+        }
+        model = mark;
+      }
 
       if (hasVisibleText(message)) {
         // Text ends any open run: the agent said something between the calls.

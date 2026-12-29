@@ -44,7 +44,10 @@ vi.mock("@/lib/repositories/channelSettingRepository", () => ({ get: h.getSettin
 vi.mock("@/lib/config/timezone", () => ({
   ownerTimezone: async () => ({ timezone: "Europe/Paris", isSet: true }),
 }));
-vi.mock("@/lib/tasks/scheduler", () => ({ grantsForRun: h.grantsForRun }));
+vi.mock("@/lib/tasks/scheduler", () => ({
+  grantsForRun: h.grantsForRun,
+  recordRunModel: vi.fn(),
+}));
 vi.mock("@/lib/storage/upload", () => ({ uploadFile: h.uploadFile }));
 vi.mock("@/lib/agent", () => ({ ensureAgent: h.ensureAgent }));
 vi.mock("@/services/agentService", () => ({ recordRunError: h.recordRunError }));
