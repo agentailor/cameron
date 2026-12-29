@@ -21,7 +21,8 @@ export interface CreateTransactionInput {
 
 export interface TransactionFilters {
   from?: Date | string; // occurredAt >= from
-  to?: Date | string; // occurredAt <= to
+  /** occurredAt <= to; a date-only string covers that whole UTC day. */
+  to?: Date | string;
   type?: TransactionType;
   account?: Account;
   categoryId?: string;
