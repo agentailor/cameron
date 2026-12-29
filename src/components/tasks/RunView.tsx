@@ -44,6 +44,7 @@ import { PageBar, Panel, RUN_STATUS, Status, monoLabel, panelBlock } from "@/com
 import { WaitingHeading, decisionButton } from "@/components/ui/approvalCard";
 import { RunWrites } from "./RunWrites";
 import { toWireDecision } from "@/lib/agent/denyReason";
+import { modelNames } from "@/lib/agent/modelMark";
 
 /**
  * One task run: its report, what it waits on, and its transcript folded. A paused run is resumed
@@ -487,7 +488,7 @@ export function RunView({ runId }: { runId: string }) {
                     ? ([
                         [
                           data.models.length > 1 ? "Models" : "Model",
-                          data.models.map((m) => m.model).join(", then "),
+                          modelNames(data.models).join(", then "),
                         ],
                       ] as [string, string][])
                     : []),

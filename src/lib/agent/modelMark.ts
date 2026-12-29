@@ -25,6 +25,15 @@ export function modelMarkOf(kwargs: unknown): ModelMark | null {
 export const sameModel = (a: ModelRef, b: ModelRef) =>
   a.provider === b.provider && a.model === b.model;
 
+/** Names for models shown together: the model alone, with its provider where two share a name. */
+export function modelNames(models: readonly ModelRef[]): string[] {
+  return models.map((m) =>
+    models.some((o) => o.model === m.model && o.provider !== m.provider)
+      ? `${m.provider}: ${m.model}`
+      : m.model,
+  );
+}
+
 /** Whether `next` says something `last` didn't. A missing reported name says nothing. */
 export function isNewMark(last: ModelMark | null, next: ModelMark): boolean {
   if (!last || !sameModel(last, next)) return true;

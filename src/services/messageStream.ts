@@ -80,7 +80,8 @@ export function streamMessages(
 
   let unsentModel = opts.model;
   const push = (msg: MessageResponse) => {
-    if (msg.type === "ai" && unsentModel) {
+    // A server question's marker is an `ai` chunk too, but the model hasn't written anything by it.
+    if (msg.type === "ai" && unsentModel && !("pendingElicitations" in msg.data)) {
       const { provider, model } = unsentModel;
       msg = { ...msg, data: { ...msg.data, model: { provider, model } } as AIMessageData };
       unsentModel = undefined;

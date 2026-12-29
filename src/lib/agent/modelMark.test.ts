@@ -5,7 +5,7 @@ import type { ChatResult } from "@langchain/core/outputs";
 import { MemorySaver } from "@langchain/langgraph";
 import { createAgent } from "langchain";
 import { invalidToolCallMiddleware } from "./invalidToolCalls";
-import { MODEL_MARK_KEY, isNewMark, modelMarkOf, modelOfCall } from "./modelMark";
+import { MODEL_MARK_KEY, isNewMark, modelMarkOf, modelNames, modelOfCall } from "./modelMark";
 import { modelMarkMiddleware } from "./modelMarkMiddleware";
 
 class Scripted extends BaseChatModel {
@@ -109,6 +109,13 @@ describe("reading marks", () => {
     expect(modelMarkOf({ [MODEL_MARK_KEY]: { model: "a" } })).toBeNull();
     expect(modelMarkOf({ [MODEL_MARK_KEY]: "a" })).toBeNull();
     expect(modelMarkOf(undefined)).toBeNull();
+  });
+
+  it("names the provider only where two share a model name", () => {
+    const direct = { provider: "openai", model: "x" };
+    const routed = { provider: "openai-compatible", model: "x" };
+    expect(modelNames([direct, routed, A])).toEqual(["openai: x", "openai-compatible: x", "a"]);
+    expect(modelNames([direct, A, direct])).toEqual(["x", "a", "x"]);
   });
 
   it("tells one name on two providers apart", () => {

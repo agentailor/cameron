@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ToolMessage } from "@langchain/core/messages";
 import { streamMessages, type AgentRun } from "./messageStream";
 import type { MessageResponse, ToolCall } from "@/types/message";
+import type { PendingElicitation } from "@/lib/mcp/elicitation";
 
 /**
  * Contract tests for the SSE chunk ordering. See docs/TESTING.md.
@@ -518,6 +519,24 @@ describe("streamMessages model", () => {
       undefined,
       undefined,
     ]);
+  });
+});
+
+describe("streamMessages model on a question", () => {
+  it("doesn't name the model on a server question it hasn't replied to", async () => {
+    const run: AgentRun = {
+      messages: fromArray([]),
+      toolCalls: fromArray([]),
+      values: fromArray([]),
+      output: Promise.resolve({ messages: [] }),
+    };
+    const asked = [{ interruptId: "i1" }] as unknown as PendingElicitation[];
+    const out: MessageResponse[] = [];
+    const opts = { model: { provider: "google", model: "b" }, readElicitations: async () => asked };
+    for await (const chunk of streamMessages(run, opts)) out.push(chunk);
+    expect(out).toHaveLength(1);
+    expect(out[0].data).toMatchObject({ pendingElicitations: asked });
+    expect(out[0].data).not.toHaveProperty("model");
   });
 });
 
