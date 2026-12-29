@@ -31,6 +31,7 @@ export const cases: EvalCase[] = [
     ),
     config: { currency: FIXTURE.ledgerCurrency, timezone: "Europe/Paris" },
     // A task run's agent, as in the app; nothing here should need asking.
+    runsAs: "task",
     questions: { label: "decline", answer: () => ({ action: "decline" }) },
     graders: [statesAmount(FIXTURE.diningJuly2026)],
     runs: RUN_POLICY.single,

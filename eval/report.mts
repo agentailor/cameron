@@ -75,6 +75,8 @@ export interface ReportFile {
      * invalidates comparison with older reports the same way a fixture change would.
      */
     simulator?: { provider: string; model: string };
+    /** `EVAL_ASK_OWNER`, when set: a baseline without the tool isn't comparable to a run with it. */
+    askOwner?: string;
     passed: number;
     graded: number;
     skipped: number;
@@ -105,6 +107,7 @@ export function buildReport(
     model: string;
     fast: boolean;
     simulator?: { provider: string; model: string };
+    askOwner?: string;
   },
 ): ReportFile {
   const cases: ReportCase[] = outcomes.map((o) => ({
@@ -158,6 +161,7 @@ export function buildReport(
       model: meta.model,
       mode: meta.fast ? "fast" : "repeats",
       ...(meta.simulator ? { simulator: meta.simulator } : {}),
+      ...(meta.askOwner ? { askOwner: meta.askOwner } : {}),
       passed: cases.filter((c) => c.passed && !c.skipped && !c.inconclusive).length,
       graded,
       skipped,

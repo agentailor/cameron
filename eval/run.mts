@@ -1,4 +1,5 @@
 import {
+  ASK_OWNER,
   DATABASE,
   FAST_MODE,
   FORCED_RUNS,
@@ -52,6 +53,14 @@ interface CaseOutcome {
   inconclusive?: boolean;
   /** Per-run grader results, for printing failures. */
   perRun: { results: GradeResult[]; capture: RunCapture }[];
+}
+
+/** The tools the app offers by what is running: chat, a task run or an email run. */
+function surfaceTools(testCase: EvalCase): { askOwner?: boolean; ownerTasks?: boolean } {
+  const surface = testCase.runsAs ?? "chat";
+  if (surface === "task") return { askOwner: true };
+  if (surface === "email") return {};
+  return { ownerTasks: true, askOwner: ASK_OWNER ? ASK_OWNER === "on" : testCase.askOwner };
 }
 
 // `-v` prints per-run timing and the tool trajectory as it goes.
@@ -120,6 +129,7 @@ async function main() {
 
   console.log(bold(`\nCameron evals — ${selected.length} case(s)`));
   console.log(dim(`  model: ${MODEL.provider} / ${MODEL.name}${FAST_MODE ? "  [fast mode]" : ""}`));
+  if (ASK_OWNER) console.log(dim(`  ask_owner in chat: forced ${ASK_OWNER}`));
 
   const db = await prepareDatabase();
   console.log(dim(`  db: ${db.name} (sandbox, wiped)`));
@@ -193,8 +203,7 @@ async function main() {
             ...(testCase.contextClearing
               ? { contextClearingForEval: testCase.contextClearing }
               : {}),
-            // A task run's agent, as the app builds it for task runs only.
-            ...(testCase.questions ? { askOwner: true } : { ownerTasks: true }),
+            ...surfaceTools(testCase),
             ...(testCase.mcp
               ? { mcpForEval: { servers: mockServers, resolveTool: mockResolveTool } }
               : {}),
@@ -307,6 +316,7 @@ async function main() {
       provider: MODEL.provider,
       model: MODEL.name,
       fast: FAST_MODE,
+      askOwner: ASK_OWNER,
       // Recorded only when it actually shaped the run. A report whose inputs came from an
       // unrecorded model is not reproducible.
       simulator: selected.some((c) => c.user)

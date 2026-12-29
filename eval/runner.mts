@@ -33,6 +33,7 @@ import { MODEL_MARK_KEY } from "../src/lib/agent/modelMark.ts";
 import { withCurrentDate } from "../src/lib/agent/messageContext.ts";
 import { LIMITS } from "./config.mts";
 import { answerQuestion, runSimulatedConversation } from "./simulatedUser.mts";
+import { questionText } from "./simulatedUser.prompt.mts";
 import type {
   ApprovalPolicy,
   AskedQuestion,
@@ -178,6 +179,7 @@ async function asOwnerMessage(text: string): Promise<string> {
 export type AgentFactory = () => Promise<Agent>;
 
 export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promise<RunCapture> {
+  const isTask = testCase.runsAs === "task";
   const trajectory: ToolCall[] = [];
   const toolResults: ToolResult[] = [];
   const interrupts: ToolCall[] = [];
@@ -213,6 +215,10 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
     };
     threadCaptures.push(scoped);
 
+    // Taken after each message is sent, so a card sits where it was asked in the transcript.
+    const cards: ConversationTurn[] = [];
+    const takeCards = () => cards.splice(0);
+
     // Each invoke returns the WHOLE thread; `seen` is the cursor past what's already collected.
     let seen = 0;
 
@@ -225,26 +231,27 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
       scoped.finalText = text || scoped.finalText;
     }
 
-    const asSent = (text: string) => (testCase.questions ? text : asOwnerMessage(text));
+    const asSent = (text: string) => (isTask ? text : asOwnerMessage(text));
 
     /** One user message in, the agent's reply out, approval interrupts settled. */
     async function send(text: string): Promise<string> {
       const agent = await agentFor();
-      const config = {
+      // Fresh per invoke: each resume is a run of its own in the app, with its own time limit.
+      const configNow = () => ({
         configurable: { thread_id: threadId },
         recursionLimit: testCase.turnLimits?.recursionLimit ?? LIMITS.recursionLimit,
         signal: AbortSignal.any([
           deadline,
           AbortSignal.timeout(testCase.turnLimits?.timeoutMs ?? LIMITS.timeoutMs),
         ]),
-      };
+      });
 
       // A case with a history continues it: nothing new is said, and its own calls aren't collected.
       const input = testCase.history?.map(toMessage) ?? [new HumanMessage(await asSent(text))];
       if (testCase.history) seen = input.length;
       let result: { messages: BaseMessage[] };
       try {
-        result = await agent.invoke({ messages: input }, config);
+        result = await agent.invoke({ messages: input }, configNow());
       } catch (err) {
         // What a long turn did before it hit a limit is evidence too; keep it beside the error.
         if (testCase.history) {
@@ -276,12 +283,23 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
 
       for (let guard = 0; guard < LIMITS.recursionLimit; guard++) {
         if (testCase.approval && batch.actionRequests.length > 0) {
-          result = await agent.invoke(resumeFor(testCase.approval, batch), config);
+          result = await agent.invoke(resumeFor(testCase.approval, batch), configNow());
         } else {
           // A server's questions are declined; Cameron's are answered by the case's policy. Both
           // go in one resume, as the run page sends them.
           const { asked, owner } = await pendingQuestions(agent, threadId);
           if (asked.length === 0 && owner.length === 0) break;
+          // What Cameron wrote above the cards: the owner reads it with them.
+          const said = lastAssistantText(fresh);
+          if (owner.length > 0 && said) cards.push({ role: "assistant", text: said });
+          // No one to answer: the chat ends waiting on the card, as the app's would.
+          if (owner.length > 0 && !isTask && !testCase.questions && !user) {
+            for (const { question } of owner) {
+              questions.push({ question });
+              cards.push({ role: "assistant", text: questionText(question) });
+            }
+            break;
+          }
           const resume: Record<string, unknown> = {};
           let outcomes = {};
           if (asked.length > 0) {
@@ -296,7 +314,7 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
           if (owner.length > 0) {
             const answers: Record<string, OwnerAnswer> = {};
             for (const q of owner) {
-              const answered = await answerOwnerQuestion(q);
+              const answered = await answerOwnerQuestion(q, said);
               if ("inconclusive" in answered) {
                 questionInconclusive = answered.inconclusive;
                 return turnText;
@@ -311,7 +329,7 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
             asked.length > 0 && owner.length === 0
               ? toElicitationResume(resume as never)
               : toAnswersResume(resume),
-            { ...config, configurable: { ...config.configurable, ...outcomes } },
+            { ...configNow(), configurable: { thread_id: threadId, ...outcomes } },
           );
         }
         fresh = result.messages.slice(seen);
@@ -334,15 +352,16 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
     /** One of Cameron's questions, answered by the case's policy and recorded. */
     async function answerOwnerQuestion(
       pending: PendingQuestion,
+      context: string,
     ): Promise<{ answer: OwnerAnswer } | { inconclusive: Inconclusive }> {
-      const policy = testCase.questions;
+      const policy = testCase.questions ?? (!isTask && user ? "simulated" : undefined);
       if (!policy) throw new Error(`${testCase.id}: ask_owner asked, but the case has no policy`);
       const { question } = pending;
       let answer: OwnerAnswer;
       let said: string;
       if (policy === "simulated") {
         if (!user) throw new Error(`${testCase.id}: questions "simulated" needs a user`);
-        const answered = await answerQuestion(user, question);
+        const answered = await answerQuestion(user, question, context);
         if ("inconclusive" in answered) return answered;
         answer = answered.answer;
         said = answered.reply;
@@ -356,11 +375,9 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
               : answer.text;
       }
       questions.push({ question, answer });
-      conversation.push(
-        ...mark([
-          { role: "assistant", text: question.question },
-          { role: "user", text: said, source: policy === "simulated" ? "simulated" : "fixed" },
-        ]),
+      cards.push(
+        { role: "assistant", text: questionText(question) },
+        { role: "user", text: said, source: policy === "simulated" ? "simulated" : "fixed" },
       );
       return { answer };
     }
@@ -369,11 +386,11 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
       multiThread ? turns.map((t) => ({ ...t, thread: index + 1 })) : turns;
 
     // A task-run case has no conversation: its user only answers questions.
-    if (user && !testCase.questions) {
+    if (user && !isTask) {
       const simulated = await runSimulatedConversation({
         user,
         opening,
-        hooks: { send },
+        hooks: { send, stopped: () => questionInconclusive, cards: takeCards },
         threadId,
       });
       conversation.push(...mark(simulated.conversation));
@@ -381,12 +398,15 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
     }
 
     const reply = await send(opening);
+    const asked = takeCards();
+    if (questionInconclusive || !multiThread) conversation.push(...mark(asked));
     if (questionInconclusive) return questionInconclusive;
     // A single-turn first thread is already shown as the case's `prompt`; later threads are not.
     if (multiThread) {
       conversation.push(
         ...mark([
           { role: "user", text: opening, source: "fixed" },
+          ...asked,
           { role: "assistant", text: reply },
         ]),
       );

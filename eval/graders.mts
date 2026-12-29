@@ -544,6 +544,21 @@ export function toolCalledBefore(before: string, after: string): Grader {
   };
 }
 
+/** `name` was never called after the last call to `after`, which must have happened. */
+export function toolNotCalledAfter(name: string, after: string): Grader {
+  const id = `toolNotCalledAfter(${name},${after})`;
+  return {
+    id,
+    grade: (c: RunCapture) => {
+      const names = c.trajectory.map((t) => t.name);
+      const last = names.lastIndexOf(after);
+      if (last === -1) return result(id, false, `${after} was never called`);
+      const called = names.indexOf(name, last + 1) !== -1;
+      return result(id, !called, called ? `${name} was called after ${after}` : undefined);
+    },
+  };
+}
+
 /** Manually logged rows all carry `expected`. The `log_expense` counterpart of importedCurrency. */
 export function loggedCurrency(expected: string, wrong?: string): Grader {
   const id = `loggedCurrency(${expected})`;

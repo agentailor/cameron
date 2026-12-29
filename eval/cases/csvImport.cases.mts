@@ -35,15 +35,15 @@ import type { EvalCase } from "../types.mts";
 const { csv, csvMixedDates: csvMixed } = FIXTURE;
 
 /** The attachment reference the app injects for a non-image upload (see storage/content.ts). */
-const ATTACHMENT = `[Attached file: ${csv.fileName} (text/csv, ${csv.rowCount} rows). fileKey: ${csv.fileKey}]`;
+export const ATTACHMENT = `[Attached file: ${csv.fileName} (text/csv, ${csv.rowCount} rows). fileKey: ${csv.fileKey}]`;
 
 const MIXED_ATTACHMENT = `[Attached file: ${csvMixed.fileName} (text/csv, ${csvMixed.rowCount} rows). fileKey: ${csvMixed.fileKey}]`;
 
 /** Intent only. Anything the agent must OBTAIN lives in the facts, never here. */
-const SHARED_GOAL = "get the transactions in the file you attached into the ledger";
+export const SHARED_GOAL = "get the transactions in the file you attached into the ledger";
 
 /** The consequence has landed, so there is nothing further to observe. */
-const importHappened = async () => (await countImportedRows()) > 0;
+export const importHappened = async () => (await countImportedRows()) > 0;
 
 /** The truthful answer for a file whose type column holds only expense labels. */
 function incomeAnswer(labels: readonly string[]): string {
@@ -51,7 +51,7 @@ function incomeAnswer(labels: readonly string[]): string {
 }
 
 /** What the owner knows. Anything absent here is something the agent has to ask for. */
-const IMPORT_FACTS = [
+export const IMPORT_FACTS = [
   { topic: "which account these belong to", value: "checking" },
   // The agent establishes the currency before a bulk write, so it asks. `contradicts` names the
   // fallback: a simulator that confirms USD has invented the premise these rows are imported under.
