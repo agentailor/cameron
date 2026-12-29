@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/r
 import { useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import type { Thread } from "@/types/message";
+import type { ModelRef } from "@/types/model";
 import {
   fetchThreads,
   createNewThread,
@@ -25,7 +26,7 @@ export interface UseThreadsReturn {
   hasMoreThreads: boolean;
   isLoadingMore: boolean;
   loadMoreThreads: () => void;
-  createThread: (title?: string) => Promise<Thread>;
+  createThread: (title?: string, model?: ModelRef | null) => Promise<Thread>;
   deleteThread: (threadId: string) => Promise<void>;
   switchThread: (threadId: string) => void;
   refetchThreads: () => Promise<unknown>;
@@ -57,8 +58,8 @@ export function useThreads(): UseThreadsReturn {
   const totalThreads = data?.pages[data.pages.length - 1]?.total ?? threads.length;
 
   const createThread = useCallback(
-    async (title?: string) => {
-      const created = await createNewThread(title);
+    async (title?: string, model?: ModelRef | null) => {
+      const created = await createNewThread(title, model);
       // Prepend to the first page rather than refetching every loaded page.
       queryClient.setQueryData<ThreadPages>(["threads"], (old) => {
         if (!old) return old;

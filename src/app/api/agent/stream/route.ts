@@ -24,8 +24,6 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const userContent = searchParams.get("content") || "";
   const threadId = searchParams.get("threadId") || "unknown";
-  const model = searchParams.get("model") || undefined;
-  const provider = searchParams.get("provider") || undefined;
   const decisionsParam = searchParams.get("decisions");
   const toolsParam = searchParams.get("tools") || "";
   const attachmentsParam = searchParams.get("attachments") || "";
@@ -125,8 +123,6 @@ export async function GET(req: NextRequest) {
             threadId,
             userText: userContent,
             opts: {
-              model,
-              provider,
               tools,
               decisions,
               alwaysAllow,

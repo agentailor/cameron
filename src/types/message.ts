@@ -27,8 +27,6 @@ export interface FileAttachment {
 export type { ApprovalDecision, DecisionInput };
 
 export interface MessageOptions {
-  model?: string;
-  provider?: string;
   tools?: string[];
   /** Resume a paused batch: one decision per pending tool call, keyed by call id. */
   decisions?: Record<string, DecisionInput>;

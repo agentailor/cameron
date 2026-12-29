@@ -89,7 +89,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
     modelName = cfg.model;
     baseUrl = cfg.baseUrl ?? null;
   } else {
-    stored = await readModelSettings();
+    stored = cfg?.modelSettings ?? (await readModelSettings());
     if (!stored) throw new ModelNotConfiguredError();
     provider = stored.provider;
     modelName = stored.model;

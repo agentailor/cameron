@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Thread } from "@/types/message";
 import type { ThreadRecord } from "@/types/mcp";
 import * as threadRepo from "@/lib/repositories/threadRepository";
+import { ModelSettingsError, checkChatModel } from "@/lib/agent/modelSettings";
 import { deleteThreadCheckpoints } from "@/lib/agent/memory";
 import { fileKeysOfThread, releaseFiles } from "@/lib/storage/fileCleanup";
 import { UpdateThreadBody, DeleteThreadBody, ListThreadsQuery, CreateThreadBody } from "./schema";
@@ -61,12 +62,20 @@ export async function POST(req: NextRequest) {
   const raw = await req.json().catch(() => ({}));
   const parsed = CreateThreadBody.safeParse(raw ?? {});
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid title" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid title or model" }, { status: 400 });
   }
-  const created = await threadRepo.create({
-    title: parsed.data.title?.trim() || DEFAULT_THREAD_TITLE,
-  });
-  return NextResponse.json(toWire(created), { status: 201 });
+  try {
+    const created = await threadRepo.create({
+      title: parsed.data.title?.trim() || DEFAULT_THREAD_TITLE,
+      model: parsed.data.model ? await checkChatModel(parsed.data.model) : null,
+    });
+    return NextResponse.json(toWire(created), { status: 201 });
+  } catch (error) {
+    if (error instanceof ModelSettingsError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    throw error;
+  }
 }
 
 export async function PATCH(req: NextRequest) {

@@ -157,6 +157,23 @@ providers cache that repeated start on their own; Claude does it only when the r
 To check it, compare the cached tokens on the provider's dashboard, or the `cache_read` and
 `cache_creation` attributes in a trace ([OBSERVABILITY.md](OBSERVABILITY.md)).
 
+#### The default model, and a chat's own
+
+The model on `/settings/model` is the default: new chats, tasks and emails use it. The owner can give one
+chat another (`thread.model_provider`, `model_name`, migration `0032`; `ModelPicker` on the message box,
+`/api/agent/threads/{id}/model`).
+
+- **A chat follows the default until the owner picks one for it.** Nothing pins a model on its own: old
+  chats would stay on a default that was retired or too expensive. So a new default also moves every
+  chat that follows it.
+- **`readThreadModelSettings(threadId)` is what a chat runs on**, and what a failed message names the key
+  of. The document reader falls back to it too. It is read from the thread, never from the request.
+- **One OpenAI-compatible endpoint.** A chat can use another model there, not another endpoint: they
+  share one key, which would be sent to it.
+- **Runs use the default**, a resumed one included. A run's thread has no model of its own and the route
+  refuses to set one.
+- A change applies from the next message, or when a paused call is approved.
+
 #### Which model wrote what
 
 The owner can change the model at any time, so Cameron records which one did what.

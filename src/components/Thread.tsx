@@ -8,9 +8,11 @@ import { ScrollArea } from "./ui/scroll-area";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ElicitationCallbacks, MessageOptions, ToolApprovalCallbacks } from "@/types/message";
 import { useModelSettings } from "@/hooks/useModelSettings";
+import { ChatModelContext, threadModelKey } from "@/hooks/useChatModel";
+import type { ModelRef } from "@/types/model";
 import { NotConfiguredNotice } from "./NotConfiguredNotice";
 import { deriveThreadTitle } from "@/lib/format/threadTitle";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { alwaysAllowable as alwaysAllowableTools } from "@/lib/tasks/grantsView";
 import { CHAT_GRANTS_QUERY_KEY, fetchChatGrants } from "@/services/chatGrantsService";
 import { ChatHero, type SendMessage } from "./home/ChatHero";
@@ -100,6 +102,12 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
     [answerElicitation, elicitationAnswers, elicitations, isSending, isRunningElsewhere],
   );
   const { createThread } = useThreads();
+  const queryClient = useQueryClient();
+  const [pendingModel, setPendingModel] = useState<ModelRef | null>(null);
+  const modelScope = useMemo(
+    () => ({ threadId: activeId, pending: pendingModel, setPending: setPendingModel }),
+    [activeId, pendingModel],
+  );
   const { settings } = useModelSettings();
   const isConfigured = settings?.configured ?? true;
   // Guards against a double-send racing two thread creations before the URL has been adopted.
@@ -133,7 +141,12 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
         message,
         opts?.attachments?.map((file) => file.name),
       );
-      creatingRef.current = createThread(title).then((t) => t.id);
+      creatingRef.current = createThread(title, pendingModel).then((t) => {
+        queryClient.setQueryData(threadModelKey(t.id), pendingModel);
+        return t.id;
+      });
+      // A failed attempt isn't reused: the next send tries again.
+      creatingRef.current.catch(() => (creatingRef.current = null));
     }
     const newId = await creatingRef.current;
 
@@ -141,6 +154,7 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
     // down the EventSource mid-stream.
     window.history.replaceState(null, "", `/thread/${newId}`);
     setActiveId(newId);
+    setPendingModel(null);
 
     await sendOrKeep(newId, message, { ...opts, targetThreadId: newId });
   };
@@ -157,55 +171,57 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
   }
 
   return (
-    <div className="absolute inset-0 flex flex-col">
-      {/* An empty chat with something to say about it still needs the status line. */}
-      {messages.length > 0 || isRunningElsewhere || notice ? (
-        <>
-          <div className="min-h-0 flex-1">
-            {/* Radix renders its viewport as `display: table; min-width: 100%`, and a table sizes
+    <ChatModelContext.Provider value={modelScope}>
+      <div className="absolute inset-0 flex flex-col">
+        {/* An empty chat with something to say about it still needs the status line. */}
+        {messages.length > 0 || isRunningElsewhere || notice ? (
+          <>
+            <div className="min-h-0 flex-1">
+              {/* Radix renders its viewport as `display: table; min-width: 100%`, and a table sizes
                 to its widest content — so a wide tool payload stretches the whole thread column
                 instead of scrolling inside its own box. Forcing the inner table to `block` keeps
                 the column at the viewport width. */}
-            <ScrollArea className="h-full [&>[data-slot=scroll-area-viewport]>div]:block!">
-              <div className="min-w-0 space-y-4 px-4 py-4">
-                <MessageList
-                  messages={messages}
-                  approvalCallbacks={approvalCallbacks}
-                  elicitationCallbacks={elicitationCallbacks}
-                  elicitations={elicitations}
-                  isSending={isSending || isRunningElsewhere}
-                />
-              </div>
-            </ScrollArea>
-          </div>
-          <div className="shrink-0">
-            <div className="w-full p-4 pb-6">
-              <div className="mx-auto max-w-3xl">
-                <ChatStatus running={isRunningElsewhere} notice={notice} />
-                {isConfigured ? (
-                  <MessageInput
-                    onSendMessage={handleSendMessage}
-                    isLoading={isSending || isRunningElsewhere}
-                    unsent={unsent?.threadId === activeId ? unsent : null}
-                    draftKey={draftKey}
+              <ScrollArea className="h-full [&>[data-slot=scroll-area-viewport]>div]:block!">
+                <div className="min-w-0 space-y-4 px-4 py-4">
+                  <MessageList
+                    messages={messages}
+                    approvalCallbacks={approvalCallbacks}
+                    elicitationCallbacks={elicitationCallbacks}
+                    elicitations={elicitations}
+                    isSending={isSending || isRunningElsewhere}
                   />
-                ) : (
-                  <NotConfiguredNotice />
-                )}
+                </div>
+              </ScrollArea>
+            </div>
+            <div className="shrink-0">
+              <div className="w-full p-4 pb-6">
+                <div className="mx-auto max-w-3xl">
+                  <ChatStatus running={isRunningElsewhere} notice={notice} />
+                  {isConfigured ? (
+                    <MessageInput
+                      onSendMessage={handleSendMessage}
+                      isLoading={isSending || isRunningElsewhere}
+                      unsent={unsent?.threadId === activeId ? unsent : null}
+                      draftKey={draftKey}
+                    />
+                  ) : (
+                    <NotConfiguredNotice />
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        </>
-      ) : renderEmpty ? (
-        renderEmpty({ onSend: handleSendMessage, isSending, isConfigured, draftKey })
-      ) : (
-        <ChatHero
-          onSend={handleSendMessage}
-          isSending={isSending}
-          isConfigured={isConfigured}
-          draftKey={draftKey}
-        />
-      )}
-    </div>
+          </>
+        ) : renderEmpty ? (
+          renderEmpty({ onSend: handleSendMessage, isSending, isConfigured, draftKey })
+        ) : (
+          <ChatHero
+            onSend={handleSendMessage}
+            isSending={isSending}
+            isConfigured={isConfigured}
+            draftKey={draftKey}
+          />
+        )}
+      </div>
+    </ChatModelContext.Provider>
   );
 };

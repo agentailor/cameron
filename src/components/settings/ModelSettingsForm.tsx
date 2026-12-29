@@ -131,7 +131,7 @@ export const ModelSettingsForm = () => {
         <div className="border-term-green/40 bg-term-green/10 flex items-center gap-2 rounded-md border px-3 py-2">
           <Check className="text-term-green h-4 w-4 shrink-0" />
           <p className="text-foreground text-sm font-medium">
-            Settings saved — Cameron now uses {model}.
+            Settings saved — {model} is now the default. A chat with its own model keeps it.
           </p>
         </div>
       )}

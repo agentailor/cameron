@@ -162,9 +162,12 @@ adopted with `replaceState`, and the same `Thread` shows the conversation with n
   off is a footnote.
 - **The message box** is pinned at the bottom, with no example prompts (a new owner has **Get
   started** instead). Its toolbar carries the
-  **model chip** (`MessageInput`, here and in every thread): the selected model's name, or
-  "Choose a model" when none is set, linking to `/settings/model`. It is a link, not a switcher,
-  and shows nothing until the settings have loaded. The sidebar has no model row.
+  **model chip** (`ModelPicker`, here and in every thread): the model this chat uses, with "this chat"
+  when it is the chat's own, or "Choose a model" when none is set. It opens a picker (provider, model
+  name) with two ways to save: **This chat only** or **Default for all chats**, which also clears the
+  chat's own. A chat with its own can **go back to the default**. A choice made before the first
+  message is held on screen (`ChatModelContext`) and saved with the chat. It shows nothing until the
+  chat's model is known. The sidebar has no model row.
 - **The fallback** (`showsTasks`): with no paused run, no run at all and no task turned on, Home
   shows [first run](#first-run) while a step is missing, then, with no data yet, the **Get
   started** tile, otherwise today's chat hero (`ChatHero`). Tasks that exist but are all off don't

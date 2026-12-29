@@ -29,7 +29,7 @@ export const SuccessResponse = z
 export const ModelMark = z
   .object({
     provider: z.string().openapi({ example: "anthropic" }),
-    model: z.string().openapi({ description: "As set in Settings" }),
+    model: z.string().openapi({ description: "As the owner set it" }),
     reported: z
       .string()
       .optional()

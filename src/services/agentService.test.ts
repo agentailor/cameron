@@ -13,6 +13,9 @@ const h = vi.hoisted(() => ({
   getHistory: vi.fn(),
   getPendingInterrupts: vi.fn(),
   clearRunError: vi.fn(),
+  kind: vi.fn(() => "chat"),
+  setRunError: vi.fn(),
+  modelSettings: vi.fn(async (): Promise<unknown> => null),
 }));
 vi.mock("@/lib/agent", () => ({ ensureAgent: h.ensureAgent }));
 vi.mock("@/lib/agent/memory", () => ({
@@ -21,7 +24,8 @@ vi.mock("@/lib/agent/memory", () => ({
   getCheckpointRelease: async () => null,
 }));
 vi.mock("@/lib/repositories/threadRepository", () => ({
-  getById: async () => ({ id: "t" }),
+  getById: async () => ({ id: "t", kind: h.kind() }),
+  setRunError: h.setRunError,
   getRunError: async () => null,
   clearRunError: h.clearRunError,
 }));
@@ -30,9 +34,10 @@ vi.mock("@/lib/chat/chatGrants", () => ({ chatGrantedTools: async () => [] }));
 vi.mock("@/lib/config/timezone", () => ({ ownerTimezone: async () => ({ timeZone: "UTC" }) }));
 vi.mock("@/lib/storage/content", () => ({ processAttachmentsForAI: vi.fn() }));
 vi.mock("@/lib/security/approvalLog", () => ({ logApprovalDecisions: vi.fn() }));
-vi.mock("@/lib/agent/modelSettings", () => ({ readModelSettings: async () => null }));
+vi.mock("@/lib/agent/modelSettings", () => ({ readThreadModelSettings: h.modelSettings }));
 
-const { ResumeRefusedError, fetchChatState, streamResponse } = await import("./agentService");
+const { ResumeRefusedError, fetchChatState, recordRunError, streamResponse } =
+  await import("./agentService");
 const { RunTimedOutError } = await import("@/lib/agent/runErrors");
 
 const args = { amount: 12 };
@@ -79,7 +84,28 @@ describe("fetchChatState", () => {
   });
 });
 
+describe("recordRunError", () => {
+  it("sends a chat to its model button and a run to Settings", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const unknownModel = Object.assign(new Error("no such model"), { status: 404 });
+    expect((await recordRunError("t", unknownModel)).message).toContain("model button");
+    h.kind.mockReturnValueOnce("task");
+    expect((await recordRunError("t", unknownModel)).message).toContain("in Settings");
+  });
+});
+
 describe("streamResponse", () => {
+  it("runs the chat on its own model and names it to the client", async () => {
+    const modelSettings = { provider: "google", model: "own", baseUrl: null };
+    h.modelSettings.mockResolvedValue(modelSettings);
+    h.getPendingInterrupts.mockResolvedValue([]);
+    const streamEvents = vi.fn().mockRejectedValue(new Error("stop here"));
+    h.ensureAgent.mockResolvedValue({ streamEvents });
+    await expect(streamResponse({ threadId: "t", userText: "hi" })).rejects.toThrow();
+    expect(h.modelSettings).toHaveBeenCalledWith("t");
+    expect(h.ensureAgent).toHaveBeenLastCalledWith(expect.objectContaining({ modelSettings }));
+  });
+
   it("records on a new message every call of the step it replaces", async () => {
     const streamEvents = vi.fn().mockRejectedValue(new Error("stop here"));
     h.ensureAgent.mockResolvedValue({ streamEvents });

@@ -497,8 +497,8 @@ LangChain.
   (first **Review** in amber, the rest **Open**) with an amount only when `pendingAmountOf` can
   derive it from the pending expense calls' own `amount` + `currency` (income never counts), "Since you were away"
   (the latest runs, **All activity →** `/activity`), Coming up, and the message box; with no
-  run and no task on, it is the first-run steps, then the chat hero (below). The model is a chip on the composer linking to
-  `/settings/model` (no switcher, nothing in the sidebar). A run's summary there is `task_run.summary` (migration `0017_task_run_summary`), saved
+  run and no task on, it is the first-run steps, then the chat hero (below). The model is a chip on the composer that opens
+  the picker (`ModelPicker`; nothing in the sidebar). A run's summary there is `task_run.summary` (migration `0017_task_run_summary`), saved
   where the run settles, so Home reads no checkpoint.
 - **First run is Home's empty state, derived from data** (v11, `src/lib/firstRun/`,
   `GET /api/first-run`, [docs/UI.md](docs/UI.md#first-run)): no wizard route, no "onboarded" flag,
@@ -1036,9 +1036,17 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   single definition of "unconfigured".
 - **API keys stay in env and are never read for readiness.** Settings names the variable each
   provider needs and never inspects it; a bad key surfaces as a failed message, not a pre-flight
-  check. Keys and the compatible endpoint's base URL are never returned by `/api/agent/config`.
-- `buildAgent` uses an explicit `cfg.provider` + `cfg.model` when given (the eval path), else the
-  stored settings.
+  check. `/api/agent/config` never returns a key; it does return the compatible endpoint's base URL,
+  which the settings form and the model picker need. A failed chat points to the model button, a run
+  to Settings (`chat` in `describeRunError`).
+- `buildAgent` uses an explicit `cfg.provider` + `cfg.model` when given (the eval path), else
+  `cfg.modelSettings` (a chat's), else the default.
+- **A chat can have its own model** (`thread.model_provider` / `model_name`, migration `0032`,
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-default-model-and-a-chats-own)); NULL follows the
+  default, and new chats never pin one unasked. Anything about a chat's model reads
+  `readThreadModelSettings(threadId)`, not `readModelSettings()`. Compatible models share the one saved
+  endpoint: never store an endpoint per chat, it would be sent the shared key. Task and email runs
+  always use the default.
 - **Claude's prompt cache is asked for in one middleware**, `promptCaching`
   (`src/lib/agent/promptCaching.ts`, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#prompt-caching)):
   `anthropic`, and `anthropic/…` models on OpenRouter only (with `session_id` = the thread id). It
@@ -1067,8 +1075,9 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   unsafe route by hand with `-H "Sec-Fetch-Site: same-origin"`. A route the gate resumes on a GET
   must be added to `needsSameOrigin`
 - Stream endpoints use `dynamic = "force-dynamic"` and `runtime = "nodejs"`
-- Query params for streaming: `content`, `threadId`, `model`, `provider`, `decisions`
-  (deliberately NO approval-bypass param — see the approval workflow above). A task run's thread
+- Query params for streaming: `content`, `threadId`, `decisions`
+  (deliberately NO approval-bypass param — see the approval workflow above — and no model: a chat's
+  model is read from its thread). A task run's thread
   is refused (409); it resumes through `POST /api/tasks/runs/{id}/resume` (JSON body, same rules)
 - MCP server CRUD follows REST patterns in `/api/mcp-servers/route.ts`; `/api/memories` follows the
   same shape (`GET` lists, `DELETE ?id=` forgets) for the `/settings/memory` page

@@ -2,6 +2,7 @@
 // effects. `buildOpenApiDocument()` imports this barrel so every path is registered
 // before the document is generated. Add new routes here when documenting them.
 import "@/app/api/agent/threads/schema";
+import "@/app/api/agent/threads/[id]/model/schema";
 import "@/app/api/agent/stream/schema";
 import "@/app/api/agent/upload/schema";
 import "@/app/api/files/[key]/schema";

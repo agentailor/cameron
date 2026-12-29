@@ -1,4 +1,6 @@
 import * as configRepo from "@/lib/repositories/configRepository";
+import * as threadRepo from "@/lib/repositories/threadRepository";
+import type { ModelRef } from "@/types/model";
 import {
   MODEL_NAME_KEY,
   MODEL_PROVIDER_KEY,
@@ -84,6 +86,36 @@ export async function writeModelSettings(input: {
   if (baseUrl) await configRepo.set(OPENAI_COMPATIBLE_BASE_URL_KEY, baseUrl);
 
   return { provider: provider.value, model: model.value, baseUrl };
+}
+
+/**
+ * The model a thread runs on: a chat's own, else the default. Every compatible model uses the one
+ * saved endpoint, because they share one key and a chat's own endpoint would be sent it.
+ */
+export async function readThreadModelSettings(threadId: string): Promise<ModelSettings | null> {
+  const own = (await threadRepo.getById(threadId))?.model;
+  const provider = own ? parseProvider(own.provider) : null;
+  if (!own || !provider?.ok) return readModelSettings();
+  const baseUrl = (await configRepo.get(OPENAI_COMPATIBLE_BASE_URL_KEY))?.value ?? null;
+  return { provider: provider.value, model: own.model, baseUrl };
+}
+
+/** A model the owner picked for one chat, checked like the default; throws `ModelSettingsError`. */
+export async function checkChatModel(input: ModelRef): Promise<ModelRef> {
+  const provider = parseProvider(input.provider);
+  if (!provider.ok) throw new ModelSettingsError("provider", provider.error);
+  const model = parseModelName(input.model);
+  if (!model.ok) throw new ModelSettingsError("model", model.error);
+  if (
+    providerRequiresBaseUrl(provider.value) &&
+    !(await configRepo.get(OPENAI_COMPATIBLE_BASE_URL_KEY))?.value
+  ) {
+    throw new ModelSettingsError(
+      "provider",
+      "Set this provider's base URL in Settings first; chats share it.",
+    );
+  }
+  return { provider: provider.value, model: model.value };
 }
 
 // The model that reads documents, when the owner picked one other than the chat model. Same

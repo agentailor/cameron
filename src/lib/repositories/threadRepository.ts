@@ -2,6 +2,7 @@ import { and, count, desc, eq, isNotNull, lt, or } from "drizzle-orm";
 import db from "@/lib/database/db";
 import { threads } from "@/lib/database/schema";
 import type { ThreadKind, ThreadRecord } from "@/types/mcp";
+import type { ModelRef } from "@/types/model";
 import type { RunError } from "@/lib/agent/runErrors";
 import { columnTimestampToIso, toColumnTimestamp } from "@/lib/database/timestamps";
 
@@ -23,6 +24,10 @@ function toDomain(row: ThreadRow): ThreadRecord {
     id: row.id,
     title: row.title,
     kind: row.kind === "task" ? "task" : "chat",
+    model:
+      row.modelProvider && row.modelName
+        ? { provider: row.modelProvider, model: row.modelName }
+        : null,
     // Parsed as UTC, not local — see columnTimestampToIso.
     createdAt: new Date(columnTimestampToIso(row.createdAt)),
     updatedAt: new Date(columnTimestampToIso(row.updatedAt)),
@@ -119,6 +124,7 @@ export async function create(input: {
   id?: string;
   title: string;
   kind?: ThreadKind;
+  model?: ModelRef | null;
 }): Promise<ThreadRecord> {
   const timestamp = now();
   const [row] = await db
@@ -127,6 +133,8 @@ export async function create(input: {
       id: input.id ?? crypto.randomUUID(),
       title: input.title,
       kind: input.kind ?? "chat",
+      modelProvider: input.model?.provider ?? null,
+      modelName: input.model?.model ?? null,
       createdAt: timestamp,
       updatedAt: timestamp,
     })
@@ -142,6 +150,19 @@ export async function rename(id: string, title: string): Promise<ThreadRecord | 
     .where(eq(threads.id, id))
     .returning();
   return row ? toDomain(row) : null;
+}
+
+/**
+ * Sets a chat's own model, or null to follow the default. False when there is no such chat; a
+ * run's thread isn't one. Leaves `updatedAt` alone, so the chat list doesn't move.
+ */
+export async function setModel(id: string, model: ModelRef | null): Promise<boolean> {
+  const rows = await db
+    .update(threads)
+    .set({ modelProvider: model?.provider ?? null, modelName: model?.model ?? null })
+    .where(and(eq(threads.id, id), CHATS_ONLY))
+    .returning({ id: threads.id });
+  return rows.length > 0;
 }
 
 /** Every thread's id, chats and runs alike: the threads whose files are still referenced. */

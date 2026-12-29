@@ -1,4 +1,5 @@
 import type { ContextClearing } from "./contextEditing";
+import type { ModelSettings } from "./modelSettings";
 import type { WriteOrigin } from "@/types/writeRecord";
 import type { DisclosureServer, ResolveMcpTool } from "@agentailor/mcp-disclosure";
 
@@ -7,6 +8,8 @@ export interface AgentConfigOptions {
   provider?: string; // 'google' | 'openai' etc.
   /** Endpoint for the `openai-compatible` provider; the others resolve their own. */
   baseUrl?: string | null;
+  /** The model this thread runs on (`readThreadModelSettings`); unset reads the default. */
+  modelSettings?: ModelSettings;
   systemPrompt?: string; // system prompt override
   tools?: unknown[]; // tools from registry or direct tool objects
   /**
