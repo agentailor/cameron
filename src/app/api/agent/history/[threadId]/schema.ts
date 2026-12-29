@@ -1,6 +1,6 @@
 import { z } from "@/lib/api/openapi/zod";
 import { registry } from "@/lib/api/openapi/registry";
-import { ErrorResponse } from "@/lib/api/openapi/common";
+import { ErrorResponse, ModelMark } from "@/lib/api/openapi/common";
 
 // Projected to the fields the UI renders (see `projectHistory`); `data` varies by message type.
 const HistoryMessageData = z
@@ -16,10 +16,15 @@ const HistoryMessageData = z
       .object({ askedOn: z.string(), current: z.string() })
       .optional()
       .openapi({ description: "With pendingToolCallIds: the pause was asked on another release" }),
+    model: ModelMark.optional().openapi({
+      description: "AI messages only: the model from this reply on, where it was recorded",
+    }),
     tool_call_id: z.string().optional().openapi({ description: "Tool messages only" }),
     name: z.string().optional().openapi({ description: "Tool messages only" }),
     status: z.string().optional().openapi({ description: "Tool messages only" }),
-    artifact: z.unknown().optional().openapi({ description: "Client-only tool output (charts)" }),
+    artifact: z.unknown().optional().openapi({
+      description: "Client-only tool output (a chart's rows, the model that read a document)",
+    }),
     attachments: z.array(z.unknown()).optional().openapi({ description: "Human messages only" }),
     replacedCallIds: z.array(z.string()).optional().openapi({
       description: "Human messages only: calls waiting for approval that this message replaced",

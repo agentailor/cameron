@@ -483,6 +483,14 @@ export function RunView({ runId }: { runId: string }) {
                     ? ([["Finished", when(run.finishedAt)]] as [string, string][])
                     : []),
                   ["Attempts", String(run.attempts)],
+                  ...(data.models.length > 0
+                    ? ([
+                        [
+                          data.models.length > 1 ? "Models" : "Model",
+                          data.models.map((m) => m.model).join(", then "),
+                        ],
+                      ] as [string, string][])
+                    : []),
                 ]}
               />
               {task && (

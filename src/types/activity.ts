@@ -1,4 +1,5 @@
 /** The `GET /api/activity` wire shape. Type imports only, so client components can use them. */
+import type { ModelMark } from "./model";
 import type { TaskRunStatus } from "./task";
 import type { WriteAllowance, WriteOrigin } from "./writeRecord";
 
@@ -36,6 +37,8 @@ export interface ActivityWrite {
   /** `available`: the owner can undo it. `undone`: already undone. `none`: not in the catalog. */
   undo: "available" | "undone" | "none";
   undoneAt: string | null;
+  /** The model that asked for the call; null when unknown. */
+  model: ModelMark | null;
 }
 
 export interface ActivityRun {

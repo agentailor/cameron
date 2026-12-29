@@ -141,10 +141,14 @@ export async function streamResponse(params: {
     ...(tracingEnabled() ? { callbacks: [new GenAiTracer()] } : {}),
   };
 
+  const model =
+    opts?.provider && opts.model
+      ? { provider: opts.provider, model: opts.model }
+      : ((await readModelSettings()) ?? undefined);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const run = (await agent.streamEvents(inputs as any, config)) as unknown as AgentRun;
   const readElicitations = () => pendingElicitationsOf(agent, threadId);
-  return withTimeLimit(streamMessages(run, { readElicitations, sentBack }), signal);
+  return withTimeLimit(streamMessages(run, { readElicitations, sentBack, model }), signal);
 }
 
 /** Passes the run through; an abort by the time limit fails as one, whatever the graph threw. */

@@ -231,7 +231,7 @@ There is no approval bypass and no separate tool set: the run sees exactly the t
 Every run has a page, `/tasks/runs/<id>` (`RunView`, backed by `GET /api/tasks/runs/{id}`). `/tasks`
 and Home link there, never to the thread. It shows the run's status and
 timings, its **report** (the last agent message with text since the run's own message, `runAnswerOf`; an earlier run of an email conversation shows its saved summary), the tools it ran
-without asking (`task_run.granted_tools`), a failed run's error (`thread.last_error`, as described
+without asking (`task_run.granted_tools`), the models it ran on (`task_run.models`), a failed run's error (`thread.last_error`, as described
 by `describeRunError`), and the thread folded as a read-only transcript (`fetchThreadHistory`, the
 same projection the chat loads).
 
@@ -276,6 +276,8 @@ record of every source), one row per write, shown on the run page as **Written b
 - **Each row keeps** the result as parsed JSON, else the text; a write with an undo also keeps the
   rows it created with their `version` (`updated_at`) read right after the write. A failure to
   record is logged, not thrown: the write already happened, and failing the run would retry it.
+- **The model** that asked for the call is in `model` (migration `0031`), null when unknown
+  ([ARCHITECTURE.md](ARCHITECTURE.md#which-model-wrote-what)).
 - A call interrupted mid-way (a server's question, an abort) is recorded only if and when it
   returns.
 - **A write runs once.** A run that stops after a write but before its step is saved resumes from

@@ -157,6 +157,28 @@ providers cache that repeated start on their own; Claude does it only when the r
 To check it, compare the cached tokens on the provider's dashboard, or the `cache_read` and
 `cache_creation` attributes in a trace ([OBSERVABILITY.md](OBSERVABILITY.md)).
 
+#### Which model wrote what
+
+The owner can change the model at any time, so Cameron records which one did what.
+
+- **Replies.** `modelMarkMiddleware` saves `{ provider, model, reported? }` in a reply's
+  `additional_kwargs` (`cameronModel`), **only when it differs from the last mark** in the thread. A
+  reply's model is the nearest mark at or above it; replies before the first mark are unknown. All of
+  it is in `src/lib/agent/modelMark.ts`.
+- **`provider` and `model` are the owner's settings**, not what the provider reports: LangChain drops
+  that name for Claude when streaming, and for Gemini always. When it is there it is kept as
+  `reported`, and a new one is a new mark, because an alias can move to a new snapshot.
+- **Writes.** `write_record.model` is the model that asked for the call, read from the saved messages.
+  The one running when the owner approves can be another.
+- **Runs.** `task_run.models` lists the models a run ran on, in order: a paused run resumes on the
+  model set by then. `recordRunModel` adds one before each attempt and resume, so a failed run has it.
+- **Documents.** `read_document` returns the model that read as an artifact (`readBy`), which the agent
+  never sees. The stream sends that result from the state (`RESULT_FROM_STATE_TOOL_NAMES`), where the
+  artifact is.
+- **On screen.** The chat and transcripts show one line where the model changes; a live run names its
+  model on its first agent chunk. Activity, "Written by this run", the run page's facts and the
+  `read_document` card name it too. Anything from before migration `0031` shows nothing.
+
 ### 2. MCP Integration (`src/lib/mcp/connector.ts`)
 
 MCP servers are disclosed progressively (see [MCP_DISCLOSURE.md](MCP_DISCLOSURE.md)): the model

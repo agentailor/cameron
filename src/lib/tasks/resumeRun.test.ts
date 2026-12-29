@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   addGrants: vi.fn(),
   setRunGrants: vi.fn(),
   claimResume: vi.fn(),
+  recordRunModel: vi.fn(),
 }));
 vi.mock("@/lib/agent", () => ({ ensureAgent: h.ensureAgent }));
 vi.mock("@/lib/agent/memory", () => ({ getCheckpointRelease: h.release }));
@@ -36,6 +37,7 @@ vi.mock("@/services/agentService", () => ({ recordRunError: vi.fn() }));
 vi.mock("./scheduler", () => ({
   grantsForThread: async () => [],
   policyForRun: async () => ({}),
+  recordRunModel: h.recordRunModel,
   syncTaskRun: vi.fn(),
 }));
 vi.mock("./toolInfo", () => ({ listServerTools: async () => [] }));

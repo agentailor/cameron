@@ -514,3 +514,51 @@ describe("release change on a pending call", () => {
     expect(group.activities[0].releaseChange).toBeUndefined();
   });
 });
+
+describe("model changes", () => {
+  const A = { provider: "anthropic", model: "a" };
+  const B = { provider: "google", model: "b" };
+  const by = (id: string, model: object, content = id): MessageResponse =>
+    ({ type: "ai", data: { id, content, model } }) as MessageResponse;
+  const changes = (messages: MessageResponse[]) =>
+    buildThreadItems(messages).flatMap((i) => (i.kind === "modelChange" ? [[i.from, i.to]] : []));
+
+  it("puts one line before the first reply of another model", () => {
+    const items = buildThreadItems([by("1", A), ai("2", "x"), by("3", B), ai("4", "y")]);
+    expect(items.map((i) => i.kind)).toEqual([
+      "message",
+      "message",
+      "modelChange",
+      "message",
+      "message",
+    ]);
+  });
+
+  it("says nothing for the first known model, which is not a change", () => {
+    expect(changes([ai("old", "x"), by("1", A)])).toEqual([]);
+  });
+
+  it("says nothing when a live reply repeats the model without its reported name", () => {
+    expect(changes([by("1", { ...A, reported: "a-1" }), by("2", A)])).toEqual([]);
+  });
+
+  it("says when only the provider's name for it moved", () => {
+    const [was, is] = [
+      { ...A, reported: "a-1" },
+      { ...A, reported: "a-2" },
+    ];
+    expect(changes([by("1", was), by("2", A), by("3", is)])).toEqual([[was, is]]);
+  });
+
+  it("counts a reply that only called tools", () => {
+    const calls = {
+      type: "ai",
+      data: { id: "2", content: "", model: B, tool_calls: [call("run_sql", "c")] },
+    } as MessageResponse;
+    expect(buildThreadItems([by("1", A), calls]).map((i) => i.kind)).toEqual([
+      "message",
+      "modelChange",
+      "tools",
+    ]);
+  });
+});

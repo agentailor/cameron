@@ -117,6 +117,7 @@ export function toWriteRecordView(write: WriteRecord): WriteRecordView {
     at: write.createdAt.toISOString(),
     undo: write.undoneAt ? "undone" : hasUndo(write) ? "available" : "none",
     undoneAt: write.undoneAt?.toISOString() ?? null,
+    model: write.model,
     args: write.args,
     result: write.result,
   };

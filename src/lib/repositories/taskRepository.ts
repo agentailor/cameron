@@ -12,6 +12,7 @@ import type {
 import db from "@/lib/database/db";
 import { taskRuns, taskSettings } from "@/lib/database/schema";
 import type { Bound } from "@/lib/activity/cursor";
+import type { ModelRef } from "@/types/model";
 import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
 
 /**
@@ -31,6 +32,8 @@ export type AppRun = TaskRun & {
   sourceRef: string | null;
   /** When the owner last acted on it in the app (Run now, a resume). */
   ownerActedAt?: Date;
+  /** The models it ran on, in order; absent when none was recorded. */
+  models?: ModelRef[];
 };
 
 const isTask = eq(taskRuns.sourceKind, "task");
@@ -51,6 +54,7 @@ function toDomain(row: RunRow): AppRun {
     ...(row.finishedAt ? { finishedAt: columnToDate(row.finishedAt) } : {}),
     attempts: row.attempts,
     ...(row.ownerActedAt ? { ownerActedAt: columnToDate(row.ownerActedAt) } : {}),
+    ...(row.models ? { models: row.models as ModelRef[] } : {}),
   };
 }
 
@@ -287,6 +291,21 @@ export async function listNotifiable(options: {
 /** Saved where a run settles (paused or done). */
 export async function setRunSummary(runId: string, summary: string | null): Promise<void> {
   await db.update(taskRuns).set({ summary }).where(eq(taskRuns.id, runId));
+}
+
+/**
+ * Adds the model an attempt or a resume runs on, unless it is already the last one. Written before
+ * the model is called, so a run that fails has it too.
+ */
+export async function addRunModel(runId: string, { provider, model }: ModelRef): Promise<void> {
+  const ref = sql`${JSON.stringify({ provider, model })}::jsonb`;
+  await db
+    .update(taskRuns)
+    .set({
+      models: sql`CASE WHEN ${taskRuns.models} -> -1 = ${ref} THEN ${taskRuns.models}
+        ELSE coalesce(${taskRuns.models}, '[]'::jsonb) || ${ref} END`,
+    })
+    .where(eq(taskRuns.id, runId));
 }
 
 /** The summary saved when the run last settled, if it had one. */

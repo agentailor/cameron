@@ -20,6 +20,7 @@ import { OWN_WRITE_TOOL_NAMES } from "@/lib/agent/gatedTools";
 import { columnToDate, toColumnTimestamp } from "@/lib/database/timestamps";
 import type { ActivityWriteRow } from "@/types/activity";
 import type { Bound } from "@/lib/activity/cursor";
+import type { ModelMark } from "@/types/model";
 import type {
   NewWriteRecord,
   RecordedCall,
@@ -51,6 +52,7 @@ function toDomain(row: Row): WriteRecord {
     result: row.result ?? null,
     targets: (row.targets as UndoTarget[] | null) ?? null,
     before: (row.before as WriteBefore | null) ?? null,
+    model: (row.model as ModelMark | null) ?? null,
     createdAt: columnToDate(row.createdAt),
     undoneAt: row.undoneAt ? columnToDate(row.undoneAt) : null,
   };
@@ -73,6 +75,7 @@ export async function record(input: NewWriteRecord, at = new Date()): Promise<Wr
       result: input.result ?? null,
       targets: input.targets,
       before: input.before,
+      model: input.model,
       createdAt: column(at),
     })
     .returning();

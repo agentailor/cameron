@@ -3,6 +3,7 @@ import type { PendingElicitation } from "@/lib/mcp/elicitation";
 import { HumanMessage } from "./HumanMessage";
 import { AIMessage } from "./AIMessage";
 import { ErrorMessage } from "./ErrorMessage";
+import { ModelChangeLine } from "./ModelChangeLine";
 import { useEffect, useMemo, useRef } from "react";
 import { buildThreadItems } from "@/services/toolActivity";
 import dynamic from "next/dynamic";
@@ -67,6 +68,10 @@ const MessageList = ({
               elicitationCallbacks={elicitationCallbacks}
             />
           );
+        }
+
+        if (item.kind === "modelChange") {
+          return <ModelChangeLine key={item.id} from={item.from} to={item.to} />;
         }
 
         const { message } = item;

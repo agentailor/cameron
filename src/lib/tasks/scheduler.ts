@@ -8,6 +8,7 @@ import {
   type TaskExecutor,
 } from "@agentailor/agent-tasks";
 import { ensureAgent } from "@/lib/agent";
+import { readModelSettings } from "@/lib/agent/modelSettings";
 import * as threadRepo from "@/lib/repositories/threadRepository";
 import * as taskRepo from "@/lib/repositories/taskRepository";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
@@ -99,6 +100,16 @@ export async function grantsForThread(threadId: string): Promise<string[]> {
   return run ? grantsForRun(grantScopeOf(run), run.id) : [];
 }
 
+/** Notes the model this attempt or resume runs on. Never fails the run. */
+export async function recordRunModel(runId: string): Promise<void> {
+  try {
+    const settings = await readModelSettings();
+    if (settings) await taskRepo.addRunModel(runId, settings);
+  } catch (error) {
+    console.error(`[tasks] could not record the model of run ${runId}:`, error);
+  }
+}
+
 async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
   // First, so a missing model fails before a thread is created.
   const granted = await grantsForRun({ kind: "task", id: task.name }, run.id);
@@ -107,6 +118,7 @@ async function runOnThread(...[task, run, ctx]: ExecutorArgs) {
     recordWrites: { origin: "task", runId: run.id },
     askOwner: true,
   });
+  await recordRunModel(run.id);
   const { threadId, continuing } = await threadFor(task, run, ctx);
   const config = {
     configurable: { thread_id: threadId },

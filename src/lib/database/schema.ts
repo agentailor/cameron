@@ -314,6 +314,9 @@ export const taskRuns = pgTable(
     // When the owner last acted on this run in the app (Run now, a resume): a pause soon after
     // isn't emailed, since they were just there. Null for a scheduled or email-started run.
     ownerActedAt: timestamp("owner_acted_at", { precision: 3, mode: "string" }),
+    // The models it ran on, in order (`ModelRef[]`): a paused run can resume on another one.
+    // NULL for a run from before this was recorded.
+    models: jsonb("models"),
   },
   (table) => [
     uniqueIndex("task_run_slot_key")
@@ -377,6 +380,8 @@ export const writeRecords = pgTable(
     targets: jsonb("targets"),
     // What the write replaced or deleted, for an undo that puts it back: `{ memories: [...] }`.
     before: jsonb("before"),
+    // The model that asked for the call (`ModelMark`); NULL when unknown.
+    model: jsonb("model"),
     createdAt: timestamp("created_at", { precision: 3, mode: "string" }).notNull(),
     undoneAt: timestamp("undone_at", { precision: 3, mode: "string" }),
   },

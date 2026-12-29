@@ -1045,6 +1045,13 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   must stay inside every middleware that changes the system prompt, and off the `llm` that
   `read_document` shares. Anything that varies per call at the start of the prompt (tools, system)
   makes every call pay in full.
+- **Which model did what is recorded** (`src/lib/agent/modelMark.ts`,
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#which-model-wrote-what)): a reply is marked only when
+  its model differs from the thread's last mark, so read it with `lastModelMark` / `modelOfCall`,
+  never from one message. Marks hold the owner's settings; the provider's name (`reported`) is
+  missing for Gemini and for streamed Claude. `write_record.model` is the model that **asked** for
+  the call; `task_run.models` lists a run's models (`recordRunModel` before every attempt and
+  resume; a new path that runs one must call it). Migration `0031`.
 - **Documents can be read by another model** (`read_document`, [docs/DOCUMENTS.md](docs/DOCUMENTS.md#which-model-reads)):
   first the one picked under "Reading documents" on `/settings/model` (`document_model_*` keys, also
   outside the catalog), then `CAMERON_DOCUMENT_MODEL_PROVIDER` / `_MODEL` / `_BASE_URL`, then the chat

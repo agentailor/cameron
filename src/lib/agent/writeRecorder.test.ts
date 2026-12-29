@@ -8,6 +8,7 @@ import { z } from "zod";
 import { approvalGateMiddleware } from "./approvalGate";
 import { payloadOf, snapshotOf, writeRecorderMiddleware } from "./writeRecorder";
 import { writeKeyOf } from "./writeGuard";
+import { MODEL_MARK_KEY } from "./modelMark";
 import { toolFailureMiddleware } from "./toolFailures";
 import {
   readPendingBatch,
@@ -145,8 +146,22 @@ describe("writeRecorderMiddleware", () => {
         result: { ok: true, id: "txn-1", note: "Coffee", amount: 4.5 },
         targets: [{ id: "txn-1", version: VERSION }],
         before: null,
+        model: null,
       },
     ]);
+  });
+
+  it("records the model that asked, even when another one is running by the approval", async () => {
+    const asked = step("w9", "create_category", { name: "Fees" });
+    asked.additional_kwargs = { [MODEL_MARK_KEY]: { provider: "anthropic", model: "a" } };
+    const later = new AIMessage({
+      content: "done",
+      additional_kwargs: { [MODEL_MARK_KEY]: { provider: "google", model: "b" } },
+    });
+    const { agent, recorded } = build([asked, later]);
+    await agent.invoke({ messages: [new HumanMessage("add")] }, config("m"));
+    await decideAll(agent, "m", "allow");
+    expect(recorded).toMatchObject([{ model: { provider: "anthropic", model: "a" } }]);
   });
 
   it("records a granted MCP call, with no undo targets", async () => {
@@ -315,6 +330,7 @@ describe("memory writes", () => {
         },
         targets: null,
         before: { memories: [MEMORY] },
+        model: null,
       },
     ]);
   });

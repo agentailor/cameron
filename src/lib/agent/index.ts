@@ -31,6 +31,7 @@ import { mcpServerDisclosureMiddleware } from "@agentailor/mcp-disclosure";
 import { invalidToolCallMiddleware } from "./invalidToolCalls";
 import { contextClearing } from "./contextEditing";
 import { promptCaching } from "./promptCaching";
+import { modelMarkMiddleware } from "./modelMarkMiddleware";
 import { toolFailureMiddleware } from "./toolFailures";
 import { alwaysAllowNoteMiddleware } from "./alwaysAllowNotes";
 import { elicitationNoteMiddleware } from "./elicitationNotes";
@@ -53,20 +54,20 @@ async function loadStoredMcp() {
 
 /** `read_document` on the model picked for documents (docs/DOCUMENTS.md, "Which model reads"). */
 async function buildDocumentTools(chat: ModelSettings, chatModel: BaseChatModel) {
-  const chatName = `${chat.provider}:${chat.model}`;
+  const chatReader = { provider: chat.provider, model: chat.model };
   try {
     const reader = await readDocumentModel(chat);
     if (reader.source === "chat")
-      return createDocumentTools({ model: chatModel, readWith: chatName });
+      return createDocumentTools({ model: chatModel, reader: chatReader });
     return createDocumentTools({
       model: createChatModel({ ...reader, temperature: 1 }),
-      readWith: `${reader.provider}:${reader.model}`,
+      reader: { provider: reader.provider, model: reader.model },
     });
   } catch (error) {
     if (!(error instanceof DocumentModelEnvError)) throw error;
     return createDocumentTools({
       model: chatModel,
-      readWith: chatName,
+      reader: chatReader,
       misconfigured: error.message,
     });
   }
@@ -98,7 +99,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
   // An explicit pair (the eval harness) reads with that same model.
   const documentTools = stored
     ? await buildDocumentTools(stored, llm)
-    : createDocumentTools({ model: llm, readWith: `${provider}:${modelName}` });
+    : createDocumentTools({ model: llm, reader: { provider, model: modelName } });
   const describeReader = cfg?.contextClearingForEval?.readDocument;
   if (describeReader) {
     for (const t of documentTools) {
@@ -177,6 +178,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
       : [];
   const middleware = [
     ...recorder,
+    modelMarkMiddleware({ provider, model: modelName }),
     toolFailureMiddleware(),
     elicitationNoteMiddleware(),
     alwaysAllowNoteMiddleware(),

@@ -501,3 +501,54 @@ describe("streamMessages suspended calls", () => {
     expect((await collect(run)).filter((c) => c.type === "tool")).toEqual([]);
   });
 });
+
+describe("streamMessages model", () => {
+  it("names the model once, on the run's first agent chunk", async () => {
+    const run: AgentRun = {
+      messages: fromArray([aiMessage(["a", "b"]), aiMessage(["c"])]),
+      toolCalls: fromArray([]),
+      values: fromArray([]),
+      output: Promise.resolve({ messages: [] }),
+    };
+    const model = { provider: "google", model: "b", baseUrl: "https://private.example" };
+    const out: MessageResponse[] = [];
+    for await (const chunk of streamMessages(run, { model })) out.push(chunk);
+    expect(out.map((c) => (c.data as { model?: unknown }).model)).toEqual([
+      { provider: "google", model: "b" },
+      undefined,
+      undefined,
+    ]);
+  });
+});
+
+describe("streamMessages results read from the state", () => {
+  it("sends a document reading with its reader, before the run ends", async () => {
+    const gate = deferred<unknown>();
+    const artifact = { readBy: { provider: "google", model: "b" } };
+    const call: ToolCall = { id: "d1", name: "read_document", args: {}, type: "tool_call" };
+    const result = new ToolMessage({
+      tool_call_id: "d1",
+      name: "read_document",
+      content: "{}",
+      artifact,
+    });
+    async function* snapshots() {
+      // After the call was requested, as the graph does.
+      await new Promise((r) => setTimeout(r, 5));
+      yield { messages: [result] };
+    }
+    const run: AgentRun = {
+      messages: fromArray([aiMessage([], [call])]),
+      toolCalls: fromArray([toolCall("read_document", "d1", "{}")]),
+      values: snapshots(),
+      output: gate.promise,
+    };
+    const sent: MessageResponse[] = [];
+    for await (const chunk of streamMessages(run)) {
+      if (chunk.type !== "tool") continue;
+      sent.push(chunk);
+      gate.resolve({ messages: [result] });
+    }
+    expect(sent.map((c) => c.data)).toMatchObject([{ tool_call_id: "d1", artifact }]);
+  });
+});

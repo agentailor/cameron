@@ -26,6 +26,7 @@ const writeRow = (
     result: { ok: true, amount: 1, currency: "EUR", type: "expense", note: id },
     targets: null,
     before: null,
+    model: null,
     createdAt: new Date(at),
     undoneAt: null,
   } satisfies WriteRecord,

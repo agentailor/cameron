@@ -1,4 +1,5 @@
 import type { ReleaseChange } from "@/lib/agent/release";
+import type { ModelMark } from "@/types/model";
 import type {
   ElicitationAnswers,
   ElicitationResponses,
@@ -91,6 +92,8 @@ export interface AIMessageData {
    * the message list is not, since tool results and later AI text arrive after the call.
    */
   pendingToolCallIds?: string[];
+  /** The model from this reply on; only on a reply where it was recorded (lib/agent/modelMark.ts). */
+  model?: ModelMark;
   /** Set with `pendingToolCallIds` when the pause was asked on another release than this one. */
   releaseChange?: ReleaseChange;
   /**

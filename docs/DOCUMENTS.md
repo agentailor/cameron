@@ -210,6 +210,9 @@ chose not to send them to. Production refuses to start (`startupCheck.ts`); in d
 `read_document` returns `reader_misconfigured` with the reason and reads nothing. A model picked in
 Settings still wins over broken variables.
 
+The model that read is kept beside each result and named on its card, never shown to the agent
+([ARCHITECTURE.md](ARCHITECTURE.md#which-model-wrote-what)).
+
 `buildDocumentTools` in `buildAgent` builds the tools on that model. The explicit pair the eval
 harness passes reads with that same pair.
 

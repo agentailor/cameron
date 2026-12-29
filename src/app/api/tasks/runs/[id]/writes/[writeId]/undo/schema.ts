@@ -1,5 +1,6 @@
 import { z } from "@/lib/api/openapi/zod";
 import { registry } from "@/lib/api/openapi/registry";
+import { ModelMark } from "@/lib/api/openapi/common";
 
 const jsonBody = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schema } } });
 
@@ -22,6 +23,9 @@ export const RunWriteResponse = z
       description: "`none`: Cameron can't undo this tool (every MCP tool)",
     }),
     undoneAt: z.string().nullable(),
+    model: ModelMark.nullable().openapi({
+      description: "The model that asked for the call; null when unknown",
+    }),
     args: z.unknown(),
     result: z.unknown(),
   })

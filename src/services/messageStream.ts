@@ -1,8 +1,9 @@
 import { ToolMessage } from "@langchain/core/messages";
-import type { MessageResponse, ToolCall, ToolMessageData } from "@/types/message";
-import { producesArtifact } from "@/lib/agent/artifactTools";
+import type { AIMessageData, MessageResponse, ToolCall, ToolMessageData } from "@/types/message";
+import { producesArtifact, resultFromState } from "@/lib/agent/artifactTools";
 import { findInvalidCalls, invalidCallNotice } from "@/lib/agent/invalidCallNotice";
 import type { PendingElicitation } from "@/lib/mcp/elicitation";
+import type { ModelRef } from "@/types/model";
 
 /**
  * Turns a LangGraph run's independent projections into the ordered MessageResponse chunks the SSE
@@ -64,6 +65,8 @@ export interface StreamOptions {
    * this way also never executed, so without it the call would be reported as awaiting approval.
    */
   readElicitations?: () => Promise<PendingElicitation[]>;
+  /** The model answering, sent on the run's first agent chunk; the client knows the last one. */
+  model?: ModelRef;
 }
 
 export function streamMessages(
@@ -75,7 +78,13 @@ export function streamMessages(
   let done = false;
   let failure: unknown = null;
 
+  let unsentModel = opts.model;
   const push = (msg: MessageResponse) => {
+    if (msg.type === "ai" && unsentModel) {
+      const { provider, model } = unsentModel;
+      msg = { ...msg, data: { ...msg.data, model: { provider, model } } as AIMessageData };
+      unsentModel = undefined;
+    }
     queue.push(msg);
     notify?.();
   };
@@ -180,8 +189,9 @@ export function streamMessages(
       const { output } = result;
       // A call still suspended when the run ends (a server question pausing it) is settled with
       // no output. It has no result yet; sending "" would close the call and hide the question.
-      // Any real result it has is in the state, which the final pass reads by this name.
-      if (output === undefined) {
+      // Any real result it has is in the state, which the final pass reads by this name. So is
+      // the artifact of a tool in RESULT_FROM_STATE_TOOL_NAMES.
+      if (output === undefined || resultFromState(call.name)) {
         if (call.callId) failedCalls.set(call.callId, call.name);
         continue;
       }
