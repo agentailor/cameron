@@ -6,13 +6,14 @@ import {
   gte,
   ilike,
   inArray,
+  lt,
   lte,
   notExists,
   or,
   type SQL,
 } from "drizzle-orm";
 import db from "@/lib/database/db";
-import { columnToDate } from "@/lib/database/timestamps";
+import { columnToDate, endOfDateOnly } from "@/lib/database/timestamps";
 import { categories, documents, transactions } from "@/lib/database/schema";
 import { Account, TransactionType, type Transaction } from "@/types/finance";
 import {
@@ -75,10 +76,20 @@ function toIso(d: Date | string): string {
   return typeof d === "string" ? d : d.toISOString();
 }
 
-export async function list(filters: TransactionFilters = {}): Promise<TransactionPage> {
+/**
+ * The filters as a WHERE. Days are UTC days, because date-only writes are stored at UTC midnight:
+ * in the owner's zone those rows could land on the day before.
+ */
+export function listWhere(filters: TransactionFilters): SQL | undefined {
   const conditions: SQL[] = [];
   if (filters.from) conditions.push(gte(transactions.occurredAt, toIso(filters.from)));
-  if (filters.to) conditions.push(lte(transactions.occurredAt, toIso(filters.to)));
+  if (filters.to) {
+    const to = toIso(filters.to);
+    const dayEnd = endOfDateOnly(to);
+    conditions.push(
+      dayEnd ? lt(transactions.occurredAt, dayEnd) : lte(transactions.occurredAt, to),
+    );
+  }
   if (filters.type) conditions.push(eq(transactions.type, filters.type));
   if (filters.account) conditions.push(eq(transactions.account, filters.account));
   if (filters.categoryId) conditions.push(eq(transactions.categoryId, filters.categoryId));
@@ -91,9 +102,12 @@ export async function list(filters: TransactionFilters = {}): Promise<Transactio
     );
     if (textMatch) conditions.push(textMatch);
   }
+  return conditions.length ? and(...conditions) : undefined;
+}
 
+export async function list(filters: TransactionFilters = {}): Promise<TransactionPage> {
   const limit = Math.min(filters.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
-  const where = conditions.length ? and(...conditions) : undefined;
+  const where = listWhere(filters);
 
   const rows = await db
     .select()
