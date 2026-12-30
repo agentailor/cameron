@@ -987,6 +987,9 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   `HITLRequest` interrupt; built-in reads, memory and `load_tools` run without pausing. A call the
   disclosure middleware answers itself (`server_unavailable`, `unknown_tool`, `auth_required`) is
   still approved first: the gate runs after the model, before any tool is resolved.
+- **The system prompt says a successful result means the write is done** (`prompt.ts`, "How approval
+  actually works"): the agent never sees the pause, and without it called approved writes pending
+  (eval `approved-chat-write-reported-as-done`).
 - **The server says which calls are pending; the client never infers it.** Once a run settles,
   `streamMessages` re-emits the AI message carrying `pendingToolCallIds` — the calls the model
   requested that never executed, which is exactly what the gate paused. The frontend shows the
