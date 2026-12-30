@@ -239,6 +239,12 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
       aggregate over zero rows returns NULL, which is byte-identical whether the filtered name exists
       or not, so the agent would otherwise guess ("you have no X spending \_yet\*" implies X exists).
       Same defect class as the truncation bug — a payload the agent predictably misreads.
+  - **Figures come from SQL, never from mental math**: the system prompt, `run_sql`'s description and
+    the expense-reporter skill all say so, because models mis-add rows they were given (totals beside
+    a chart, after logging a batch) and state it with confidence. A `run_sql` result of several rows
+    repeats it in `beforeAnswering` (not `note`, which the chat shows the owner as a warning). Two figures that disagree are
+    settled by comparing what each query covers. A tool or skill whose reply will quote a total must
+    give a query that returns it. Evals: `eval/cases/figures.cases.mts`.
   - `src/lib/agent/tools/categories.ts` — `list_categories` (read-only) and `create_category`
     (mutating/gated).
   - `src/lib/agent/tools/config.ts` — `get_config` (read-only) and `set_config` (mutating/gated):
@@ -1290,10 +1296,15 @@ CI, never part of `pnpm test`. Full detail in [eval/README.md](eval/README.md).
 ```bash
 docker compose -f compose.eval.yaml up -d   # sandbox stack (Postgres 5545, VersityGW 9110)
 pnpm eval                                   # every case (most run once; a few repeat)
+pnpm eval core csv                          # several filters: tags or parts of an id
 EVAL_MODE=fast pnpm eval <id> -v            # force one run while iterating
 pnpm typecheck:eval                         # free — the root tsc misses this tree
 ```
 
+- **Which cases to run is decided by [eval/POLICY.md](eval/POLICY.md)**, not by habit. Nothing the
+  model reads changed: none. One tool, skill or area: `core` (ten cases) plus that area's tags. A core
+  prompt rule or unclear reach: the whole suite in fast mode. Then, in full, the new cases and what
+  failed. An occasional mistake needs ten runs before and after. Evals are paid: ask before running.
 - **Cases are grouped by defect class, not feature** (`eval/cases/*.cases.mts`): tool mis-selection,
   unnoticed truncation, the approval gate, prompt contracts. A case earns its place by covering
   something a unit test provably cannot.

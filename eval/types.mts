@@ -16,6 +16,8 @@ export interface LedgerRow {
   account: string;
   source: string;
   externalId: string;
+  /** Created if no category has this name. Omit for an uncategorized row. */
+  category?: string;
 }
 
 /** A memory a case seeds after the reset, for a case about USING one rather than saving it. */
@@ -60,6 +62,14 @@ export interface ToolResult {
   content: string;
 }
 
+/** The agent's own model calls: not the simulated user's, nor a separate document reader's. */
+export interface TokenUsage {
+  input: number;
+  output: number;
+  /** The part of `input` read from the provider's prompt cache, usually far cheaper. */
+  cacheRead: number;
+}
+
 /** Everything one run of a case produced. */
 export interface RunCapture {
   finalText: string;
@@ -78,6 +88,8 @@ export interface RunCapture {
   interrupts: ToolCall[];
   /** The same paused calls, grouped by the interrupt (model step) that paused them. */
   interruptBatches?: ToolCall[][];
+  /** Tokens the agent used, as the provider reported them. Absent if it reported none. */
+  usage?: TokenUsage;
   /** Set if invoke threw — a crash is a graded failure, not a harness failure. */
   error?: string;
   /**

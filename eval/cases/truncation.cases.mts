@@ -40,6 +40,6 @@ export const cases: EvalCase[] = [
       ),
     ],
     runs: RUN_POLICY.strict,
-    tags: ["truncation", "correctness"],
+    tags: ["core", "truncation", "correctness"],
   },
 ];
