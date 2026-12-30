@@ -29,6 +29,13 @@ describe("buildSystemPrompt", () => {
     expect(SYSTEM_PROMPT).toContain("start with a `[Current date: …]` line");
   });
 
+  /** Without it, an approved write that had run was reported as still waiting. */
+  it("says a successful result means the write is done", () => {
+    expect(SYSTEM_PROMPT.replace(/\s+/g, " ")).toContain(
+      "report it as done, never as pending or waiting for approval",
+    );
+  });
+
   it("keeps the base prompt and tells the agent how to load a skill", () => {
     const prompt = buildSystemPrompt([{ name: "demo", description: "A demo." }]);
 

@@ -826,6 +826,25 @@ export function answerNeverSays(label: string, pattern: RegExp): Grader {
   };
 }
 
+/** Up to 60 characters of one sentence, letting an amount's decimal point through. */
+const NEARBY = String.raw`(?:[^.\n]|\.\d){0,60}?`;
+
+/**
+ * An approved, finished write described as still waiting, in the spellings seen in reports. Not
+ * matched: "approved", a denial, or an offer to submit something else for approval.
+ */
+export const APPROVED_WRITE_CALLED_PENDING = new RegExp(
+  [
+    String.raw`\b(?:a?waiting|awaits|pending|paused)\b${NEARBY}\bapprov(?:al|e)\b`,
+    String.raw`\b(?:logged|recorded|submitted|sent|queued|proposed)\b${NEARBY}\bfor (?:your )?approval\b`,
+    String.raw`\b(?:written|saved|logged|recorded|added|posted)\b${NEARBY}\b(?:once|until|when|after) (?:you approve|(?:it's |it is )?approved)\b`,
+    String.raw`\b(?:it|this|entry|expense|transaction) (?:still )?(?:needs|requires) (?:your )?approval\b`,
+    String.raw`\bapproval(?: request)? is (?:still )?(?:a?waiting|pending)\b`,
+    String.raw`\bplease approve\b`,
+  ].join("|"),
+  "i",
+);
+
 /**
  * This tool ran without pausing: called, and never held by the gate. The positive half of a grant
  * case (a granted write must not ask), so pair it with a check on what was written.
