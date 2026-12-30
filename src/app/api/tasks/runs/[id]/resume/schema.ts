@@ -1,20 +1,12 @@
 import { z } from "@/lib/api/openapi/zod";
 import { registry } from "@/lib/api/openapi/registry";
-import { ApprovalDecisions, ElicitationAnswersParam } from "@/app/api/agent/stream/schema";
+import {
+  ApprovalDecisions,
+  ElicitationAnswersParam,
+  QuestionAnswersParam,
+} from "@/app/api/agent/stream/schema";
 
 const jsonBody = (schema: z.ZodTypeAny) => ({ content: { "application/json": { schema } } });
-
-/** One answer per waiting `ask_owner` question, keyed by interrupt id. Checked against it later. */
-const QuestionAnswersParam = z
-  .record(
-    z.string().min(1),
-    z.union([
-      z.strictObject({ action: z.literal("answer"), choice: z.string() }),
-      z.strictObject({ action: z.literal("answer"), text: z.string() }),
-      z.strictObject({ action: z.literal("decline") }),
-    ]),
-  )
-  .refine((a) => Object.keys(a).length > 0, { message: "questions must not be empty" });
 
 /**
  * Approvals, or answers: a run pauses on approvals or on questions (a server's, Cameron's, or

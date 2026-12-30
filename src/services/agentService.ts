@@ -4,7 +4,12 @@ import { addChatGrants, alwaysAllowChatRefusal, chatGrantedTools } from "@/lib/c
 import { ensureThread } from "@/lib/thread";
 import type { MessageOptions, MessageResponse } from "@/types/message";
 import * as threadRepo from "@/lib/repositories/threadRepository";
-import { getCheckpointRelease, getHistory, getPendingInterrupts } from "@/lib/agent/memory";
+import {
+  getCheckpointRelease,
+  getHistory,
+  getPausedResults,
+  getPendingInterrupts,
+} from "@/lib/agent/memory";
 import {
   releaseChangeForApproval,
   releaseChangeOnResume,
@@ -15,12 +20,12 @@ import { readPendingBatch } from "./approvalDecisions";
 import { readPendingElicitations, type RawInterrupt } from "./elicitationAnswers";
 import { readPendingQuestions } from "./ownerQuestionAnswers";
 import type { ElicitationAction } from "@/lib/mcp/elicitation";
-import { buildElicitationResume, buildResumeCommand, pendingElicitationsOf } from "./resumeInputs";
+import { buildAnswersResume, buildResumeCommand, pendingAsksOf } from "./resumeInputs";
 import { ELICITATION_OUTCOMES_KEY } from "@/lib/agent/elicitationNotes";
 import { processAttachmentsForAI } from "@/lib/storage/content";
 import { withCurrentDate } from "@/lib/agent/messageContext";
 import { ownerTimezone } from "@/lib/config/timezone";
-import { streamMessages, type SentBackCall, type AgentRun } from "./messageStream";
+import { asksMarker, streamMessages, type SentBackCall, type AgentRun } from "./messageStream";
 import { markPendingCalls, projectHistory } from "./historyProjection";
 import { GenAiTracer } from "@/lib/tracing/genAiTracer";
 import { tracingEnabled } from "@/lib/tracing/config";
@@ -30,7 +35,7 @@ import {
   runErrorMessage,
   type RunError,
 } from "@/lib/agent/runErrors";
-import { REPLACED_CALLS_KEY } from "@/lib/agent/replacedCalls";
+import { REPLACED_CALLS_KEY, REPLACED_QUESTIONS_KEY } from "@/lib/agent/replacedCalls";
 import { readThreadModelSettings } from "@/lib/agent/modelSettings";
 import { getProviderDef } from "@/lib/config/modelSettings";
 import { isThreadRunning } from "@/lib/chat/runClaims";
@@ -82,6 +87,7 @@ export async function streamResponse(params: {
     tools: opts?.tools,
     // The owner is here: the chat is where tasks are drafted.
     ownerTasks: true,
+    askOwner: "chat",
     preApprovedTools: granted,
     // Only read for a call just approved on a card; a forged id matches no call.
     ...(opts?.decisions && {
@@ -92,13 +98,16 @@ export async function streamResponse(params: {
     recordWrites: { origin: "chat", threadId },
   });
 
-  // A pending approval or server question resumes its interrupt; otherwise start a fresh turn.
+  // A pending approval or question resumes its interrupt; otherwise start a fresh turn.
   let inputs: unknown;
   let outcomes: Record<string, ElicitationAction> = {};
   let sentBack: SentBackCall[] = [];
-  if (opts?.answers) {
+  if (opts?.answers || opts?.questions) {
     await releaseChangeOnResume(threadId, getCheckpointRelease);
-    const resumed = await buildElicitationResume(agent, threadId, opts.answers);
+    const resumed = await buildAnswersResume(agent, threadId, {
+      answers: opts.answers,
+      questions: opts.questions,
+    });
     if (!resumed.ok) throw new ResumeRefusedError(resumed.error);
     inputs = resumed.command;
     outcomes = resumed.outcomes;
@@ -121,12 +130,17 @@ export async function streamResponse(params: {
     }
     inputs = resumed.command;
   } else {
-    const replaced = await callsAwaitingApproval(threadId);
+    const [replaced, finished] = await Promise.all([
+      replacedByMessage(threadId),
+      getPausedResults(threadId),
+    ]);
     inputs = {
       messages: [
+        // Calls that finished beside a waiting question: kept, or a write would look undone.
+        ...finished.filter((r) => r.complete).map((r) => r.message),
         new HumanMessage({
           content: await buildMessageContent(userText, opts),
-          ...(replaced.length > 0 && { additional_kwargs: { [REPLACED_CALLS_KEY]: replaced } }),
+          ...(replaced && { additional_kwargs: replaced }),
         }),
       ],
     };
@@ -144,9 +158,12 @@ export async function streamResponse(params: {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const run = (await agent.streamEvents(inputs as any, config)) as unknown as AgentRun;
-  const readElicitations = () => pendingElicitationsOf(agent, threadId);
   return withTimeLimit(
-    streamMessages(run, { readElicitations, sentBack, model: modelSettings }),
+    streamMessages(run, {
+      readAsks: () => pendingAsksOf(agent, threadId),
+      sentBack,
+      model: modelSettings,
+    }),
     signal,
   );
 }
@@ -165,17 +182,24 @@ async function* withTimeLimit(
 }
 
 /**
- * The calls a new message replaces: every call of the step paused at the approval gate. The gate
- * pauses before any tool of the step starts, so none of them ran, the ungated ones included.
+ * What a new message replaces, saved on it. At the approval gate, every call of the step: the gate
+ * pauses before any tool starts, so none of them ran, the ungated ones included. On Cameron's
+ * questions, only their own calls: the rest of the step has run.
  */
-async function callsAwaitingApproval(threadId: string): Promise<string[]> {
+async function replacedByMessage(threadId: string): Promise<Record<string, string[]> | null> {
   const interrupts = await getPendingInterrupts(threadId);
-  if (interrupts.length === 0) return [];
+  if (interrupts.length === 0) return null;
+  const asked = readPendingQuestions(interrupts as RawInterrupt[]);
+  if (asked.length > 0) {
+    return { [REPLACED_QUESTIONS_KEY]: asked.flatMap((q) => (q.toolCallId ? [q.toolCallId] : [])) };
+  }
   const history = await getHistory(threadId);
   const batch = readPendingBatch({ tasks: [{ interrupts }], values: { messages: history } });
-  if (batch.actionRequests.length === 0) return [];
+  if (batch.actionRequests.length === 0) return null;
   const step = history.findLast((m) => AIMessage.isInstance(m)) as AIMessage | undefined;
-  return (step?.tool_calls ?? []).flatMap((c) => (c.id ? [c.id] : []));
+  return {
+    [REPLACED_CALLS_KEY]: (step?.tool_calls ?? []).flatMap((c) => (c.id ? [c.id] : [])),
+  };
 }
 
 /** Combine user text with any processed attachments into a message content payload. */
@@ -246,10 +270,12 @@ async function loadThreadHistory(
 ): Promise<MessageResponse[]> {
   const thread = await threadRepo.getById(threadId);
   if (!thread) return [];
-  const [history, interrupts] = await Promise.all([
+  const [saved, interrupts, finished] = await Promise.all([
     getHistory(threadId),
     opts.running ? [] : getPendingInterrupts(threadId),
+    getPausedResults(threadId),
   ]);
+  const history = [...saved, ...finished.map((r) => r.message)];
   const batch = readPendingBatch({ tasks: [{ interrupts }], values: { messages: history } });
   const pendingIds = batch.actionRequests.length > 0 ? batch.pausedCalls.map((c) => c.id) : [];
   const asked = readPendingElicitations(interrupts as RawInterrupt[], history);
@@ -258,18 +284,8 @@ async function loadThreadHistory(
   const releaseChange =
     pendingIds.length > 0 ? releaseChangeOf(await getCheckpointRelease(threadId)) : null;
   const messages = markPendingCalls(projectHistory(history), pendingIds, releaseChange);
-  if (asked.length > 0 || questions.length > 0) {
-    const first = asked[0]?.interruptId ?? questions[0].interruptId;
-    messages.push({
-      type: "ai",
-      data: {
-        id: `elicit-${first}`,
-        content: "",
-        ...(asked.length > 0 ? { pendingElicitations: asked } : {}),
-        ...(questions.length > 0 ? { pendingQuestions: questions } : {}),
-      },
-    });
-  }
+  const marker = asksMarker({ elicitations: asked, questions });
+  if (marker) messages.push(marker);
   // Cleared when the next run starts, so a saved failure is always about the end of the thread.
   const runError = await threadRepo.getRunError(threadId);
   return runError ? [...messages, runErrorMessage(runError)] : messages;

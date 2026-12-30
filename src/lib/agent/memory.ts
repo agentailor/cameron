@@ -1,4 +1,5 @@
 import { BaseMessage } from "@langchain/core/messages";
+import { pausedResultsOf, type PausedResult } from "./pausedResults";
 import { releaseOf, stampReleases } from "./release";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { Pool } from "pg";
@@ -46,6 +47,13 @@ export const getPendingInterrupts = async (threadId: string): Promise<{ value: u
   return (tuple?.pendingWrites ?? [])
     .filter(([, channel]) => channel === "__interrupt__")
     .flatMap(([, , value]) => (Array.isArray(value) ? value : [value])) as { value: unknown }[];
+};
+
+/** Results of the calls that finished in the step a thread is paused in (see pausedResults.ts). */
+export const getPausedResults = async (threadId: string): Promise<PausedResult[]> => {
+  await setupCheckpointer();
+  const tuple = await postgresCheckpointer.getTuple({ configurable: { thread_id: threadId } });
+  return pausedResultsOf(tuple?.pendingWrites ?? []);
 };
 
 /** The release a thread's latest checkpoint was written on; null when none was recorded. */

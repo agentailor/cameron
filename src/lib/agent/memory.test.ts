@@ -34,6 +34,7 @@ describe("checkpoint access runs setup first", () => {
   it.each([
     "getHistory",
     "getPendingInterrupts",
+    "getPausedResults",
     "getCheckpointRelease",
     "threadStateText",
     "deleteThreadCheckpoints",

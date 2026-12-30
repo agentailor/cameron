@@ -11,9 +11,9 @@ import {
 } from "@/lib/questions/ownerQuestion";
 
 /**
- * `ask_owner`: the run pauses on a question until the owner answers it in the app. Offered to
- * task runs only (`askOwner` in AgentConfigOptions). Not gated: asking changes nothing, and an
- * answer is not an approval. See docs/TASKS.md.
+ * `ask_owner`: the agent pauses on a question until the owner answers it in the app. Offered in
+ * chat and to task runs (`askOwner` in AgentConfigOptions). Not gated: asking changes nothing, and
+ * an answer is not an approval. See docs/ARCHITECTURE.md#questions-from-cameron.
  */
 
 const DECLINED =
@@ -84,5 +84,5 @@ export const askOwner = tool(
   },
 );
 
-/** Registered for task runs only (agent/index.ts). */
+/** Registered in chat and for task runs, never for email runs (agent/index.ts). */
 export const ownerQuestionTools = [askOwner];

@@ -56,7 +56,7 @@ describe("buildSystemPrompt", () => {
     expect(buildSystemPrompt([], "chat")).toContain("You're chatting with your owner");
   });
 
-  /** Without the tool (email runs, and chat for now), naming it would invite a call to nothing. */
+  /** Without the tool (email runs), naming it would invite a call to nothing. */
   it("never mentions ask_owner to an agent that doesn't have it", () => {
     expect(buildSystemPrompt([])).not.toContain("ask_owner");
   });

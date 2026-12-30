@@ -73,7 +73,8 @@ sequenceDiagram
 - **Resume.** `GET /api/agent/stream?answers=` carries
   `{ [interruptId]: { [requestKey]: { action, content? } } }`. It is mutually exclusive with
   `decisions`: an approval pauses before the tools run and a question during, so both are never
-  pending at once.
+  pending at once. Cameron's own questions (`questions=`) from the same step go in the same request:
+  one resume answers both kinds (`buildAnswersResume`).
 
 ## Declined and dismissed
 

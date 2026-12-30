@@ -4,10 +4,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Check, CheckCheck, X } from "lucide-react";
 import type {
   ElicitationCallbacks,
+  QuestionCallbacks,
   RecordedDecision,
   ToolApprovalCallbacks,
 } from "@/types/message";
 import { ElicitationCard } from "./ElicitationCard";
+import { QuestionCard } from "./QuestionCard";
+import { BoldOnlyText } from "./ui/boldOnlyText";
 import type { ToolActivity } from "@/services/toolActivity";
 import { summarizeActivities, summarizeResult } from "@/services/toolSummary";
 import { ToolArgs, ToolResult, renderersFor } from "./toolRenderers";
@@ -31,9 +34,10 @@ import type { ChartPayload } from "./charts/types";
  * full-width cards per call.
  *
  * Collapsed by default: for most tools the arguments and the payload are machinery, not answers.
- * Three things are never hidden, because hiding them would hide the product:
+ * Four things are never hidden, because hiding them would hide the product:
  *   - a GATED call's arguments (a built-in write or any MCP tool) — you cannot approve what
  *     you cannot read;
+ *   - a QUESTION, a server's or Cameron's own — the call can't finish without an answer;
  *   - a CHART — it is the answer itself, not a detail of one;
  *   - a result the user is asked to review (`open` in the renderer config) — a delete preview.
  */
@@ -271,11 +275,13 @@ const ActivityDetail = ({
             ? "awaiting approval"
             : activity.elicitation
               ? "waiting for your answer to the server"
-              : activity.isReplaced
-                ? "not run: you sent a message instead"
-                : activity.isUnfinished
-                  ? "did not finish: the run stopped before this returned"
-                  : "running…"}
+              : activity.question
+                ? "waiting for your answer"
+                : activity.isReplaced
+                  ? "not run: you sent a message instead"
+                  : activity.isUnfinished
+                    ? "did not finish: the run stopped before this returned"
+                    : "running…"}
         </span>
       )}
     </div>
@@ -286,12 +292,35 @@ interface ToolActivityGroupProps {
   activities: ToolActivity[];
   approvalCallbacks?: ToolApprovalCallbacks;
   elicitationCallbacks?: ElicitationCallbacks;
+  questionCallbacks?: QuestionCallbacks;
 }
+
+/** A question the owner answered with a message instead of on its card. */
+const UnansweredQuestion = ({ activity }: { activity: ToolActivity }) => {
+  const { question } = activity.args as { question?: unknown };
+  return (
+    <DecisionRecord
+      ok={false}
+      label="Not answered"
+      detail={
+        <>
+          {typeof question === "string" && (
+            <>
+              <BoldOnlyText as="span" text={question} className="" /> ·{" "}
+            </>
+          )}
+          you sent a message instead
+        </>
+      }
+    />
+  );
+};
 
 export const ToolActivityGroupCard = ({
   activities,
   approvalCallbacks,
   elicitationCallbacks,
+  questionCallbacks,
 }: ToolActivityGroupProps) => {
   const [open, setOpen] = useState(false);
 
@@ -309,7 +338,9 @@ export const ToolActivityGroupCard = ({
   const shownIds = new Set(shown.map((a) => a.callId));
   // A server's question is never collapsed either: the call cannot finish without an answer.
   const asking = elicitationCallbacks ? activities.filter((a) => a.elicitation) : [];
-  const askingIds = new Set(asking.map((a) => a.callId));
+  const questions = questionCallbacks ? activities.filter((a) => a.question) : [];
+  const unanswered = activities.filter((a) => a.isReplaced && a.name === "ask_owner");
+  const askingIds = new Set([...asking, ...questions, ...unanswered].map((a) => a.callId));
   const collapsible = activities.filter(
     (a) =>
       !isGated(a) && !drawn.has(a.callId) && !shownIds.has(a.callId) && !askingIds.has(a.callId),
@@ -375,6 +406,18 @@ export const ToolActivityGroupCard = ({
           elicitation={activity.elicitation!}
           callbacks={elicitationCallbacks!}
         />
+      ))}
+
+      {questions.map((activity) => (
+        <QuestionCard
+          key={`question-${activity.question!.interruptId}`}
+          pending={activity.question!}
+          callbacks={questionCallbacks!}
+        />
+      ))}
+
+      {unanswered.map((activity) => (
+        <UnansweredQuestion key={`unanswered-${activity.callId}`} activity={activity} />
       ))}
     </div>
   );

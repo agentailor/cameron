@@ -42,6 +42,18 @@ export const ElicitationAnswersParam = z
   )
   .refine((a) => Object.keys(a).length > 0, { message: "answers must not be empty" });
 
+/** One answer per waiting `ask_owner` question, keyed by interrupt id. Checked against it later. */
+export const QuestionAnswersParam = z
+  .record(
+    z.string().min(1),
+    z.union([
+      z.strictObject({ action: z.literal("answer"), choice: z.string() }),
+      z.strictObject({ action: z.literal("answer"), text: z.string() }),
+      z.strictObject({ action: z.literal("decline") }),
+    ]),
+  )
+  .refine((a) => Object.keys(a).length > 0, { message: "questions must not be empty" });
+
 const StreamQuery = z.object({
   content: z.string().openapi({ description: "User message text", example: "Hello" }),
   threadId: z.string().optional().openapi({ description: "Thread identifier" }),
@@ -67,6 +79,17 @@ const StreamQuery = z.object({
         '`{ action: "accept" | "decline" | "cancel", content? }`. Anything unmatched is refused.',
       example:
         '{"int_1":{"approval_choice":{"action":"accept","content":{"approval_choice":"ALLOW_ONCE"}}}}',
+    }),
+  questions: z
+    .string()
+    .optional()
+    .openapi({
+      description:
+        "Resume a chat Cameron paused with its own questions (`ask_owner`). JSON object mapping " +
+        "EVERY waiting interrupt id to an option (`choice`), the owner's own `text`, or a decline. " +
+        "Sent with `answers` when a server's question waits too; never with `decisions`. Anything " +
+        "unmatched is refused.",
+      example: '{"int_1":{"action":"answer","choice":"CREDIT"}}',
     }),
   tools: z
     .string()

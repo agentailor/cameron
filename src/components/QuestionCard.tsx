@@ -19,8 +19,8 @@ import {
 import { BoldOnlyText } from "@/components/ui/boldOnlyText";
 
 /**
- * Cameron's own question (`ask_owner`) on a paused task run. Its text can quote an email the run
- * read, so it renders `**bold**` only. Every option is a suggestion: their order is Cameron's
+ * Cameron's own question (`ask_owner`), in chat or on a paused task run. Its text can quote an
+ * email or a document, so it renders `**bold**` only. Every option is a suggestion: their order is Cameron's
  * best guess first, and there is no "suggested" tag.
  */
 
@@ -113,7 +113,8 @@ export function QuestionCard({
           className="text-decision-foreground -mt-1.5 text-xs break-words whitespace-pre-wrap"
         />
       )}
-      <fieldset className="m-0 space-y-1.5 border-0 p-0">
+      {/* `relative` keeps the hidden legend from stretching the page behind a scrolling chat. */}
+      <fieldset className="relative m-0 space-y-1.5 border-0 p-0">
         <legend className="sr-only">{question.question}</legend>
         {question.options.map((o) => (
           <label key={o.label} className={option}>
@@ -177,8 +178,11 @@ export function QuestionCard({
       </div>
       {problem && <p className="text-destructive m-0 text-xs">{problem}</p>}
       <p className="text-decision-foreground m-0 text-xs">
-        A change Cameron makes after your answer still needs your approval, unless you granted that
-        tool to this task.
+        A change Cameron makes after your answer still needs your approval, unless you{" "}
+        {callbacks.scope === "chat"
+          ? "always allow that tool in chat"
+          : "granted that tool to this task"}
+        .
       </p>
     </ApprovalCard>
   );

@@ -61,7 +61,7 @@ you act on**; everything else sits on the paper ground.
 
 Everything that stops on the owner uses `approvalCard.tsx`: the chat's approval card
 (`ToolActivityGroup`), a run page's approvals, a server's question (`ElicitationCard`) and
-Cameron's own (`QuestionCard`).
+Cameron's own (`QuestionCard`, in chat and on a run page).
 
 - **`ApprovalCard`**: a soft amber tile (`--decision`, 16px radius) with an icon chip, **lock to
   approve, ? to answer** (`kind`), a title and one line under it (who asks, the tool). The chip is

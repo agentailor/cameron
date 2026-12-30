@@ -486,13 +486,11 @@ and so whether it has the tool, and the system prompt section that says how to u
 - **`"task"`**: always has it. The `prompt` is the run's first message (build it with the app's own
   `taskMessage`, as `questions.cases.mts` does). There is no conversation, so a `user` on such a
   case only answers questions.
-- **`"chat"`** (the default): only with `askOwner: true`, because the app doesn't offer it in chat
-  yet. A `user` answers questions and holds the conversation (`chatQuestions.cases.mts`).
+- **`"chat"`** (the default): always has it. A `user` answers questions and holds the conversation (`chatQuestions.cases.mts`).
 - **`"email"`**: never.
 
-`EVAL_ASK_OWNER=on|off` overrides `askOwner` for every selected chat case. `off` is the baseline
-without the tool: read the outcome graders there, since `askedOwner()` can only fail. `on` shows how
-existing cases do with it. The report records it.
+`EVAL_ASK_OWNER=off` is the baseline without the tool, for every selected chat case: read the outcome
+graders there, since `askedOwner()` can only fail. The report records it.
 
 Each question is answered by the case's policy (`questions`), which defaults to its `user`:
 

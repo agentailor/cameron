@@ -187,7 +187,7 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
 ### Request hardening (v11, [docs/REQUEST_HARDENING.md](docs/REQUEST_HARDENING.md))
 
 - **Same-origin `/api`, in the proxy**: any non-GET/HEAD `/api` request, and the stream GET with
-  `decisions=`/`answers=` (it resumes the gate), is refused `403 cross_origin` unless
+  `decisions=`/`answers=`/`questions=` (it resumes a paused chat), is refused `403 cross_origin` unless
   `Sec-Fetch-Site: same-origin` (or, absent, `Origin` = `CAMERON_APP_URL`'s origin; neither →
   refused). `src/lib/security/sameOrigin.ts`, zero imports. Exemptions go in `CROSS_ORIGIN_PATHS`
   next to `PUBLIC_PATHS` with a reason in the doc; it is empty (the callbacks are GET, the sign-in
@@ -312,9 +312,10 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
     the logging flow and the untrusted-document rule are all in
     [docs/DOCUMENTS.md](docs/DOCUMENTS.md) — read it before changing `src/lib/documents/`.
   - `src/lib/agent/tools/ownerQuestions.ts` — `ask_owner` (not gated): asks the owner a question
-    and waits. Offered to **task runs only** for now (`askOwner: "task"` on `AgentConfigOptions`,
-    set by the executor and on a task run's resume, or the paused call couldn't continue). The
-    load-bearing invariants:
+    and waits. Offered **in chat and to task runs, never to email runs** (`askOwner: "chat"` /
+    `"task"` on `AgentConfigOptions`, set by `streamResponse`, the executor and a task run's resume:
+    a resume without it couldn't continue the paused call). In chat:
+    [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#questions-from-cameron). The load-bearing invariants:
     - **Its description is the same everywhere; how to use it is by surface**, the last section of
       `buildSystemPrompt` (`"chat"` or `"task"`, picked by the same `askOwner`, so the section and
       the tool come together). Fixed text only: what belongs to one run goes in its message.
@@ -331,6 +332,10 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
       interrupt and one resume answers all by interrupt id (`buildAnswersResume`); nothing resumes
       until every pending question of either kind has an answer.
     - Not grantable, and an answer is never an approval.
+    - **A message typed while it waits replaces it**: only the question's own call id is saved on
+      the message (`replacedQuestionIds`, the model reads `not_answered`). Its siblings have run, an
+      approved write included: their results are pending writes a new message would drop, so
+      `getPausedResults` puts them back in front of it. Never mark one as replaced.
   - `src/lib/agent/tools/ownTaskTools.ts` — the owner's own tasks, drafted in chat: `list_tasks`,
     `load_task` and `validate_task` (read-only) + `create_task` and `update_task` (gated,
     **never grantable**).
@@ -357,7 +362,7 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
   the rest runs. The rule is one function, `requiresApproval(name)` in
   `src/lib/agent/gatedTools.ts`: a name pauses unless it is in `UNGATED_TOOL_NAMES`, an
   **allowlist** of built-in reads (incl. `run_sql`, `list_tasks`, `load_task`, `validate_task`),
-  the memory tools, `ask_owner` (task runs' questions) and `load_tools` (which only changes what
+  the memory tools, `ask_owner` (Cameron's questions) and `load_tools` (which only changes what
   the model sees). `GATED_TOOL_NAMES` (`log_expense`, `import_transactions_csv`,
   `create_category`, `set_config`, `update_transaction`, `delete_transaction`,
   `log_from_document`, `create_task`) still names the built-in writes. An allowlist because `interruptOn` is
@@ -960,13 +965,13 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
 - **A server's question is not an approval.** It comes during a call the gate already approved. A
   run pauses on one or the other, never both, and the run's output (`__interrupt__`) says which:
   on a question, `streamMessages` reports no pending approvals and sends a `pendingElicitations`
-  marker (read via `readElicitations`). The client counts only markers after the owner's last
+  marker (read via `readAsks`; Cameron's own questions ride on it as `pendingQuestions`). The client counts only markers after the owner's last
   message, clears them once answered, and renders `ElicitationCard` on the matched call.
 - **A suspended call has no result.** langchain settles a call still paused at the end of a run
   with `undefined` output; `pumpToolCalls` skips it, since `""` would close the call and hide the card.
 - **Answers are refused, never defaulted**: `resolveElicitationAnswers`
   (`src/services/elicitationAnswers.ts`) checks every answer against the pending questions and
-  their schema before the resume (`answers=` on the stream route, built by `toElicitationResume`).
+  their schema before the resume (`answers=` on the stream route, built by `buildAnswersResume`).
 - **Declined or dismissed** results get a `[cameron]` note (`elicitationNoteMiddleware`, keyed by
   call id through the run's `configurable`), because the server's withheld result looks like "no
   matches".
@@ -1083,7 +1088,7 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   unsafe route by hand with `-H "Sec-Fetch-Site: same-origin"`. A route the gate resumes on a GET
   must be added to `needsSameOrigin`
 - Stream endpoints use `dynamic = "force-dynamic"` and `runtime = "nodejs"`
-- Query params for streaming: `content`, `threadId`, `decisions`
+- Query params for streaming: `content`, `threadId`, `decisions`, `answers`, `questions`
   (deliberately NO approval-bypass param — see the approval workflow above — and no model: a chat's
   model is read from its thread). A task run's thread
   is refused (409); it resumes through `POST /api/tasks/runs/{id}/resume` (JSON body, same rules)
@@ -1317,9 +1322,8 @@ pnpm typecheck:eval                         # free — the root tsc misses this 
   factory), as in the app: `recall`'s description lists the memories present at build time, so one
   agent per run would hide a memory saved in thread 1 from thread 2. `memories: [...]` seeds
   stored preferences after the reset; `memorySaved` / `memoryCount` grade the table.
-- **`runsAs` picks the app's agent** (`chat` by default, `task`, `email`), and so its tools. A chat
-  case gets `ask_owner` only with `askOwner: true`, since the app offers it to task runs only;
-  `EVAL_ASK_OWNER=on|off` forces it for every chat case, `off` being the baseline.
+- **`runsAs` picks the app's agent** (`chat` by default, `task`, `email`), and so its tools. `EVAL_ASK_OWNER=off`
+  withholds `ask_owner` from chat cases, for a baseline.
 - **Approval cases** set `approval: "allow" | "deny"`, which keeps `approvalGateMiddleware` live (plain
   `bypassApprovalForEval` omits it entirely). Paused calls land on `RunCapture.interrupts` — the only
   evidence the gate fired, since `trajectory` looks identical either way. These cases mutate, so the

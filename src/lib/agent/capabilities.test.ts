@@ -139,8 +139,8 @@ describe("listCapabilities", () => {
     expect(builtin, "the task tools are not offered in chat").toMatch(
       /\.\.\.\(cfg\?\.ownerTasks\s*\?\s*createOwnTaskTools\(/,
     );
-    // Task runs only, so it is conditional.
-    expect(builtin, "ask_owner is not offered to task runs").toContain(
+    // Not for email runs, so it is conditional.
+    expect(builtin, "ask_owner is not offered").toContain(
       "...(cfg?.askOwner ? ownerQuestionTools : [])",
     );
     // Built per agent from the reading model (buildDocumentTools), so it is a local, not an array.

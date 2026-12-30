@@ -1,4 +1,9 @@
-import type { ElicitationCallbacks, MessageResponse, ToolApprovalCallbacks } from "@/types/message";
+import type {
+  ElicitationCallbacks,
+  MessageResponse,
+  QuestionCallbacks,
+  ToolApprovalCallbacks,
+} from "@/types/message";
 import type { PendingElicitation } from "@/lib/mcp/elicitation";
 import { HumanMessage } from "./HumanMessage";
 import { AIMessage } from "./AIMessage";
@@ -30,6 +35,8 @@ interface MessageListProps {
   elicitationCallbacks?: ElicitationCallbacks;
   /** Every waiting server question; one not matched to a call renders after the thread. */
   elicitations?: PendingElicitation[];
+  /** Shows Cameron's own questions on their calls; without it, a call only says it waits. */
+  questionCallbacks?: QuestionCallbacks;
   /** A response is streaming: a call without a result may still be running. */
   isSending?: boolean;
   /** Follow new messages to the bottom; off for a record read in place (the run page). */
@@ -41,6 +48,7 @@ const MessageList = ({
   approvalCallbacks,
   elicitationCallbacks,
   elicitations = [],
+  questionCallbacks,
   isSending = false,
   autoScroll = true,
 }: MessageListProps) => {
@@ -66,6 +74,7 @@ const MessageList = ({
               activities={item.activities}
               approvalCallbacks={approvalCallbacks}
               elicitationCallbacks={elicitationCallbacks}
+              questionCallbacks={questionCallbacks}
             />
           );
         }

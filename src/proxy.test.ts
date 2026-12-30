@@ -150,6 +150,7 @@ describe("proxy: same-origin /api", () => {
       );
     expect(stream("decisions=%7B%7D&threadId=t").status).toBe(403);
     expect(stream("answers=%7B%7D&threadId=t").status).toBe(403);
+    expect(stream("questions=%7B%7D&threadId=t").status).toBe(403);
     expect(stream("content=hi&threadId=t").headers.get("x-middleware-next")).toBe("1");
   });
 

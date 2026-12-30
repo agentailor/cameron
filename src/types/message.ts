@@ -5,7 +5,7 @@ import type {
   ElicitationResponses,
   PendingElicitation,
 } from "@/lib/mcp/elicitation";
-import type { OwnerAnswer, PendingQuestion } from "@/lib/questions/ownerQuestion";
+import type { OwnerAnswer, PendingQuestion, QuestionAnswers } from "@/lib/questions/ownerQuestion";
 import type { ApprovalDecision, DecisionInput } from "@/lib/agent/denyReason";
 
 export interface Thread {
@@ -32,6 +32,8 @@ export interface MessageOptions {
   decisions?: Record<string, DecisionInput>;
   /** Resume a call a server paused with a question: answers keyed by interrupt id. */
   answers?: ElicitationAnswers;
+  /** Answer Cameron's own questions (`ask_owner`), keyed by interrupt id. */
+  questions?: QuestionAnswers;
   /**
    * With `decisions`: tools of approved calls that chat may run without asking from the next
    * message on ("Always allow in chat"). Checked on the server before anything resumes.
@@ -99,7 +101,7 @@ export interface AIMessageData {
    * call paused this way already passed the approval gate, so it is never in `pendingToolCallIds`.
    */
   pendingElicitations?: PendingElicitation[];
-  /** Cameron's own questions (`ask_owner`) a task run is paused on. Never approvals. */
+  /** Cameron's own questions (`ask_owner`) the thread is paused on. Never approvals. */
   pendingQuestions?: PendingQuestion[];
 }
 
@@ -120,7 +122,7 @@ export interface BasicMessageData {
   id: string;
   content: string;
   attachments?: FileAttachment[];
-  /** Human messages only: the calls waiting for approval that this message replaced. */
+  /** Human messages only: the waiting approvals and `ask_owner` questions this message replaced. */
   replacedCallIds?: string[];
   /** Error messages only: the failure's code, and the raw error behind a toggle. */
   code?: string;
@@ -159,8 +161,7 @@ export interface ToolApprovalCallbacks {
   alwaysAllowScope?: "task" | "chat";
 }
 
-/** The chat's side of a server's question (MCP elicitation); see ElicitationCard. */
-/** The run page's state for Cameron's questions (`ask_owner`), answered together on Resume. */
+/** The state behind Cameron's questions (`ask_owner`), in chat and on the run page; see QuestionCard. */
 export interface QuestionCallbacks {
   onAnswer: (interruptId: string, answer: OwnerAnswer) => void;
   onChange: (interruptId: string) => void;
@@ -169,8 +170,11 @@ export interface QuestionCallbacks {
   /** Questions of either kind in this pause still without an answer. */
   unanswered: number;
   busy: boolean;
+  /** Where the question was asked: what may skip approval after it. Defaults to "task". */
+  scope?: "task" | "chat";
 }
 
+/** The chat's side of a server's question (MCP elicitation); see ElicitationCard. */
 export interface ElicitationCallbacks {
   onAnswer: (interruptId: string, responses: ElicitationResponses) => void;
   /** Per interrupt id: whether an answer is recorded, and whether it was sent. */

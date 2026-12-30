@@ -1,7 +1,7 @@
 import type { BaseMessage } from "@langchain/core/messages";
 import type { ReleaseChange } from "@/lib/agent/release";
 import { stripCurrentDate } from "@/lib/agent/messageContext";
-import { replacedCallsOf } from "@/lib/agent/replacedCalls";
+import { replacedCallsOf, replacedQuestionsOf } from "@/lib/agent/replacedCalls";
 import { modelMarkOf } from "@/lib/agent/modelMark";
 import type {
   AIMessageData,
@@ -73,7 +73,10 @@ function projectMessage(raw: CheckpointMessage): MessageResponse {
   put(data, "id", d.id);
   put(data, "content", type === "error" ? d.content : withoutDate(d.content));
   put(data, "attachments", d.attachments);
-  put(data, "replacedCallIds", replacedCallsOf(d.additional_kwargs));
+  put(data, "replacedCallIds", [
+    ...replacedCallsOf(d.additional_kwargs),
+    ...replacedQuestionsOf(d.additional_kwargs),
+  ]);
   return { type: type === "error" ? "error" : "human", data };
 }
 

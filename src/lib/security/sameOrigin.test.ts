@@ -23,6 +23,7 @@ describe("needsSameOrigin", () => {
       true,
     );
     expect(needsSameOrigin("GET", "/api/agent/stream", params("answers={}"))).toBe(true);
+    expect(needsSameOrigin("GET", "/api/agent/stream", params("questions={}"))).toBe(true);
     expect(needsSameOrigin("GET", "/api/home", params("decisions=x"))).toBe(false);
   });
 });

@@ -5,7 +5,13 @@ import * as threadRepo from "@/lib/repositories/threadRepository";
 import type { FileAttachment, DecisionInput } from "@/types/message";
 import { createSseSink, type SseSink } from "./sseSink";
 import type { ElicitationAnswers } from "@/lib/mcp/elicitation";
-import { AlwaysAllowParam, ApprovalDecisions, ElicitationAnswersParam } from "./schema";
+import type { QuestionAnswers } from "@/lib/questions/ownerQuestion";
+import {
+  AlwaysAllowParam,
+  ApprovalDecisions,
+  ElicitationAnswersParam,
+  QuestionAnswersParam,
+} from "./schema";
 import { requireOwner } from "@/lib/auth/requireOwner";
 import { actorOf } from "@/lib/security/approvalLog";
 
@@ -89,6 +95,20 @@ export async function GET(req: NextRequest) {
     else decisionsError = "Invalid answers to the server's request; nothing was resumed.";
   }
 
+  let questions: QuestionAnswers | undefined;
+  const questionsParam = searchParams.get("questions");
+  if (questionsParam !== null) {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(questionsParam);
+    } catch {
+      raw = undefined;
+    }
+    const parsed = QuestionAnswersParam.safeParse(raw);
+    if (parsed.success && decisionsParam === null) questions = parsed.data;
+    else decisionsError = "Invalid answers to Cameron's questions; nothing was resumed.";
+  }
+
   // A task run's thread is its run's record: it is resumed from the run page, never chatted on.
   if ((await threadRepo.getById(threadId))?.kind === "task") {
     return Response.json(
@@ -127,6 +147,7 @@ export async function GET(req: NextRequest) {
               decisions,
               alwaysAllow,
               answers,
+              questions,
               attachments,
             },
             actor: actorOf(req.headers, access.owner),

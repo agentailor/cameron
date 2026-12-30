@@ -7,7 +7,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD"]);
 
 /** The chat stream resumes the approval gate on a GET when it carries these. */
 export const STREAM_PATH = "/api/agent/stream";
-const STREAM_RESUME_PARAMS = ["decisions", "answers"] as const;
+const STREAM_RESUME_PARAMS = ["decisions", "answers", "questions"] as const;
 
 /** Whether this request must pass {@link checkSameOrigin}. */
 export function needsSameOrigin(

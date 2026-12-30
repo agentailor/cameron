@@ -12,8 +12,8 @@ A request that changes something is refused with `403 {"error":"cross_origin"}` 
 from Cameron's own pages:
 
 - **Which requests**: every `/api` request whose method isn't `GET` or `HEAD`, and the chat
-  stream's `GET /api/agent/stream` when it carries `decisions=` or `answers=`, because that GET
-  resumes the approval gate (`needsSameOrigin` in `src/lib/security/sameOrigin.ts`).
+  stream's `GET /api/agent/stream` when it carries `decisions=`, `answers=` or `questions=`,
+  because that GET resumes a paused chat (`needsSameOrigin` in `src/lib/security/sameOrigin.ts`).
 - **The rule** (`checkSameOrigin`): the browser's `Sec-Fetch-Site` header must be
   `same-origin`. A browser that doesn't send it must send an `Origin` equal to
   `CAMERON_APP_URL`'s. A request with neither is refused: it can't show where it came from.
