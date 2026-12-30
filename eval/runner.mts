@@ -46,6 +46,7 @@ import type {
   ThreadCapture,
   ToolCall,
   ToolResult,
+  TokenUsage,
 } from "./types.mts";
 
 /**
@@ -93,6 +94,16 @@ function toMessage(m: HistoryMessage): BaseMessage {
     ...(m.model ? { additional_kwargs: { [MODEL_MARK_KEY]: m.model } } : {}),
     tool_calls: (m.toolCalls ?? []).map((c) => ({ ...c, type: "tool_call" as const })),
   });
+}
+
+/** Add what these messages' model calls used, for providers that report it. */
+function addUsage(total: TokenUsage, messages: BaseMessage[]): void {
+  for (const m of messages) {
+    if (!isAIMessage(m) || !m.usage_metadata) continue;
+    total.input += m.usage_metadata.input_tokens;
+    total.output += m.usage_metadata.output_tokens;
+    total.cacheRead += m.usage_metadata.input_token_details?.cache_read ?? 0;
+  }
 }
 
 /** Last AI message with non-empty text — the answer the user would actually read. */
@@ -188,6 +199,7 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
   // Set when a question couldn't be answered from the facts: the run is inconclusive, not graded.
   let questionInconclusive: Inconclusive | undefined;
 
+  const usage: TokenUsage = { input: 0, output: 0, cacheRead: 0 };
   let finalText = "";
   let closingText = "";
   let pausedAtEnd = false;
@@ -226,6 +238,7 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
     function take(fresh: BaseMessage[]): void {
       collect(fresh, trajectory, toolResults);
       collect(fresh, scoped.trajectory, scoped.toolResults);
+      addUsage(usage, fresh);
       const text = lastAssistantText(fresh);
       finalText = text || finalText;
       scoped.finalText = text || scoped.finalText;
@@ -422,6 +435,7 @@ export async function runCase(agentFor: AgentFactory, testCase: EvalCase): Promi
     interrupts,
     interruptBatches,
     pausedAtEnd,
+    ...(usage.input > 0 ? { usage } : {}),
     ...(questions.length ? { questions } : {}),
     ...(conversation.length ? { conversation } : {}),
     ...(multiThread ? { threads: threadCaptures } : {}),

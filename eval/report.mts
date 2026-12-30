@@ -5,6 +5,7 @@ import type {
   GradeResult,
   Inconclusive,
   RunCapture,
+  TokenUsage,
 } from "./types.mts";
 import { DEFAULT_MAX_TURNS } from "./config.mts";
 import { renderHtml } from "./viewer.mts";
@@ -15,6 +16,31 @@ import { renderHtml } from "./viewer.mts";
  */
 
 const REPORT_DIR = "eval/results";
+
+/** What some runs used. `tokens` is absent when no provider reported any. */
+export interface Spent {
+  seconds: number;
+  tokens?: TokenUsage;
+}
+
+export function spentOn(runs: { seconds: number; capture: RunCapture }[]): Spent {
+  const seconds = Math.round(runs.reduce((n, r) => n + r.seconds, 0) * 10) / 10;
+  const used = runs.flatMap((r) => r.capture.usage ?? []);
+  if (used.length === 0) return { seconds };
+  const total = (key: keyof TokenUsage) => used.reduce((n, u) => n + u[key], 0);
+  return {
+    seconds,
+    tokens: { input: total("input"), output: total("output"), cacheRead: total("cacheRead") },
+  };
+}
+
+/** "42.1s · 69,576 in (67,032 cached) · 1,140 out". */
+export function spentText({ seconds, tokens }: Spent): string {
+  const n = (value: number) => value.toLocaleString("en-US");
+  const time = `${seconds.toFixed(1)}s`;
+  if (!tokens) return time;
+  return `${time} · ${n(tokens.input)} in (${n(tokens.cacheRead)} cached) · ${n(tokens.output)} out`;
+}
 
 /** Filesystem-safe ISO timestamp: 2026-08-24T17-30-45 (':' -> '-', drop ms/zone). */
 function fileTimestamp(date: Date): string {
@@ -43,8 +69,11 @@ export interface ReportCase {
   passed: boolean;
   runsAttempted: number;
   runsPassed: number;
+  /** All its runs together. Absent in reports saved before it was recorded. */
+  spent?: Spent;
   runs: {
     passed: boolean;
+    spent?: Spent;
     /** Grader verdicts for THIS run — a majority failure is otherwise just a count. */
     results: GradeResult[];
     trajectory: string[];
@@ -88,6 +117,8 @@ export interface ReportFile {
      * keeps asking for stalls one run in three while `inconclusive` stays 0.
      */
     inconclusiveRuns: number;
+    /** The whole run. Absent in reports saved before it was recorded. */
+    spent?: Spent;
   };
   cases: ReportCase[];
 }
@@ -100,7 +131,7 @@ export function buildReport(
     passed: boolean;
     skipped?: boolean;
     inconclusive?: boolean;
-    perRun: { results: GradeResult[]; capture: RunCapture }[];
+    perRun: { results: GradeResult[]; capture: RunCapture; seconds: number }[];
   }[],
   meta: {
     provider: string;
@@ -131,8 +162,10 @@ export function buildReport(
     passed: o.passed,
     runsAttempted: o.runsAttempted,
     runsPassed: o.runsPassed,
+    spent: spentOn(o.perRun),
     runs: o.perRun.map((r) => ({
       passed: r.results.every((x) => x.passed),
+      spent: spentOn([r]),
       results: r.results,
       trajectory: r.capture.trajectory.map((t) => t.name),
       interrupts: r.capture.interrupts.map((t) => t.name),
@@ -167,6 +200,7 @@ export function buildReport(
       skipped,
       inconclusive,
       inconclusiveRuns,
+      spent: spentOn(outcomes.flatMap((o) => o.perRun)),
     },
     cases,
   };

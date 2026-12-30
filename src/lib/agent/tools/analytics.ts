@@ -150,6 +150,15 @@ function emptyResultNote(result: QueryResult): string | undefined {
   return undefined;
 }
 
+/**
+ * Models compute figures across the rows themselves (a count, the lowest month) and get some wrong,
+ * whatever the prompt says, so the result repeats the rule just before the answer. Not in `note`:
+ * the chat shows that one to the owner as a warning.
+ */
+const BEFORE_ANSWERING =
+  "A figure across these rows (total, count, highest, lowest…) that isn't in a column here needs " +
+  "its own query before you state it.";
+
 export const runSql = tool(
   async (input) => {
     const verdict = validateSelect(input.query);
@@ -165,7 +174,11 @@ export const runSql = tool(
           "not treat it as complete. Aggregate in SQL instead (GROUP BY / SUM / COUNT), " +
           "add a narrower WHERE, or use ORDER BY with an explicit LIMIT for a top-N."
         : emptyResultNote(result);
-      return JSON.stringify({ ...result, ...(note ? { note } : {}) });
+      return JSON.stringify({
+        ...result,
+        ...(note ? { note } : {}),
+        ...(result.rowCount > 1 ? { beforeAnswering: BEFORE_ANSWERING } : {}),
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       // The analytics role's grants refused it — rewriting the SQL won't help, so say so.
@@ -189,7 +202,9 @@ export const runSql = tool(
       "this for aggregate/analytical questions (totals, top-N, group-by, per-month) that " +
       "`query_transactions` can't answer. Rules: SELECT only (no INSERT/UPDATE/DELETE/DDL — they " +
       "are rejected and cannot run anyway); one statement; results are capped at " +
-      `${MAX_SQL_ROWS} rows. Amounts are POSITIVE, in major units (use as-is). Call ` +
+      `${MAX_SQL_ROWS} rows. If you will state an overall total, count, average or share, have the ` +
+      "query return it too (e.g. `SUM(SUM(amount)) OVER ()` beside a GROUP BY) instead of working " +
+      "it out from the rows. Amounts are POSITIVE, in major units (use as-is). Call " +
       "`describe_finance_schema` first to get columns and conventions. JOIN category for names.",
     schema: z.object({
       query: z

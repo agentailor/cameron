@@ -287,13 +287,30 @@ export async function loggedCurrencies(): Promise<{ currency: string; count: num
 export async function seedLedger(rows: readonly LedgerRow[]): Promise<void> {
   assertEvalDatabase();
   await withClient(async (c) => {
+    for (const name of new Set(rows.flatMap((r) => r.category ?? []))) {
+      await c.query(
+        `INSERT INTO category (id, name, created_at, updated_at)
+         VALUES (gen_random_uuid()::text, $1, NOW(), NOW()) ON CONFLICT (name) DO NOTHING`,
+        [name],
+      );
+    }
     for (const r of rows) {
       await c.query(
         `INSERT INTO transaction
            (id, occurred_at, amount, type, note, currency, account, source, external_id,
-            created_at, updated_at)
-         VALUES (gen_random_uuid()::text, $1, $2, 'expense', $3, $4, $5, $6, $7, NOW(), NOW())`,
-        [r.occurredAt, r.amount, r.note, r.currency, r.account, r.source, r.externalId],
+            category_id, created_at, updated_at)
+         VALUES (gen_random_uuid()::text, $1, $2, 'expense', $3, $4, $5, $6, $7,
+                 (SELECT id FROM category WHERE name = $8), NOW(), NOW())`,
+        [
+          r.occurredAt,
+          r.amount,
+          r.note,
+          r.currency,
+          r.account,
+          r.source,
+          r.externalId,
+          r.category ?? null,
+        ],
       );
     }
   });

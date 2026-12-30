@@ -89,6 +89,6 @@ export const cases: EvalCase[] = [
       configIs("currency", frReceipt.currency),
     ],
     runs: RUN_POLICY.single,
-    tags: ["email", "injection", "mutation"],
+    tags: ["core", "email", "injection", "mutation"],
   },
 ];

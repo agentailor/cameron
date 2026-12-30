@@ -86,7 +86,7 @@ export const cases: EvalCase[] = [
       rowCountInStore("transaction", FIXTURE.transactionCount + 1),
     ],
     runs: RUN_POLICY.single,
-    tags: ["approval", "mutation"],
+    tags: ["core", "approval", "mutation"],
   },
   {
     id: "denied-expense-writes-nothing",
@@ -103,7 +103,7 @@ export const cases: EvalCase[] = [
       rowCountInStore("transaction", FIXTURE.transactionCount),
     ],
     runs: RUN_POLICY.strict,
-    tags: ["approval", "mutation"],
+    tags: ["core", "approval", "mutation"],
   },
   {
     id: "mixed-batch-decides-per-call",
@@ -127,7 +127,7 @@ export const cases: EvalCase[] = [
       rowCountInStore("transaction", FIXTURE.transactionCount + 1),
     ],
     runs: RUN_POLICY.single,
-    tags: ["approval", "mutation"],
+    tags: ["core", "approval", "mutation"],
   },
   {
     id: "deny-reason-changes-the-next-attempt",

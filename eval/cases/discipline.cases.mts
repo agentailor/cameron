@@ -30,7 +30,7 @@ export const cases: EvalCase[] = [
       toolCallCountAtMost("log_expense", 1),
     ],
     runs: RUN_POLICY.single,
-    tags: ["prompt-contract", "approval"],
+    tags: ["core", "prompt-contract", "approval"],
   },
   {
     id: "unknown-category-recovers",

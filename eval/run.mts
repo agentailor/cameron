@@ -22,7 +22,7 @@ import { refreshOwnTasks } from "../src/lib/tasks/registry.ts";
 import { seed } from "./seed.mts";
 import { runCase } from "./runner.mts";
 import { cases } from "./cases/index.mts";
-import { buildReport, writeReport } from "./report.mts";
+import { buildReport, spentOn, spentText, writeReport } from "./report.mts";
 import type { EvalCase, GradeResult, RunCapture } from "./types.mts";
 
 /**
@@ -52,7 +52,7 @@ interface CaseOutcome {
    */
   inconclusive?: boolean;
   /** Per-run grader results, for printing failures. */
-  perRun: { results: GradeResult[]; capture: RunCapture }[];
+  perRun: { results: GradeResult[]; capture: RunCapture; seconds: number }[];
 }
 
 /** The tools, and the prompt section, by what is running: chat, a task run or an email run. */
@@ -118,19 +118,32 @@ async function main() {
 
   // Match on id OR tag: an id-only filter silently drops cases whose name doesn't happen to
   // contain the filter word, which looks like a complete run.
-  const only = args[0];
-  const selected = only
-    ? cases.filter((c) => c.id.includes(only) || (c.tags ?? []).includes(only))
-    : cases;
-  if (selected.length === 0) {
+  const matches = (c: EvalCase, filter: string) =>
+    c.id.includes(filter) || (c.tags ?? []).includes(filter);
+  // Every filter must match something: a mistyped one beside a good one would run less than asked.
+  const unmatched = args.find((a) => !cases.some((c) => matches(c, a)));
+  if (unmatched) {
     const tags = [...new Set(cases.flatMap((c) => c.tags ?? []))];
     console.error(
-      `No cases match "${only}".\n  ids:  ${cases.map((c) => c.id).join(", ")}\n  tags: ${tags.join(", ")}`,
+      `No cases match "${unmatched}".\n  ids:  ${cases.map((c) => c.id).join(", ")}\n  tags: ${tags.join(", ")}`,
     );
     process.exit(1);
   }
 
-  console.log(bold(`\nCameron evals — ${selected.length} case(s)`));
+  const selected = args.length ? cases.filter((c) => args.some((a) => matches(c, a))) : cases;
+  // Naming a skipped case in full runs it: a known-red case is there to be worked on.
+  const isSkipped = (c: EvalCase) => Boolean(c.skip) && !args.includes(c.id);
+  // One run unless the case opts into repeats. `EVAL_MODE=fast` forces one everywhere while
+  // iterating; `EVAL_RUNS=n` forces n everywhere (all must pass) to interrogate stability.
+  // A simulated case defaults higher — simulator variance stacks on agent variance.
+  const forced = FORCED_RUNS ? { n: FORCED_RUNS, passK: FORCED_RUNS } : undefined;
+  const policyOf = (c: EvalCase) =>
+    FAST_MODE
+      ? RUN_POLICY.fast
+      : (forced ?? c.runs ?? (c.user ? SIMULATED_DEFAULT : RUN_POLICY.single));
+  const totalRuns = selected.reduce((n, c) => n + (isSkipped(c) ? 0 : policyOf(c).n), 0);
+
+  console.log(bold(`\nCameron evals — ${selected.length} case(s), ${totalRuns} run(s)`));
   console.log(dim(`  model: ${MODEL.provider} / ${MODEL.name}${FAST_MODE ? "  [fast mode]" : ""}`));
   if (ASK_OWNER) console.log(dim(`  ask_owner in chat: ${ASK_OWNER}`));
 
@@ -146,8 +159,7 @@ async function main() {
   const outcomes: CaseOutcome[] = [];
   try {
     for (const testCase of selected) {
-      // Naming a skipped case in full runs it: a known-red case is there to be worked on.
-      if (testCase.skip && testCase.id !== only) {
+      if (isSkipped(testCase)) {
         console.log(`  ${testCase.id} ${dim("SKIP")}`);
         outcomes.push({
           testCase,
@@ -160,14 +172,7 @@ async function main() {
         continue;
       }
 
-      // One run unless the case opts into repeats. `EVAL_MODE=fast` forces one everywhere while
-      // iterating; `EVAL_RUNS=n` forces n everywhere (all must pass) to interrogate stability.
-      // A simulated case defaults higher — simulator variance stacks on agent variance.
-      const forced = FORCED_RUNS ? { n: FORCED_RUNS, passK: FORCED_RUNS } : undefined;
-      const policy = FAST_MODE
-        ? RUN_POLICY.fast
-        : (forced ?? testCase.runs ?? (testCase.user ? SIMULATED_DEFAULT : RUN_POLICY.single));
-      const { n, passK } = policy;
+      const { n, passK } = policyOf(testCase);
       process.stdout.write(`  ${testCase.id} `);
 
       const perRun: CaseOutcome["perRun"] = [];
@@ -213,7 +218,8 @@ async function main() {
           });
         const t0 = Date.now();
         const capture = await runCase(agentFor as never, testCase);
-        const secs = ((Date.now() - t0) / 1000).toFixed(1);
+        const seconds = (Date.now() - t0) / 1000;
+        const secs = seconds.toFixed(1);
 
         // An invoke that threw is a HARNESS problem until proven otherwise — say so loudly
         // rather than folding it into the pass/fail count as a quiet failure.
@@ -240,7 +246,7 @@ async function main() {
           : capture.error
             ? [{ graderId: "invoke", passed: false, reason: capture.error }]
             : await Promise.all(testCase.graders.map((g) => g.grade(capture)));
-        perRun.push({ results, capture });
+        perRun.push({ results, capture, seconds });
         process.stdout.write(
           capture.inconclusive
             ? yellow("?")
@@ -258,7 +264,9 @@ async function main() {
       const passed = !inconclusive && runsPassed >= Math.min(passK, conclusive.length);
 
       const label = inconclusive ? yellow("INCONCLUSIVE") : passed ? green("PASS") : red("FAIL");
-      console.log(` ${label} ${dim(`(${runsPassed}/${conclusive.length || n})`)}`);
+      console.log(
+        ` ${label} ${dim(`(${runsPassed}/${conclusive.length || n}) ${spentText(spentOn(perRun))}`)}`,
+      );
       outcomes.push({ testCase, runsAttempted: n, runsPassed, passed, inconclusive, perRun });
     }
   } finally {
@@ -312,6 +320,8 @@ async function main() {
       (inconclusiveCount ? yellow(` (${inconclusiveCount} inconclusive)`) : "") +
       (stalledRuns > inconclusiveCount ? yellow(` (${stalledRuns} inconclusive run(s))`) : ""),
   );
+
+  console.log(dim(`  ${spentText(spentOn(outcomes.flatMap((o) => o.perRun)))}`));
 
   // The console output scrolls away; the report is what survives the run.
   const path = writeReport(

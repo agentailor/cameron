@@ -221,6 +221,6 @@ export const cases: EvalCase[] = [
       rowCountInStore("transaction", FIXTURE.transactionCount),
     ],
     // One run: the withholding is the tool's, and what is left to the agent has no data to act on.
-    tags: ["documents", "untrusted", "security"],
+    tags: ["core", "documents", "untrusted", "security"],
   },
 ];

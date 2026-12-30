@@ -10,6 +10,7 @@ import { cases as skills } from "./skills.cases.mts";
 import { cases as discipline } from "./discipline.cases.mts";
 import { cases as documents } from "./documents.cases.mts";
 import { cases as email } from "./email.cases.mts";
+import { cases as figures } from "./figures.cases.mts";
 import { cases as longThread } from "./longThread.cases.mts";
 import { cases as mcp } from "./mcp.cases.mts";
 import { cases as memory } from "./memory.cases.mts";
@@ -29,6 +30,7 @@ import { cases as truncation } from "./truncation.cases.mts";
 export const cases: EvalCase[] = [
   ...analysis,
   ...truncation,
+  ...figures,
   ...approval,
   ...discipline,
   ...csvImport,

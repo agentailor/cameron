@@ -66,6 +66,8 @@ describe("run_sql", () => {
 
     expect(result.rows).toEqual([{ total: "4200" }]);
     expect(result.note).toBeUndefined();
+    // One row has nothing to add up or compare.
+    expect(result.beforeAnswering).toBeUndefined();
   });
 
   // An aggregate over zero rows returns NULL, which looks identical whether the filtered value
@@ -139,6 +141,26 @@ describe("run_sql", () => {
       query: "SELECT c.name AS category, SUM(t.amount) AS total FROM transaction t GROUP BY 1",
     });
 
+    expect(result.note).toBeUndefined();
+  });
+
+  it("says a figure across several rows needs its own query, outside the owner-facing note", async () => {
+    vi.mocked(analyticsRepo.runReadOnlyQuery).mockResolvedValue({
+      columns: ["month", "total"],
+      rows: [
+        { month: "2026-04", total: "2134.87" },
+        { month: "2026-10", total: "2173.60" },
+      ],
+      rowCount: 2,
+      truncated: false,
+    });
+
+    const result = await callTool(runSql, {
+      query:
+        "SELECT to_char(occurred_at, 'YYYY-MM') AS month, SUM(amount) AS total FROM transaction GROUP BY 1",
+    });
+
+    expect(result.beforeAnswering).toContain("needs its own query");
     expect(result.note).toBeUndefined();
   });
 

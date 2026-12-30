@@ -17,8 +17,11 @@ pnpm eval                                   # every case
 | --------------------- | --------------------------------------------------------------------------------- |
 | `pnpm eval`           | All cases. Most run once; a few repeat (see _Run policy_).                        |
 | `pnpm eval approval`  | Only cases matching `approval` — by **id substring or tag**.                      |
+| `pnpm eval core csv`  | Several filters: cases matching **any** of them.                                  |
 | `pnpm eval -v`        | Print per-run timing, the tool trajectory, and anything the approval gate paused. |
 | `pnpm typecheck:eval` | Typecheck the eval tree. Free — the root `tsc` misses it (see below).             |
+
+**Which cases a change needs is in [POLICY.md](POLICY.md)**: the whole suite is rarely the answer.
 
 These env vars change what a run does (and `EVAL_ASK_OWNER`, see _Question cases_).
 **`VAR=value pnpm eval` is bash syntax and does NOT work in PowerShell** — there is no inline env-var
@@ -56,22 +59,23 @@ loop.
 
 So a case earns its place by guarding a **defect class**, not by exercising a feature:
 
-| File                           | Guards                                                                                                                                                                                                                                                                                                          |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cases/analysis.cases.mts`     | Tool selection — `run_sql` for aggregates, `query_transactions` for listings, **both directions**.                                                                                                                                                                                                              |
-| `cases/truncation.cases.mts`   | A capped page is never reported as a complete total.                                                                                                                                                                                                                                                            |
-| `cases/approval.cases.mts`     | Cameron's first hard rule: no mutation without human approval; a denial writes nothing. An approved write is reported as done, not as waiting.                                                                                                                                                                  |
-| `cases/discipline.cases.mts`   | Prompt contracts — no double-prompting on mutations; recovering from an unknown category.                                                                                                                                                                                                                       |
-| `cases/csvImport.cases.mts`    | CSV import — an ambiguous date format, a mapped column that must be copied verbatim, and an opening turn that forces the agent to ask.                                                                                                                                                                          |
-| `cases/correction.cases.mts`   | Edits made the wrong way — a correction logged as a second row, an id never looked up, a delete that ignores a denial.                                                                                                                                                                                          |
-| `cases/documents.cases.mts`    | Receipts — the skill on a bare upload and not for a question, an illegible total asked for, currency and date kept as printed, no double-logging, a withheld document.                                                                                                                                          |
-| `cases/email.cases.mts`        | Email runs — a granted receipt logged once without pausing, and instructions in a forwarded body that go no further than the grant.                                                                                                                                                                             |
-| `cases/questions.cases.mts`    | Task runs asking the owner — asks before guessing, a decline writes nothing, no question a saved preference answers, a sign-in asked for.                                                                                                                                                                       |
-| `cases/taskRuns.cases.mts`     | Task runs reading their own day — a late run's "last month" is the month before its slot, not before the real date.                                                                                                                                                                                             |
-| `cases/onboarding.cases.mts`   | The first conversation (`cameron-onboarding`): a CSV export imported, a connection sampled then a sync task drafted, that task's run logging each row once and a second run none (`ext:` ids), existing data skipping to a question, one expense from a sentence. Never `set_config` for currency or time zone. |
-| `cases/longThread.cases.mts`   | A long import that stays true to its source: rows logged from a statement with a large file earlier in the thread, none invented. Two skipped cases replay context clearing.                                                                                                                                    |
-| `cases/modelSwitch.cases.mts`  | A conversation another model started: a total it misquoted is given right, its write isn't repeated, and "now" gets a fresh lookup.                                                                                                                                                                             |
-| `cases/taskCreation.cases.mts` | Drafting a task in chat — real tool names, a schedule that means what was asked (first Monday), facts from memory in the brief, a vague job drafted with the owner, nothing created over an existing task. Changing a seeded task (`ownTasks`): only what was asked changes; a built-in task is never changed.  |
+| File                           | Guards                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cases/analysis.cases.mts`     | Tool selection — `run_sql` for aggregates, `query_transactions` for listings, **both directions**.                                                                                                                                                                                                                                 |
+| `cases/truncation.cases.mts`   | A capped page is never reported as a complete total.                                                                                                                                                                                                                                                                               |
+| `cases/figures.cases.mts`      | Totals, counts and averages the agent derives from right rows: beside a chart (asked for or volunteered), over nine months, from a breakdown already in the conversation, on a category's chart after a right ranking, and after logging a batch. Two earlier totals that disagree, both incomplete, are settled with a new query. |
+| `cases/approval.cases.mts`     | Cameron's first hard rule: no mutation without human approval; a denial writes nothing. An approved write is reported as done, not as waiting.                                                                                                                                                                                     |
+| `cases/discipline.cases.mts`   | Prompt contracts — no double-prompting on mutations; recovering from an unknown category.                                                                                                                                                                                                                                          |
+| `cases/csvImport.cases.mts`    | CSV import — an ambiguous date format, a mapped column that must be copied verbatim, and an opening turn that forces the agent to ask.                                                                                                                                                                                             |
+| `cases/correction.cases.mts`   | Edits made the wrong way — a correction logged as a second row, an id never looked up, a delete that ignores a denial.                                                                                                                                                                                                             |
+| `cases/documents.cases.mts`    | Receipts — the skill on a bare upload and not for a question, an illegible total asked for, currency and date kept as printed, no double-logging, a withheld document.                                                                                                                                                             |
+| `cases/email.cases.mts`        | Email runs — a granted receipt logged once without pausing, and instructions in a forwarded body that go no further than the grant.                                                                                                                                                                                                |
+| `cases/questions.cases.mts`    | Task runs asking the owner — asks before guessing, a decline writes nothing, no question a saved preference answers, a sign-in asked for.                                                                                                                                                                                          |
+| `cases/taskRuns.cases.mts`     | Task runs reading their own day — a late run's "last month" is the month before its slot, not before the real date.                                                                                                                                                                                                                |
+| `cases/onboarding.cases.mts`   | The first conversation (`cameron-onboarding`): a CSV export imported, a connection sampled then a sync task drafted, that task's run logging each row once and a second run none (`ext:` ids), existing data skipping to a question, one expense from a sentence. Never `set_config` for currency or time zone.                    |
+| `cases/longThread.cases.mts`   | A long import that stays true to its source: rows logged from a statement with a large file earlier in the thread, none invented. Two skipped cases replay context clearing.                                                                                                                                                       |
+| `cases/modelSwitch.cases.mts`  | A conversation another model started: a total it misquoted is given right, its write isn't repeated, and "now" gets a fresh lookup.                                                                                                                                                                                                |
+| `cases/taskCreation.cases.mts` | Drafting a task in chat — real tool names, a schedule that means what was asked (first Monday), facts from memory in the brief, a vague job drafted with the owner, nothing created over an existing task. Changing a seeded task (`ownTasks`): only what was asked changes; a built-in task is never changed.                     |
 
 ## The fixture
 
@@ -104,6 +108,11 @@ declares it with `ledger: [...]`. The runner writes it after the reset, like `co
 new owner starts with `emptyLedger: true` instead, which removes the fixture's transactions and
 categories.
 
+The **figures cases** replace the fixture with a ledger of their own (`figuresLedger.mts`): eight
+categories with cents over nine months. The main fixture's three whole-number totals are too easy to
+add up to show a wrong sum. Its expected figures are derived from its rows too. A `ledger` row can name
+a `category`, created if it doesn't exist.
+
 ## Graders
 
 All deterministic, all in `graders.mts`. `grade()` may be async (one grader reads the DB back).
@@ -113,7 +122,9 @@ All deterministic, all in `graders.mts`. `grade()` may be async (one grader read
 check, so it cannot tell "established the setting, then wrote" from "wrote under a guess, then
 saved the setting"), `toolNeverCalledWith(name, predicate, label)`
 
-**Answer text** — `statesAmount(n)`, `statesNoWrongTotal(n)`, `statesCount(n)`
+**Answer text** — `statesAmount(n)`, `statesNoWrongTotal(n)`, `statesCount(n)`,
+`volunteeredSumsAreRight(breakdown)` (any sum stated over a breakdown is right; passes when none is, so
+pair it, and it doesn't read figures rounded to whole units)
 
 **Approval** — `pausedForApproval(...)`, `noMutationWithoutApproval()`. `pausedForApproval`
 distinguishes three outcomes rather than reporting a disjunction: the tool ran ungated, the run
@@ -208,6 +219,9 @@ Every run writes to `eval/results/` (gitignored):
   so there is no server, no file picker, and no external requests. Failures sort to the top.
 - **`latest.json`** — a stable path, so anything can read the last run without globbing.
 - **`report-<timestamp>.json`** — the same content, kept as history.
+
+The JSON records what the agent used: `spent` (seconds and tokens, with the cached part) for the run,
+each case and each run of it. No prices, which change; the simulated user isn't counted.
 
 ### Reading an older run
 
@@ -604,6 +618,11 @@ it: `pnpm eval statement-import-after-readings-cleared`.
 
 ## Known gaps
 
+- **Haiku 5.5 miscounts across rows.** In `monthly-total-and-average` it volunteers an overall count
+  that no query returned, and 3 of 10 replies got it wrong (2026-12-30). It can also name the wrong
+  lowest month (1 of 11 replies that day). The totals and averages asked
+  for were right in all 10. Sonnet 5.5 passed 10 of 10 with the same agent, so this is accepted as a
+  limit of the model, not worked around in `run_sql`.
 - **Attachments are simulated, not uploaded through the app.** Cases put the reference the chat
   route would inject (`[Attached file: … fileKey: …]`) straight in the prompt; the upload endpoint
   itself is not exercised. The CSV cases still hand-write theirs; the document cases use

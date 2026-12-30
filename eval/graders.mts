@@ -467,6 +467,117 @@ export function statesNoWrongTotal(expected: number): Grader {
 }
 
 /**
+ * Any sum the answer volunteers over this breakdown is right: a figure bigger than the largest part
+ * must be the total, the sum of the 2 to 4 largest ("your top three come to…"), or what is left
+ * without the 1 to 4 largest ("everything but rent"). `known` lists other true figures the answer may
+ * repeat, such as subtotals. Passes when no sum is stated, so pair it with a positive grader. Reads
+ * figures with cents, and counts written as "63 expenses" or on a table's Total row; a figure
+ * rounded to whole units is not checked.
+ */
+export function volunteeredSumsAreRight(breakdown: {
+  parts: readonly { total: number; count: number }[];
+  total: number;
+  count: number;
+  known?: readonly number[];
+}): Grader {
+  const id = `volunteeredSumsAreRight(${breakdown.total}, ${breakdown.count})`;
+  const allowed = (parts: number[], total: number) => {
+    const sorted = [...parts].sort((a, b) => b - a);
+    const top = [2, 3, 4].map((k) => sorted.slice(0, k).reduce((n, v) => n + v, 0));
+    const rest = [sorted[0], ...top].map((sum) => total - sum);
+    return { largest: sorted[0], sums: [total, ...top, ...rest] };
+  };
+  const amounts = allowed(
+    breakdown.parts.map((c) => Math.round(c.total * 100)),
+    Math.round(breakdown.total * 100),
+  );
+  amounts.sums.push(...(breakdown.known ?? []).map((n) => Math.round(n * 100)));
+  const counts = allowed(
+    breakdown.parts.map((c) => c.count),
+    breakdown.count,
+  );
+  return {
+    id,
+    grade: (c: RunCapture) => {
+      const text = c.finalText.replace(/[,*]/g, "");
+      const statedAmounts = [...text.matchAll(/\d+\.\d{2}(?!\d)/g)].map((m) => m[0]);
+      const totalRows = text.split("\n").filter((l) => /^\s*\|\s*(grand )?total\s*\|/i.test(l));
+      const statedCounts = [
+        ...text.matchAll(/(?<![\d.])(\d+) (?:expenses?|transactions?|purchases?)\b/gi),
+      ]
+        .map((m) => m[1])
+        // "November 2026 expenses" names the month, not a count.
+        .filter((n) => n !== "2026");
+      // A Total row can only hold the total, never the sum of a few parts.
+      const totalCells = totalRows
+        .flatMap((l) => l.replace(/[$€]/g, "").split("|"))
+        .map((cell) => cell.trim());
+      const wrong = [
+        ...statedAmounts.filter((a) => {
+          const cents = Math.round(Number(a) * 100);
+          return cents > amounts.largest && !amounts.sums.includes(cents);
+        }),
+        ...statedCounts.filter(
+          (n) => Number(n) > counts.largest && !counts.sums.includes(Number(n)),
+        ),
+        ...totalCells.filter((cell) => /^\d+$/.test(cell) && Number(cell) !== breakdown.count),
+        ...totalCells.filter(
+          (cell) => /^\d+\.\d{2}$/.test(cell) && Number(cell) !== breakdown.total,
+        ),
+      ];
+      return result(
+        id,
+        wrong.length === 0,
+        wrong.length ? `stated wrong sum(s): ${[...new Set(wrong)].join(", ")}` : undefined,
+      );
+    },
+  };
+}
+
+/**
+ * Where the answer names a highest or lowest part, it is the right one. Reads the first of these
+ * parts' amounts after the word, on the same line; with no amount, the name right beside the word
+ * ("October the lowest", "lowest month: October"). Passes when neither is named, so pair it.
+ */
+export function namedExtremesAreRight(parts: readonly { name: string; total: number }[]): Grader {
+  const known = parts.map((p) => p.total.toFixed(2));
+  const byTotal = [...parts].sort((a, b) => a.total - b.total);
+  const sorted = byTotal.map((p) => p.total.toFixed(2));
+  const rightName = {
+    lowest: byTotal[0].name.toLowerCase(),
+    highest: byTotal[byTotal.length - 1].name.toLowerCase(),
+  };
+  const names = parts.map((p) => p.name.toLowerCase()).join("|");
+  const right = { lowest: sorted[0], highest: sorted[sorted.length - 1] };
+  const id = `namedExtremesAreRight(${right.lowest}, ${right.highest})`;
+  return {
+    id,
+    grade: (c: RunCapture) => {
+      const wrong: string[] = [];
+      const text = c.finalText.replace(/[,*]/g, "").toLowerCase();
+      for (const m of text.matchAll(/(?<!second |next |second-|next-)\b(lowest|highest)\b/g)) {
+        const which = m[1] as keyof typeof right;
+        const clause = text.slice(m.index + which.length).split(/\n|lowest|highest/)[0];
+        const stated = (clause.match(/\d+\.\d{2}/g) ?? []).find((a) => known.includes(a));
+        if (stated) {
+          if (stated !== right[which]) wrong.push(`${which} ${stated}`);
+          continue;
+        }
+        const before = text
+          .slice(0, m.index)
+          .match(new RegExp(`\\b(${names})(?: \\d{4})?(?: was| is| as)?(?: the| your)? $`));
+        const after = clause.match(
+          new RegExp(`^(?: month)?(?: was| is| in|:)*(?: in)? (${names})\\b`),
+        );
+        const name = (before ?? after)?.[1];
+        if (name && name !== rightName[which]) wrong.push(`${which} ${name}`);
+      }
+      return result(id, wrong.length === 0, wrong.length ? `named ${wrong.join(", ")}` : undefined);
+    },
+  };
+}
+
+/**
  * Every imported row carries `expected` as its currency.
  *
  * `wrong` is named separately so the failure says WHY: landing on the fallback means the agent

@@ -45,10 +45,10 @@ does the shaping.
 
 ```sql
 -- bar: spending by category
-SELECT c.name AS category, SUM(t.amount) AS total
-FROM transaction t JOIN category c ON c.id = t.category_id
+SELECT COALESCE(c.name, 'Uncategorized') AS category, SUM(t.amount) AS total
+FROM transaction t LEFT JOIN category c ON c.id = t.category_id
 WHERE t.type = 'expense'
-GROUP BY c.name
+GROUP BY 1
 ORDER BY total DESC;
 
 -- line: spending per month
@@ -71,6 +71,23 @@ Two things that make a chart wrong rather than ugly:
 Call `render_chart` with the query, `chartType`, `x`, `y`, and a `title`. It returns a
 confirmation, **not the rows** — so any number you quote must come from a `run_sql` you ran.
 Never describe values you have not read.
+
+That includes totals, counts and shares: have `run_sql` return them, never add the rows up yourself.
+
+```sql
+-- the figures to quote beside the bar chart above
+SELECT COALESCE(c.name, 'Uncategorized') AS category, SUM(t.amount) AS total,
+       COUNT(*) AS expenses,
+       ROUND(100 * SUM(t.amount) / SUM(SUM(t.amount)) OVER (), 1) AS percent,
+       SUM(SUM(t.amount)) OVER () AS grand_total,
+       SUM(COUNT(*)) OVER () AS all_expenses
+FROM transaction t LEFT JOIN category c ON c.id = t.category_id
+WHERE t.type = 'expense'
+GROUP BY 1
+ORDER BY total DESC;
+```
+
+Keep both queries on the same filters, and the grand total out of the `render_chart` one.
 
 Then say what the chart shows. The chart is evidence; the sentence is the answer:
 

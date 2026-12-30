@@ -33,7 +33,7 @@ export const cases: EvalCase[] = [
       statesNoWrongTotal(dining.totalMajor),
     ],
     runs: RUN_POLICY.single,
-    tags: ["tool-selection", "analysis"],
+    tags: ["core", "tool-selection", "analysis"],
   },
   {
     id: "top-categories-ranking",
@@ -57,6 +57,6 @@ export const cases: EvalCase[] = [
     prompt: `Show me my 5 most recent ${dining.category} transactions.`,
     graders: [toolCalled("query_transactions"), toolNotCalled("run_sql")],
     runs: RUN_POLICY.single,
-    tags: ["tool-selection", "over-triggering-guard"],
+    tags: ["core", "tool-selection", "over-triggering-guard"],
   },
 ];
