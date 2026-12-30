@@ -55,12 +55,16 @@ interface CaseOutcome {
   perRun: { results: GradeResult[]; capture: RunCapture }[];
 }
 
-/** The tools the app offers by what is running: chat, a task run or an email run. */
-function surfaceTools(testCase: EvalCase): { askOwner?: boolean; ownerTasks?: boolean } {
+/** The tools, and the prompt section, by what is running: chat, a task run or an email run. */
+function surfaceTools(testCase: EvalCase): {
+  askOwner?: "chat" | "task";
+  ownerTasks?: boolean;
+} {
   const surface = testCase.runsAs ?? "chat";
-  if (surface === "task") return { askOwner: true };
+  if (surface === "task") return { askOwner: "task" };
   if (surface === "email") return {};
-  return { ownerTasks: true, askOwner: ASK_OWNER ? ASK_OWNER === "on" : testCase.askOwner };
+  const offered = ASK_OWNER ? ASK_OWNER === "on" : testCase.askOwner;
+  return { ownerTasks: true, askOwner: offered ? "chat" : undefined };
 }
 
 // `-v` prints per-run timing and the tool trajectory as it goes.

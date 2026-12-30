@@ -312,9 +312,12 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
     the logging flow and the untrusted-document rule are all in
     [docs/DOCUMENTS.md](docs/DOCUMENTS.md) — read it before changing `src/lib/documents/`.
   - `src/lib/agent/tools/ownerQuestions.ts` — `ask_owner` (not gated): asks the owner a question
-    and waits. Offered to **task runs only** for now (`askOwner` on `AgentConfigOptions`, set by
-    the executor and on a task run's resume, or the paused call couldn't continue). The
+    and waits. Offered to **task runs only** for now (`askOwner: "task"` on `AgentConfigOptions`,
+    set by the executor and on a task run's resume, or the paused call couldn't continue). The
     load-bearing invariants:
+    - **Its description is the same everywhere; how to use it is by surface**, the last section of
+      `buildSystemPrompt` (`"chat"` or `"task"`, picked by the same `askOwner`, so the section and
+      the tool come together). Fixed text only: what belongs to one run goes in its message.
     - **A question is an interrupt of its own type**, `owner_question`
       (`src/lib/questions/ownerQuestion.ts`, imports only zod): question, why, 2–4 options, own
       answer allowed or not, the asking call's id. `kind` (only `"choice"`) leaves room for other

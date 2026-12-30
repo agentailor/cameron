@@ -58,8 +58,8 @@ export const askOwner = tool(
     description:
       "Ask the owner a question and wait for their answer. Use it only when you can't continue " +
       "correctly without something only they know: a preference, a choice between real " +
-      "alternatives, what they mean by something. Don't ask what the brief, `recall`, " +
-      "`get_config` or another tool can answer.\n\n" +
+      "alternatives, what they mean by something. Don't ask what you've already " +
+      "been told, or what `recall`, `get_config` or another tool can answer.\n\n" +
       `Give ${MIN_OPTIONS}–${MAX_OPTIONS} likely answers in \`options\`, most likely first; the ` +
       "owner can also write their own or decline. Ask every question you need in the same step, " +
       "so they answer them together.\n\n" +

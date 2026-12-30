@@ -197,7 +197,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
   const agent = createAgent({
     model: llm,
     tools: allTools,
-    systemPrompt: cfg?.systemPrompt || buildSystemPrompt(listSkills()),
+    systemPrompt: cfg?.systemPrompt || buildSystemPrompt(listSkills(), cfg?.askOwner),
     checkpointer: postgresCheckpointer,
     middleware,
   }).withConfig({ recursionLimit: AGENT_RECURSION_LIMIT });

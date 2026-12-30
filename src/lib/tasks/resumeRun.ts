@@ -56,7 +56,7 @@ const deps: ResumeDeps = {
             (id) => decisionOf(input.decisions[id]) === "allow",
           ),
         }),
-        askOwner: sourced.sourceKind === "task",
+        askOwner: sourced.sourceKind === "task" ? "task" : undefined,
       });
 
     let agent = await buildAgent();

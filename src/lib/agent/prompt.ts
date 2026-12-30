@@ -103,21 +103,49 @@ message names the day the run is for instead; that day is today for the run.
 
 export const DEFAULT_SYSTEM_PROMPT = SYSTEM_PROMPT;
 
+/** Where an agent that has `ask_owner` runs. */
+export type AskOwnerSurface = "chat" | "task";
+
 /**
- * Append the skills section to the base prompt.
+ * How to ask the owner, by where the agent runs. Here rather than in `ask_owner`'s description,
+ * which is the same everywhere. Text only: a run's own facts go in its message.
+ */
+const SURFACE_SECTIONS: Record<AskOwnerSurface, string> = {
+  chat: `
+**You're chatting with your owner.** They're here and can answer.
+- When you can't go on without a detail or a choice only they can give, ask with \`ask_owner\` if
+  you can suggest likely answers: which of several matching transactions they mean, or what period
+  a report should cover. Otherwise, ask in your reply.
+- Offers to do more go in your reply, not in \`ask_owner\`.
+`,
+  task: `
+**You're running a scheduled task.** The owner isn't here; they'll read this thread later.
+- If you need something only they can tell you, ask with \`ask_owner\`: the run waits until they
+  answer in the app, then continues. A question written in your reply is never answered.
+- If a connected server needs signing in, ask them with \`ask_owner\` to sign in on Connections,
+  then try again once they answer.
+`,
+};
+
+/**
+ * Append the skills section to the base prompt, then the section for where the agent runs.
  *
  * This is the cheap half of progressive disclosure: names and descriptions are always in context
  * so the agent can tell what exists, while the instructions themselves cost nothing until
  * `load_skill` fetches them.
  *
- * With no skills the prompt is returned untouched — an empty "Available skills:" heading would
+ * With no skills there is no skills section — an empty "Available skills:" heading would
  * read as a capability the agent has and can't use.
  *
  * Nothing here changes from day to day: today's date rides on each message from the owner
  * (`messageContext.ts`), so a provider's prompt cache keeps this whole prefix.
  */
-export function buildSystemPrompt(skills: { name: string; description: string }[]): string {
-  if (skills.length === 0) return SYSTEM_PROMPT;
+export function buildSystemPrompt(
+  skills: { name: string; description: string }[],
+  surface?: AskOwnerSurface,
+): string {
+  const where = surface ? SURFACE_SECTIONS[surface] : "";
+  if (skills.length === 0) return `${SYSTEM_PROMPT}${where}`;
 
   const lines = skills.map((s) => `- **${s.name}** — ${s.description}`).join("\n");
   return `${SYSTEM_PROMPT}
@@ -133,5 +161,5 @@ because the task looks easy: the skill holds conventions you cannot infer from t
 Loading a skill is read-only and needs no approval; anything it tells you to do is still governed
 by the usual approval gate.
 ${lines}
-`;
+${where}`;
 }

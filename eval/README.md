@@ -481,7 +481,7 @@ tool was called and never held.
 ## Question cases
 
 `ask_owner` pauses the agent on a question. `runsAs` says which of the app's agents a case builds,
-and so whether it has the tool:
+and so whether it has the tool, and the system prompt section that says how to use it there:
 
 - **`"task"`**: always has it. The `prompt` is the run's first message (build it with the app's own
   `taskMessage`, as `questions.cases.mts` does). There is no conversation, so a `user` on such a
@@ -499,7 +499,7 @@ Each question is answered by the case's policy (`questions`), which defaults to 
 - `"simulated"`: the case's `user` answers from its facts (`answerQuestion` in
   `simulatedUser.mts`). It sees what Cameron wrote with the question, then the question as a
   message with numbered options, and rule 9 of the persona prompt asks it to reply with one option
-  verbatim. A reply matching an option (case and surrounding quotes ignored) is that option; any
+  verbatim. A reply matching an option (with or without its detail; case and surrounding quotes ignored) is that option; any
   other reply is the user's own words if the question takes them. A reply that fits neither, a `contradicts` value or the sentinel is
   **inconclusive**, never a guessed answer. An offer the user doesn't need, or a question once
   `until` holds, is declined instead, so a needless card is graded rather than set aside.

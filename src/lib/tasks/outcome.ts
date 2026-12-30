@@ -53,7 +53,8 @@ export const APPROVAL_PAUSES =
   "report it as done.";
 
 /**
- * The run's first message: who is (not) there, then the task's own brief. `granted` is the run's
+ * The run's first message: this run's own facts, then the task's brief. That the owner is away, and
+ * how to ask them, is in the system prompt (`agent/prompt.ts`). `granted` is the run's
  * grants, fixed when it started: without them the agent reports a granted write as "submitted for
  * approval" when it already ran. `day` is the run's slot in its zone: a run that pauses or is
  * recovered can continue days later, and "last month" must still mean the slot's.
@@ -69,9 +70,9 @@ export function taskMessage(
           "These tools run without asking, because the owner granted them to this task: " +
             `${granted.map((t) => `\`${t}\``).join(", ")}. Anything else that needs their approval ${APPROVAL_PAUSES}`,
         ]
-      : [`Anything that needs their approval ${APPROVAL_PAUSES}`];
+      : [`Anything that needs the owner's approval ${APPROVAL_PAUSES}`];
   return [
-    `Scheduled task: ${task.name}. The owner is not here; they will read this thread later.`,
+    `Scheduled task: ${task.name}.`,
     ...(day
       ? [
           `This run is for ${calendarDay(day.slot, day.timezone).long} (${zoneLabel(day)}). ` +
@@ -79,11 +80,6 @@ export function taskMessage(
         ]
       : []),
     ...approval,
-    "If you need something only the owner can tell you, ask with `ask_owner`: the run waits " +
-      "until they answer in the app, then continues. A question written in your reply is never " +
-      "answered.",
-    "If a connected server needs signing in, ask them with `ask_owner` to sign in on " +
-      "Connections, then try again once they answer.",
     ...(granted.length > 0 ? ["In your report, say which changes you made without asking."] : []),
     "",
     task.brief,
