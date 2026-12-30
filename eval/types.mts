@@ -307,8 +307,6 @@ export interface EvalCase {
    * first message (`taskMessage`), and a `user` only answers questions: it opens no conversation.
    */
   runsAs?: "chat" | "task" | "email";
-  /** Offer `ask_owner` in a chat case, which the app doesn't do yet. `EVAL_ASK_OWNER` overrides. */
-  askOwner?: boolean;
   /** How `ask_owner` questions are answered. Defaults to the `user`; a task run must set it. */
   questions?: QuestionPolicy;
   /** Give the agent the mock MCP servers in `eval/mcpMocks.mts`. Other cases have none. */

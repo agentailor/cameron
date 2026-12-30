@@ -63,8 +63,7 @@ function surfaceTools(testCase: EvalCase): {
   const surface = testCase.runsAs ?? "chat";
   if (surface === "task") return { askOwner: "task" };
   if (surface === "email") return {};
-  const offered = ASK_OWNER ? ASK_OWNER === "on" : testCase.askOwner;
-  return { ownerTasks: true, askOwner: offered ? "chat" : undefined };
+  return { ownerTasks: true, askOwner: ASK_OWNER === "off" ? undefined : "chat" };
 }
 
 // `-v` prints per-run timing and the tool trajectory as it goes.
@@ -133,7 +132,7 @@ async function main() {
 
   console.log(bold(`\nCameron evals — ${selected.length} case(s)`));
   console.log(dim(`  model: ${MODEL.provider} / ${MODEL.name}${FAST_MODE ? "  [fast mode]" : ""}`));
-  if (ASK_OWNER) console.log(dim(`  ask_owner in chat: forced ${ASK_OWNER}`));
+  if (ASK_OWNER) console.log(dim(`  ask_owner in chat: ${ASK_OWNER}`));
 
   const db = await prepareDatabase();
   console.log(dim(`  db: ${db.name} (sandbox, wiped)`));

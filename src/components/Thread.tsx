@@ -6,7 +6,12 @@ import { useThreads } from "@/hooks/useThreads";
 import { Loader2 } from "lucide-react";
 import { ScrollArea } from "./ui/scroll-area";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ElicitationCallbacks, MessageOptions, ToolApprovalCallbacks } from "@/types/message";
+import type {
+  ElicitationCallbacks,
+  MessageOptions,
+  QuestionCallbacks,
+  ToolApprovalCallbacks,
+} from "@/types/message";
 import { useModelSettings } from "@/hooks/useModelSettings";
 import { ChatModelContext, threadModelKey } from "@/hooks/useChatModel";
 import type { ModelRef } from "@/types/model";
@@ -67,6 +72,10 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
     elicitations,
     answerElicitation,
     elicitationAnswers,
+    questions,
+    answerQuestion,
+    undoQuestionAnswer,
+    questionAnswers,
   } = useChatThread({ threadId: activeId });
   // What the owner may always allow in chat: what the grants editor lists as grantable.
   const { data: grants } = useQuery({
@@ -92,14 +101,36 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
     }),
     [decideToolCall, undoToolDecision, decisions, batchIds, alwaysAllowable],
   );
+  // Of either kind: they are answered together.
+  const unanswered =
+    elicitations.filter((e) => !elicitationAnswers[e.interruptId]).length +
+    questions.filter((q) => !questionAnswers[q.interruptId]).length;
   const elicitationCallbacks = useMemo<ElicitationCallbacks>(
     () => ({
       onAnswer: answerElicitation,
       answered: elicitationAnswers,
-      unanswered: elicitations.filter((e) => !elicitationAnswers[e.interruptId]).length,
+      unanswered,
       busy: isSending || isRunningElsewhere,
     }),
-    [answerElicitation, elicitationAnswers, elicitations, isSending, isRunningElsewhere],
+    [answerElicitation, elicitationAnswers, unanswered, isSending, isRunningElsewhere],
+  );
+  const questionCallbacks = useMemo<QuestionCallbacks>(
+    () => ({
+      onAnswer: answerQuestion,
+      onChange: undoQuestionAnswer,
+      answered: questionAnswers,
+      unanswered,
+      busy: isSending || isRunningElsewhere,
+      scope: "chat",
+    }),
+    [
+      answerQuestion,
+      undoQuestionAnswer,
+      questionAnswers,
+      unanswered,
+      isSending,
+      isRunningElsewhere,
+    ],
   );
   const { createThread } = useThreads();
   const queryClient = useQueryClient();
@@ -188,6 +219,7 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
                     approvalCallbacks={approvalCallbacks}
                     elicitationCallbacks={elicitationCallbacks}
                     elicitations={elicitations}
+                    questionCallbacks={questionCallbacks}
                     isSending={isSending || isRunningElsewhere}
                   />
                 </div>

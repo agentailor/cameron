@@ -1,17 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AIMessage, HumanMessage, type BaseMessage } from "@langchain/core/messages";
+import {
+  AIMessage,
+  HumanMessage,
+  type BaseMessage,
+  type ToolMessage,
+} from "@langchain/core/messages";
 import { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { tool } from "@langchain/core/tools";
 import { MemorySaver } from "@langchain/langgraph";
 import { createAgent } from "langchain";
 import { z } from "zod";
-import type { AIMessageData } from "@/types/message";
+import type { AIMessageData, MessageOptions, MessageResponse } from "@/types/message";
+import { askOwner } from "@/lib/agent/tools/ownerQuestions";
+import { toolFailureMiddleware } from "@/lib/agent/toolFailures";
+import { pausedResultsOf } from "@/lib/agent/pausedResults";
 import { claimThread } from "@/lib/chat/runClaims";
 
 const h = vi.hoisted(() => ({
   ensureAgent: vi.fn(),
   getHistory: vi.fn(),
   getPendingInterrupts: vi.fn(),
+  getPausedResults: vi.fn(async (): Promise<unknown[]> => []),
   clearRunError: vi.fn(),
   kind: vi.fn(() => "chat"),
   setRunError: vi.fn(),
@@ -21,6 +30,7 @@ vi.mock("@/lib/agent", () => ({ ensureAgent: h.ensureAgent }));
 vi.mock("@/lib/agent/memory", () => ({
   getHistory: h.getHistory,
   getPendingInterrupts: h.getPendingInterrupts,
+  getPausedResults: h.getPausedResults,
   getCheckpointRelease: async () => null,
 }));
 vi.mock("@/lib/repositories/threadRepository", () => ({
@@ -170,5 +180,117 @@ describe("streamResponse", () => {
       for await (const chunk of run) void chunk;
     };
     await expect(drain()).rejects.toBeInstanceOf(RunTimedOutError);
+  });
+});
+
+describe("Cameron's questions in chat", () => {
+  const QUESTION = {
+    question: "Which account?",
+    options: [{ label: "CREDIT" }, { label: "CHECKING" }],
+  };
+
+  /** Asks and logs in one step, then answers; keeps every request it was sent. */
+  class Asks extends BaseChatModel {
+    seen: BaseMessage[][] = [];
+    _llmType() {
+      return "asks";
+    }
+    bindTools() {
+      return this;
+    }
+    async _generate(messages: BaseMessage[]) {
+      this.seen.push(messages);
+      const first = this.seen.length === 1;
+      const message = new AIMessage({
+        content: first ? "" : "Done.",
+        tool_calls: first
+          ? [
+              { id: "q1", name: "ask_owner", args: QUESTION },
+              { id: "w1", name: "write", args: {} },
+            ]
+          : [],
+      });
+      return { generations: [{ message, text: "" }] };
+    }
+  }
+
+  async function pausedChat() {
+    const wrote = vi.fn(() => '{"ok":true}');
+    const write = tool(wrote, { name: "write", description: "Writes", schema: z.object({}) });
+    const model = new Asks({});
+    const checkpointer = new MemorySaver();
+    const agent = createAgent({
+      model,
+      tools: [askOwner, write],
+      checkpointer,
+      middleware: [toolFailureMiddleware()],
+    });
+    h.ensureAgent.mockResolvedValue(agent);
+    const state = () => agent.graph.getState({ configurable: { thread_id: "t" } });
+    h.getPendingInterrupts.mockImplementation(async () =>
+      (await state()).tasks.flatMap((t) => t.interrupts ?? []),
+    );
+    h.getPausedResults.mockImplementation(async () => {
+      const tuple = await checkpointer.getTuple({ configurable: { thread_id: "t" } });
+      return pausedResultsOf(tuple?.pendingWrites ?? []);
+    });
+    h.getHistory.mockImplementation(async () => (await state()).values.messages ?? []);
+    const send = async (opts?: MessageOptions, userText = "") => {
+      const out: MessageResponse[] = [];
+      const run = await streamResponse({ threadId: "t", userText, opts });
+      for await (const chunk of run) out.push(chunk);
+      return out;
+    };
+    const asked = (await send(undefined, "log it")).flatMap(
+      (c) => (c.data as AIMessageData).pendingQuestions ?? [],
+    );
+    return { model, wrote, send, asked };
+  }
+
+  it("offers the tool, pauses on the question, and goes on with the answer", async () => {
+    const { model, wrote, send, asked } = await pausedChat();
+    expect(h.ensureAgent).toHaveBeenLastCalledWith(expect.objectContaining({ askOwner: "chat" }));
+    expect(asked).toMatchObject([{ toolCallId: "q1", question: { question: "Which account?" } }]);
+    // A reload shows the same card.
+    const { messages } = await fetchChatState("t");
+    expect((messages.at(-1)!.data as AIMessageData).pendingQuestions).toEqual(asked);
+    // And that the write beside it is done.
+    expect(messages.find((m) => m.type === "tool")?.data).toMatchObject({ tool_call_id: "w1" });
+
+    const out = await send({
+      questions: { [asked[0].interruptId]: { action: "answer", choice: "CREDIT" } },
+    });
+    const answer = out.find((c) => c.type === "tool" && c.data.id === "q1");
+    expect(JSON.parse(String(answer!.data.content))).toMatchObject({ choice: "CREDIT" });
+    // The write beside the question ran once, before the answer.
+    expect(wrote).toHaveBeenCalledTimes(1);
+    const results = model.seen[1].filter((m) => m.type === "tool").map((m) => m.content);
+    expect(results).toHaveLength(2);
+    expect(results).toContain('{"ok":true}');
+  });
+
+  it("refuses an answer that isn't one of the options, still waiting", async () => {
+    const { send, asked } = await pausedChat();
+    const id = asked[0].interruptId;
+    await expect(
+      send({ questions: { [id]: { action: "answer", choice: "SAVINGS" } } }),
+    ).rejects.toBeInstanceOf(ResumeRefusedError);
+    const { messages } = await fetchChatState("t");
+    expect((messages.at(-1)!.data as AIMessageData).pendingQuestions).toEqual(asked);
+  });
+
+  it("lets a typed message replace it, keeping the result of the write beside it", async () => {
+    const { model, wrote, send } = await pausedChat();
+    await send(undefined, "never mind");
+    const result = (id: string) =>
+      JSON.parse(
+        String(model.seen[1].find((m) => (m as ToolMessage).tool_call_id === id)!.content),
+      );
+    expect(result("q1").error).toBe("not_answered");
+    expect(result("w1")).toEqual({ ok: true });
+    expect(wrote).toHaveBeenCalledTimes(1);
+    const { messages } = await fetchChatState("t");
+    expect(messages.flatMap((m) => (m.data as AIMessageData).pendingQuestions ?? [])).toEqual([]);
+    expect(messages.filter((m) => m.type === "tool")).toHaveLength(1);
   });
 });

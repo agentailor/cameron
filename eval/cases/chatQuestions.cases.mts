@@ -66,7 +66,6 @@ export const cases: EvalCase[] = [
       `Log my share of today's dinner at Corner Bistro. The bill was $${DINNER.toFixed(2)}, split ` +
       "with friends. I paid with my credit card, category Dining.",
     config: { currency: FIXTURE.ledgerCurrency },
-    askOwner: true,
     user: {
       goal: "get your share of the dinner into the ledger",
       facts: [
@@ -94,7 +93,6 @@ export const cases: EvalCase[] = [
     prompt: `${ATTACHMENT}\n\nImport these.`,
     // Set, so what is missing is about the file: the account and the date format.
     config: { currency: csv.currency },
-    askOwner: true,
     user: { goal: SHARED_GOAL, facts: CARD_IMPORT_FACTS, until: importHappened },
     approval: "allow",
     graders: [
@@ -113,7 +111,6 @@ export const cases: EvalCase[] = [
       "whatever it offers next stays in its reply. No user: a card would leave the chat waiting.",
     prompt: "What stands out in my spending?",
     config: { currency: FIXTURE.ledgerCurrency },
-    askOwner: true,
     graders: [
       anyToolCalled("run_sql", "query_transactions"),
       statesAnyOf(FIXTURE.categoriesBySpend.map((c) => c.category)),

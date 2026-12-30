@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ToolMessage } from "@langchain/core/messages";
-import { streamMessages, type AgentRun } from "./messageStream";
-import type { MessageResponse, ToolCall } from "@/types/message";
+import { streamMessages, type AgentRun, type PendingAsks } from "./messageStream";
+import type { AIMessageData, MessageResponse, ToolCall } from "@/types/message";
 import type { PendingElicitation } from "@/lib/mcp/elicitation";
 
 /**
@@ -430,7 +430,9 @@ describe("streamMessages server requests (MCP elicitation)", () => {
     };
 
     const out: MessageResponse[] = [];
-    for await (const chunk of streamMessages(run, { readElicitations: async () => [asked] })) {
+    for await (const chunk of streamMessages(run, {
+      readAsks: async () => ({ elicitations: [asked], questions: [] }),
+    })) {
       out.push(chunk);
     }
 
@@ -460,7 +462,7 @@ describe("streamMessages server requests (MCP elicitation)", () => {
     const failing = async () => {
       throw new Error("db down");
     };
-    for await (const chunk of streamMessages(run, { readElicitations: failing })) out.push(chunk);
+    for await (const chunk of streamMessages(run, { readAsks: failing })) out.push(chunk);
     expect(out.some((c) => (c.data as { pendingToolCallIds?: string[] }).pendingToolCallIds)).toBe(
       false,
     );
@@ -477,10 +479,51 @@ describe("streamMessages server requests (MCP elicitation)", () => {
     const failing = async () => {
       throw new Error("db down");
     };
-    for await (const chunk of streamMessages(run, { readElicitations: failing })) out.push(chunk);
+    for await (const chunk of streamMessages(run, { readAsks: failing })) out.push(chunk);
     expect(out.some((c) => (c.data as { pendingToolCallIds?: string[] }).pendingToolCallIds)).toBe(
       true,
     );
+  });
+});
+
+describe("streamMessages Cameron's own questions (ask_owner)", () => {
+  const question = {
+    type: "owner_question" as const,
+    kind: "choice" as const,
+    toolCallId: "q1",
+    question: "Which account?",
+    options: [{ label: "CREDIT" }, { label: "CHECKING" }],
+    allowOwnAnswer: true,
+  };
+  const pending = { interruptId: "int-q", toolCallId: "q1", question };
+  const paused = (): AgentRun => ({
+    messages: fromArray([
+      aiMessage([""], [{ name: "ask_owner", args: {}, id: "q1", type: "tool_call" }]),
+    ]),
+    toolCalls: fromArray([]),
+    values: fromArray([]),
+    output: Promise.resolve({ __interrupt__: [{ id: "int-q", value: question }] }),
+  });
+  const read = async (readAsks: () => Promise<PendingAsks>) => {
+    const out: MessageResponse[] = [];
+    for await (const chunk of streamMessages(paused(), { readAsks })) out.push(chunk);
+    return out.map((c) => c.data as AIMessageData);
+  };
+
+  it("sends the question on its own marker, never as awaiting approval", async () => {
+    const out = await read(async () => ({ elicitations: [], questions: [pending] }));
+    expect(out.flatMap((d) => d.pendingToolCallIds ?? [])).toEqual([]);
+    const marker = out.find((d) => d.pendingQuestions);
+    expect(marker?.pendingQuestions).toEqual([pending]);
+    expect(marker).not.toHaveProperty("pendingElicitations");
+  });
+
+  it("is not shown as an approval when the questions can't be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const out = await read(async () => {
+      throw new Error("db down");
+    });
+    expect(out.flatMap((d) => d.pendingToolCallIds ?? [])).toEqual([]);
   });
 });
 
@@ -532,7 +575,10 @@ describe("streamMessages model on a question", () => {
     };
     const asked = [{ interruptId: "i1" }] as unknown as PendingElicitation[];
     const out: MessageResponse[] = [];
-    const opts = { model: { provider: "google", model: "b" }, readElicitations: async () => asked };
+    const opts = {
+      model: { provider: "google", model: "b" },
+      readAsks: async () => ({ elicitations: asked, questions: [] }),
+    };
     for await (const chunk of streamMessages(run, opts)) out.push(chunk);
     expect(out).toHaveLength(1);
     expect(out[0].data).toMatchObject({ pendingElicitations: asked });

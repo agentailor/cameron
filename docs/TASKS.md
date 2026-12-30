@@ -179,7 +179,7 @@ enabled.
 
 The model is resolved first, so a missing model setup fails the run before any thread is made.
 
-A question from Cameron (`ask_owner`, offered to task runs) pauses the run with reason `question`
+A question from Cameron (`ask_owner`, offered to task runs and [in chat](ARCHITECTURE.md#questions-from-cameron)) pauses the run with reason `question`
 until the owner answers it; the answers come back through the resume below. Before it, the agent
 wrote its question in its report and the run ended `done`.
 

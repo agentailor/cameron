@@ -11,11 +11,10 @@ import {
   toAnswersResume,
 } from "./ownerQuestionAnswers";
 import { readPendingBatch, resolveDecisions, toResumeCommand } from "./approvalDecisions";
-import type { SentBackCall } from "./messageStream";
+import type { PendingAsks, SentBackCall } from "./messageStream";
 import {
   readPendingElicitations,
   resolveElicitationAnswers,
-  toElicitationResume,
   type RawInterrupt,
 } from "./elicitationAnswers";
 
@@ -31,13 +30,16 @@ type Agent = any;
 const stateOf = (agent: Agent, threadId: string) =>
   agent.graph.getState({ configurable: { thread_id: threadId } });
 
-/** The server questions a thread is paused on, from the graph's own state. */
-export async function pendingElicitationsOf(agent: Agent, threadId: string) {
+/** The questions a thread is paused on, a server's and Cameron's own, from the graph's state. */
+export async function pendingAsksOf(agent: Agent, threadId: string): Promise<PendingAsks> {
   const snapshot = await stateOf(agent, threadId);
   const interrupts: RawInterrupt[] = (snapshot.tasks ?? []).flatMap(
     (t: { interrupts?: RawInterrupt[] }) => t.interrupts ?? [],
   );
-  return readPendingElicitations(interrupts, snapshot.values?.messages ?? []);
+  return {
+    elicitations: readPendingElicitations(interrupts, snapshot.values?.messages ?? []),
+    questions: readPendingQuestions(interrupts),
+  };
 }
 
 /**
@@ -115,12 +117,7 @@ export async function buildAnswersResume(
   | { ok: true; command: Command; outcomes: Record<string, ElicitationAction> }
   | { ok: false; error: string }
 > {
-  const snapshot = await stateOf(agent, threadId);
-  const interrupts: RawInterrupt[] = (snapshot.tasks ?? []).flatMap(
-    (t: { interrupts?: RawInterrupt[] }) => t.interrupts ?? [],
-  );
-  const asked = readPendingElicitations(interrupts, snapshot.values?.messages ?? []);
-  const questions = readPendingQuestions(interrupts);
+  const { elicitations: asked, questions } = await pendingAsksOf(agent, threadId);
   if (asked.length === 0 && questions.length === 0) {
     return { ok: false, error: "Nothing in this thread is waiting for an answer." };
   }
@@ -139,20 +136,4 @@ export async function buildAnswersResume(
     Object.assign(resume, resolved.resume);
   }
   return { ok: true, command: toAnswersResume(resume), outcomes };
-}
-
-/** The owner's answers to a server's questions -> the resume, plus each call's outcome. */
-export async function buildElicitationResume(
-  agent: Agent,
-  threadId: string,
-  answers: ElicitationAnswers,
-) {
-  const pending = await pendingElicitationsOf(agent, threadId);
-  const resolved = resolveElicitationAnswers({ pending, answers });
-  if (!resolved.ok) return resolved;
-  return {
-    ok: true as const,
-    command: toElicitationResume(resolved.resume),
-    outcomes: resolved.outcomes,
-  };
 }

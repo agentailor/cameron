@@ -34,6 +34,14 @@ describe("projectMessage", () => {
     expect(data).toEqual({ id: "h1", content: "hi", replacedCallIds: ["c1"] });
   });
 
+  it("keeps a question the message replaced beside them", () => {
+    const { data } = __projectMessage({
+      type: "human",
+      data: { id: "h1", content: "hi", additional_kwargs: { replacedQuestionIds: ["q1"] } },
+    });
+    expect(data).toEqual({ id: "h1", content: "hi", replacedCallIds: ["q1"] });
+  });
+
   it("shows the owner's text without the date line the agent was given", () => {
     const sent = "[Current date: 2026-12-02 (Wednesday), Europe/Paris]\n\nHow much on dining?";
     const plain = __projectMessage({ type: "human", data: { id: "h1", content: sent } } as never);

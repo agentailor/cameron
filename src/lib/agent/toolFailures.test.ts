@@ -13,7 +13,12 @@ import {
   NOT_FINISHED_PAYLOAD,
   toolFailureMiddleware,
 } from "./toolFailures";
-import { REPLACED_CALLS_KEY, REPLACED_PAYLOAD } from "./replacedCalls";
+import {
+  REPLACED_CALLS_KEY,
+  REPLACED_PAYLOAD,
+  REPLACED_QUESTION_PAYLOAD,
+  REPLACED_QUESTIONS_KEY,
+} from "./replacedCalls";
 
 /** Replays scripted replies and records every message list it was sent. */
 class ScriptedModel extends BaseChatModel {
@@ -170,6 +175,23 @@ describe("answerDanglingCalls", () => {
     });
     const out = answerDanglingCalls([callSearch(), instead]);
     expect(JSON.parse(String(out[1].content))).toEqual(REPLACED_PAYLOAD);
+  });
+
+  it("says a replaced question wasn't answered, and claims nothing about the write beside it", () => {
+    const asked = new AIMessage({
+      content: "",
+      tool_calls: [
+        { id: "q1", name: "ask_owner", args: {} },
+        { id: "w1", name: "log_expense", args: {} },
+      ],
+    });
+    const instead = new HumanMessage({
+      content: "never mind",
+      additional_kwargs: { [REPLACED_QUESTIONS_KEY]: ["q1"] },
+    });
+    const out = answerDanglingCalls([asked, instead]);
+    expect(JSON.parse(String(out[1].content))).toEqual(REPLACED_QUESTION_PAYLOAD);
+    expect(JSON.parse(String(out[2].content))).toEqual(NOT_FINISHED_PAYLOAD);
   });
 
   it("only fills the missing ones, after the results that exist", () => {

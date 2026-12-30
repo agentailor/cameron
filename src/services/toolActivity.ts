@@ -33,7 +33,7 @@ export interface ToolActivity {
   isPending: boolean;
   /** No result, not pending, and nothing is running: the run stopped before the call returned. */
   isUnfinished: boolean;
-  /** Was waiting for approval when the owner sent a message instead: it never ran and won't. */
+  /** Was waiting on the owner (an approval, or `ask_owner`) when they sent a message instead. */
   isReplaced: boolean;
   /** Pauses for approval, per `requiresApproval`: built-in writes and every MCP tool. */
   isGated: boolean;
@@ -164,6 +164,12 @@ export function buildThreadItems(
       for (const call of getToolCalls(message)) knownCallIds.add(call.id);
       const waiting = index > lastHuman ? pendingCallIds : replacedCallIds;
       for (const id of getPendingToolCallIds(message)) waiting.add(id);
+      if (index < lastHuman) {
+        // Harmless once answered: a call with a result is never shown as replaced.
+        for (const q of (message.data as AIMessageData).pendingQuestions ?? []) {
+          if (q.toolCallId) replacedCallIds.add(q.toolCallId);
+        }
+      }
       releaseChange = (message.data as AIMessageData).releaseChange ?? releaseChange;
     } else if (message.type === "human") {
       for (const id of (message.data as BasicMessageData).replacedCallIds ?? []) {
@@ -282,7 +288,7 @@ function toActivity(
   // A result settles the question: a call that ran is no longer awaiting a decision.
   const elicitation = result === null ? asking.get(call.id) : undefined;
   const question = result === null ? questions.get(call.id) : undefined;
-  const isPending = result === null && !elicitation && pending.has(call.id);
+  const isPending = result === null && !elicitation && !question && pending.has(call.id);
   const isReplaced = result === null && !isPending && replaced.has(call.id);
   return {
     callId: call.id,

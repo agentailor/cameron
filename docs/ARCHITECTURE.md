@@ -850,6 +850,27 @@ approval, so "no, make it 15" works. The ids of the calls that never ran are sav
 (`replacedCallIds`, `src/lib/agent/replacedCalls.ts`): the card then says "Not run", and the model
 is told the call did not run, rather than that it may have.
 
+#### Questions from Cameron
+
+`ask_owner` pauses the chat on a question card, as it does a task run
+([TASKS.md](TASKS.md)). When to use it is the last section of the system prompt, for a chat or for
+a task (`buildSystemPrompt`); the tool's description is the same in both. Email runs don't have it.
+
+- **Reaching the card.** A question isn't an approval: when the run ends paused on one,
+  `streamMessages` sends a marker with `pendingQuestions` and no pending approvals. A reload builds
+  the same marker from the checkpoint (`asksMarker`).
+- **Answering.** `GET /api/agent/stream?questions=` carries one answer per waiting question, with
+  `answers=` when a connected server's question waits too. Nothing is sent until every question
+  has an answer, and `buildAnswersResume` refuses a missing, unknown or invalid one.
+- **Typing instead replaces the question.** Its call id is saved on the message
+  (`replacedQuestionIds`): the card becomes "Not answered", and the model reads `not_answered`.
+  Only the question's own call is recorded: the step's other calls have already run, an approved
+  write included. LangGraph holds their results beside the checkpoint and drops them on a new
+  message, so the message brings them along (`getPausedResults`, `src/lib/agent/pausedResults.ts`),
+  and a reloaded chat shows them while the question waits. Without that, a logged expense would
+  read as "did not finish". `load_tools` is the exception: what it loaded is dropped too, so its
+  result isn't kept.
+
 **Heartbeat.** `createSseSink` (`src/app/api/agent/stream/sseSink.ts`) writes a `: ping` comment
 line every 15 s while the client is connected, so a tunnel or proxy (IAP, a reverse proxy) does not
 close a stream that is only waiting on a slow tool. The browser's `EventSource` ignores comment

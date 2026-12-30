@@ -132,8 +132,8 @@ const GROUPS: { label: string; tools: { name: string; description: string }[] }[
   { label: "Skills", tools: SKILL_CAPABILITIES },
   // Built with no memories: the page lists the tools, not what is saved.
   { label: "Memory", tools: createMemoryTools([]) },
-  // Offered to scheduled task runs only.
-  { label: "Questions (tasks)", tools: ownerQuestionTools },
+  // Offered in chat and to task runs, not to email runs.
+  { label: "Questions", tools: ownerQuestionTools },
   // Offered in chat only.
   { label: "Your tasks", tools: TASK_CAPABILITIES },
 ];

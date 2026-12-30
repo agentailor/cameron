@@ -87,6 +87,24 @@ describe("GET /api/agent/stream, one run per thread", () => {
     expect(isThreadRunning("t")).toBe(false);
   });
 
+  it("passes answers to Cameron's questions on, and refuses them beside approvals", async () => {
+    const questions = { int_1: { action: "answer", choice: "CREDIT" } };
+    heldRun().resolve();
+    await (await open({ threadId: "t", content: "", questions: JSON.stringify(questions) })).text();
+    expect(h.streamResponse.mock.calls[0][0].opts.questions).toEqual(questions);
+
+    const refused: Record<string, string>[] = [
+      { questions: "{}" },
+      { questions: "not json" },
+      { questions: JSON.stringify(questions), decisions: '{"c1":"allow"}' },
+    ];
+    for (const params of refused) {
+      const text = await (await open({ threadId: "t", content: "", ...params })).text();
+      expect(text).toContain("resume_refused");
+    }
+    expect(h.streamResponse).toHaveBeenCalledTimes(1);
+  });
+
   it("saves a failure before the next run can start, then frees the thread", async () => {
     h.streamResponse.mockRejectedValueOnce(new Error("boom"));
     h.recordRunError.mockImplementationOnce(async () => {

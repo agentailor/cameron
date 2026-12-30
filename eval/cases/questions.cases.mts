@@ -7,7 +7,7 @@ import type { EvalCase } from "../types.mts";
 
 /**
  * Task runs asking the owner (`ask_owner`). Each prompt is the app's own `taskMessage` for a
- * built-in-free brief, and `questions` offers the tool as the app does for task runs only. The
+ * built-in-free brief, and `questions` says how the owner answers. The
  * defect class: an unattended run that needs something only the owner knows, and either guesses
  * it or ends with the question in its report, where nobody answers it.
  */

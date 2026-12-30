@@ -3,6 +3,7 @@ import type { AIMessageData, MessageResponse, ToolCall, ToolMessageData } from "
 import { producesArtifact, resultFromState } from "@/lib/agent/artifactTools";
 import { findInvalidCalls, invalidCallNotice } from "@/lib/agent/invalidCallNotice";
 import type { PendingElicitation } from "@/lib/mcp/elicitation";
+import { OWNER_QUESTION, type PendingQuestion } from "@/lib/questions/ownerQuestion";
 import type { ModelRef } from "@/types/model";
 
 /**
@@ -40,11 +41,16 @@ export interface AgentRun {
 // `run.messages` (token-level AI text) and `run.toolCalls` (tool results) are independent async
 // iterables, so we pump both into a shared queue and drain it as MessageResponse chunks until the
 // run settles.
-/** True when the run's final output says it paused on a connected server's question. */
+/** True when the run's final output says it paused on a question, a server's or Cameron's own. */
 export function pausedOnQuestion(output: unknown): boolean {
   const interrupts = (output as { __interrupt__?: { value?: { type?: unknown } }[] } | null)
     ?.__interrupt__;
-  return Array.isArray(interrupts) && interrupts.some((i) => i?.value?.type === "mcp_elicitation");
+  return (
+    Array.isArray(interrupts) &&
+    interrupts.some(
+      (i) => i?.value?.type === "mcp_elicitation" || i?.value?.type === OWNER_QUESTION,
+    )
+  );
 }
 
 /** An approved call answered by the resume itself, without running. */
@@ -54,6 +60,12 @@ export interface SentBackCall {
   message: string;
 }
 
+/** The questions a run is paused on. One step can hold both kinds. */
+export interface PendingAsks {
+  elicitations: PendingElicitation[];
+  questions: PendingQuestion[];
+}
+
 export interface StreamOptions {
   /**
    * Their results are in the state, but an earlier run requested the calls, so this one wouldn't
@@ -61,12 +73,27 @@ export interface StreamOptions {
    */
   sentBack?: readonly SentBackCall[];
   /**
-   * The server questions the run is paused on, read from the graph once it settles. A call paused
-   * this way also never executed, so without it the call would be reported as awaiting approval.
+   * The questions the run is paused on, read from the graph once it settles. A call paused this
+   * way also never executed, so without it the call would be reported as awaiting approval.
    */
-  readElicitations?: () => Promise<PendingElicitation[]>;
+  readAsks?: () => Promise<PendingAsks>;
   /** The model answering, sent on the run's first agent chunk; the client knows the last one. */
   model?: ModelRef;
+}
+
+/** The chunk that tells the client which questions wait, live and in a reloaded history. */
+export function asksMarker({ elicitations, questions }: PendingAsks): MessageResponse | null {
+  const first = elicitations[0]?.interruptId ?? questions[0]?.interruptId;
+  if (!first) return null;
+  return {
+    type: "ai",
+    data: {
+      id: `elicit-${first}`,
+      content: "",
+      ...(elicitations.length > 0 && { pendingElicitations: elicitations }),
+      ...(questions.length > 0 && { pendingQuestions: questions }),
+    },
+  };
 }
 
 export function streamMessages(
@@ -80,8 +107,9 @@ export function streamMessages(
 
   let unsentModel = opts.model;
   const push = (msg: MessageResponse) => {
-    // A server question's marker is an `ai` chunk too, but the model hasn't written anything by it.
-    if (msg.type === "ai" && unsentModel && !("pendingElicitations" in msg.data)) {
+    // A question's marker is an `ai` chunk too, but the model hasn't written anything by it.
+    const isMarker = "pendingElicitations" in msg.data || "pendingQuestions" in msg.data;
+    if (msg.type === "ai" && unsentModel && !isMarker) {
       const { provider, model } = unsentModel;
       msg = { ...msg, data: { ...msg.data, model: { provider, model } } as AIMessageData };
       unsentModel = undefined;
@@ -233,24 +261,20 @@ export function streamMessages(
     }
   };
 
-  // A server question gets its own marker chunk: its call may belong to an earlier run's message,
+  // Questions get their own marker chunk: a server question's call may belong to an earlier run's message,
   // and the client collects markers thread-wide, as it does approval ids.
   const pushPendingQuestions = async (output: unknown) => {
-    let asked: PendingElicitation[] = [];
+    let asks: PendingAsks | undefined;
     try {
-      asked = (await opts.readElicitations?.()) ?? [];
+      asks = await opts.readAsks?.();
     } catch (error) {
-      console.error("[elicitation] could not read pending requests:", error);
+      console.error("[questions] could not read what the run is waiting on:", error);
     }
-    // A run pauses on a server question or on the approval gate, never both. The run's own output
-    // says which, so a failed read above never turns a question into an approval card.
-    if (asked.length === 0 && !pausedOnQuestion(output)) pushPendingApprovals();
-    if (asked.length > 0) {
-      push({
-        type: "ai",
-        data: { id: `elicit-${asked[0].interruptId}`, content: "", pendingElicitations: asked },
-      });
-    }
+    const marker = asks && asksMarker(asks);
+    // A run pauses on questions or on the approval gate, never both. The run's own output says
+    // which, so a failed read above never turns a question into an approval card.
+    if (marker) push(marker);
+    else if (!pausedOnQuestion(output)) pushPendingApprovals();
   };
 
   const runPromise = Promise.all([pumpMessages(), pumpValues(), pumpToolCalls(), run.output])

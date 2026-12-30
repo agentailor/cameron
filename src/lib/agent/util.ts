@@ -39,7 +39,7 @@ export interface AgentConfigOptions {
   approvedCallIds?: readonly string[];
   /**
    * Offer `ask_owner`, and where the agent runs, which picks how the system prompt says to use it.
-   * The app sets `"task"` only, for now (docs/TASKS.md). Never from a request's input.
+   * Unset for email runs. Never from a request's input.
    */
   askOwner?: AskOwnerSurface;
   /**

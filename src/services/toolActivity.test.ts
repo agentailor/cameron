@@ -7,7 +7,7 @@ import {
   type ToolActivityGroup,
 } from "./toolActivity";
 import { summarizeActivities } from "./toolSummary";
-import type { MessageResponse, ToolCall } from "@/types/message";
+import type { AIMessageData, MessageResponse, ToolCall } from "@/types/message";
 
 /**
  * Contract tests for pairing tool calls with their results. See docs/TESTING.md.
@@ -464,6 +464,35 @@ describe("Cameron's questions (ask_owner)", () => {
     ];
     const [activity] = groups(buildThreadItems(messages))[0].activities;
     expect(summarizeActivities([activity])).toBe("ask_owner · declined");
+  });
+
+  it("is replaced by the owner's next message, live and reloaded", () => {
+    const next = (data: object): MessageResponse => ({
+      type: "human",
+      data: { id: "h2", content: "never mind", ...data },
+    });
+    const asked = ai("a1", "", [call("ask_owner", "q1")]);
+    // Live, the marker is still in the list; a reload has only what the message recorded.
+    for (const messages of [
+      [asked, marker, next({})],
+      [asked, next({ replacedCallIds: ["q1"] })],
+    ]) {
+      const [activity] = groups(buildThreadItems(messages, { settled: true }))[0].activities;
+      expect(activity.isReplaced).toBe(true);
+      expect(activity.isUnfinished).toBe(false);
+      expect(activity.question).toBeUndefined();
+      expect(pendingQuestionsIn(messages)).toEqual([]);
+    }
+  });
+
+  it("is a question, not an approval, once the write in its step was approved", () => {
+    const step = ai("a1", "", [call("ask_owner", "q1"), call("log_expense", "w1")]);
+    (step.data as AIMessageData).pendingToolCallIds = ["q1", "w1"];
+    const messages = [step, toolResult("w1", "log_expense"), marker];
+    const [ask] = groups(buildThreadItems(messages, { settled: true }))[0].activities;
+    expect(ask.question).toEqual(pending);
+    expect(ask.isPending).toBe(false);
+    expect(pendingApprovalIds(messages)).toEqual([]);
   });
 
   it("keeps a server's question and Cameron's on one marker", () => {

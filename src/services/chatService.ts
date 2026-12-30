@@ -134,6 +134,7 @@ export function createMessageStream(
   if (opts?.decisions) params.set("decisions", JSON.stringify(opts.decisions));
   if (opts?.alwaysAllow?.length) params.set("alwaysAllow", JSON.stringify(opts.alwaysAllow));
   if (opts?.answers) params.set("answers", JSON.stringify(opts.answers));
+  if (opts?.questions) params.set("questions", JSON.stringify(opts.questions));
   if (opts?.attachments && opts.attachments.length > 0) {
     // Serialize attachments as JSON string for query parameter
     params.set("attachments", JSON.stringify(opts.attachments));

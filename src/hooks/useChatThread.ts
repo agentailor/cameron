@@ -13,8 +13,10 @@ import {
   pendingApprovalCalls,
   pendingApprovalIds,
   pendingElicitationsIn,
+  pendingQuestionsIn,
 } from "@/services/toolActivity";
 import type { ElicitationResponses, PendingElicitation } from "@/lib/mcp/elicitation";
+import type { OwnerAnswer, PendingQuestion } from "@/lib/questions/ownerQuestion";
 import { runErrorMessage, type RunError } from "@/lib/agent/runErrors";
 import { toWireDecision } from "@/lib/agent/denyReason";
 
@@ -60,9 +62,15 @@ export interface UseChatThreadReturn {
   batchIds: string[];
   /** Server questions waiting for the owner, answered or not. */
   elicitations: PendingElicitation[];
-  /** Record one question's answers; they are sent once every waiting question has one. */
+  /** Record one question's answers; sent once every waiting question, of either kind, has one. */
   answerElicitation: (interruptId: string, responses: ElicitationResponses) => void;
   elicitationAnswers: Record<string, RecordedAnswer>;
+  /** Cameron's own questions (`ask_owner`) waiting for the owner, answered or not. */
+  questions: PendingQuestion[];
+  answerQuestion: (interruptId: string, answer: OwnerAnswer) => void;
+  /** Withdraw an answer that waits for the others. */
+  undoQuestionAnswer: (interruptId: string) => void;
+  questionAnswers: Record<string, RecordedOwnerAnswer>;
 }
 
 export interface RecordedAnswer {
@@ -70,6 +78,19 @@ export interface RecordedAnswer {
   /** Sent to the server; no longer changeable. */
   sent: boolean;
 }
+
+export interface RecordedOwnerAnswer {
+  answer: OwnerAnswer;
+  sent: boolean;
+}
+
+const without = <T>(record: Record<string, T>, ids: string[]): Record<string, T> =>
+  Object.fromEntries(Object.entries(record).filter(([id]) => !ids.includes(id)));
+
+const markSent = <T extends { sent: boolean }>(record: Record<string, T>, ids: string[]) =>
+  Object.fromEntries(
+    Object.entries(record).map(([id, a]) => [id, ids.includes(id) ? { ...a, sent: true } : a]),
+  );
 
 export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThreadReturn {
   const queryClient = useQueryClient();
@@ -79,6 +100,7 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
   const [isSending, setIsSending] = useState(false);
   const [decisions, setDecisions] = useState<Record<string, RecordedDecision>>({});
   const [elicitationAnswers, setElicitationAnswers] = useState<Record<string, RecordedAnswer>>({});
+  const [questionAnswers, setQuestionAnswers] = useState<Record<string, RecordedOwnerAnswer>>({});
   // A thread this screen adopted at send time: its history is the stream's, never refetched here.
   const [adoptedId, setAdoptedId] = useState<string | null>(null);
 
@@ -199,11 +221,9 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
 
             // A server can ask again under the same interrupt id; an earlier answer is not this one.
             const asked = data.pendingElicitations?.map((e) => e.interruptId);
-            if (asked?.length) {
-              setElicitationAnswers((d) =>
-                Object.fromEntries(Object.entries(d).filter(([id]) => !asked.includes(id))),
-              );
-            }
+            if (asked?.length) setElicitationAnswers((d) => without(d, asked));
+            const askedByCameron = data.pendingQuestions?.map((q) => q.interruptId);
+            if (askedByCameron?.length) setQuestionAnswers((d) => without(d, askedByCameron));
 
             // First chunk for this response id: create a new message entry
             if (!currentMessageRef.current || currentMessageRef.current.data.id !== data.id) {
@@ -233,6 +253,7 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
                   ...(data.pendingElicitations && {
                     pendingElicitations: data.pendingElicitations,
                   }),
+                  ...(data.pendingQuestions && { pendingQuestions: data.pendingQuestions }),
                   ...(data.additional_kwargs && { additional_kwargs: data.additional_kwargs }),
                   ...(data.response_metadata && { response_metadata: data.response_metadata }),
                 },
@@ -423,55 +444,96 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
     [threadId, isBusy, batchIds, decisions, messages, handleStreamResponse],
   );
 
-  // Questions still to answer: an answered one stays recorded until the server asks again.
+  // Questions still to answer: an answered one stays recorded until it is asked again.
   const elicitations = useMemo(() => pendingElicitationsIn(messages), [messages]);
-  const waitingIds = useMemo(
+  const questions = useMemo(() => pendingQuestionsIn(messages), [messages]);
+  const waitingElicitations = useMemo(
     () => elicitations.map((e) => e.interruptId).filter((id) => !elicitationAnswers[id]?.sent),
     [elicitations, elicitationAnswers],
   );
+  const waitingQuestions = useMemo(
+    () => questions.map((q) => q.interruptId).filter((id) => !questionAnswers[id]?.sent),
+    [questions, questionAnswers],
+  );
 
-  const answerElicitation = useCallback(
-    (interruptId: string, responses: ElicitationResponses) => {
-      if (!threadId || isBusy || !waitingIds.includes(interruptId)) return;
-      const next = { ...elicitationAnswers, [interruptId]: { responses, sent: false } };
-      if (!waitingIds.every((id) => next[id])) {
-        setElicitationAnswers(next);
+  // A step can hold a server's question and Cameron's own: one resume answers them all, so
+  // nothing is sent until every one has an answer.
+  const recordAnswers = useCallback(
+    (server: Record<string, RecordedAnswer>, own: Record<string, RecordedOwnerAnswer>) => {
+      if (!threadId) return;
+      const complete =
+        waitingElicitations.every((id) => server[id]) && waitingQuestions.every((id) => own[id]);
+      if (!complete) {
+        setElicitationAnswers(server);
+        setQuestionAnswers(own);
         return;
       }
-      const answers = Object.fromEntries(waitingIds.map((id) => [id, next[id].responses]));
-      setElicitationAnswers({
-        ...next,
-        ...Object.fromEntries(waitingIds.map((id) => [id, { responses: answers[id], sent: true }])),
-      });
-      // Answered: the markers are done. A server that asks again sends a fresh one.
+      setElicitationAnswers(markSent(server, waitingElicitations));
+      setQuestionAnswers(markSent(own, waitingQuestions));
+      // Answered: the markers are done. One that is asked again comes with a fresh one.
       queryClient.setQueryData(["messages", threadId], (old: MessageResponse[] = []) =>
-        old.filter(
-          (m) => !(m.type === "ai" && (m.data as AIMessageData).pendingElicitations?.length),
-        ),
+        old.filter((m) => {
+          if (m.type !== "ai") return true;
+          const data = m.data as AIMessageData;
+          return !data.pendingElicitations?.length && !data.pendingQuestions?.length;
+        }),
       );
       void handleStreamResponse({
         threadId,
         text: "",
-        opts: { answers },
-        // Refused or failed: reload what the server is really waiting on, unanswered again.
+        opts: {
+          ...(waitingElicitations.length > 0 && {
+            answers: Object.fromEntries(
+              waitingElicitations.map((id) => [id, server[id].responses]),
+            ),
+          }),
+          ...(waitingQuestions.length > 0 && {
+            questions: Object.fromEntries(waitingQuestions.map((id) => [id, own[id].answer])),
+          }),
+        },
+        // Refused or failed: reload what the thread is really waiting on, unanswered again.
         onError: () => {
-          setElicitationAnswers((d) =>
-            Object.fromEntries(Object.entries(d).filter(([id]) => !waitingIds.includes(id))),
-          );
+          setElicitationAnswers((d) => without(d, waitingElicitations));
+          setQuestionAnswers((d) => without(d, waitingQuestions));
           void refetchMessagesQuery();
         },
       }).catch(() => {});
     },
     [
       threadId,
-      isBusy,
-      waitingIds,
-      elicitationAnswers,
+      waitingElicitations,
+      waitingQuestions,
       handleStreamResponse,
       queryClient,
       refetchMessagesQuery,
     ],
   );
+
+  const answerElicitation = useCallback(
+    (interruptId: string, responses: ElicitationResponses) => {
+      if (isBusy || !waitingElicitations.includes(interruptId)) return;
+      recordAnswers(
+        { ...elicitationAnswers, [interruptId]: { responses, sent: false } },
+        questionAnswers,
+      );
+    },
+    [isBusy, waitingElicitations, elicitationAnswers, questionAnswers, recordAnswers],
+  );
+
+  const answerQuestion = useCallback(
+    (interruptId: string, answer: OwnerAnswer) => {
+      if (isBusy || !waitingQuestions.includes(interruptId)) return;
+      recordAnswers(elicitationAnswers, {
+        ...questionAnswers,
+        [interruptId]: { answer, sent: false },
+      });
+    },
+    [isBusy, waitingQuestions, elicitationAnswers, questionAnswers, recordAnswers],
+  );
+
+  const undoQuestionAnswer = useCallback((interruptId: string) => {
+    setQuestionAnswers((d) => (d[interruptId]?.sent ? d : without(d, [interruptId])));
+  }, []);
 
   const undoToolDecision = useCallback((toolCallId: string) => {
     setDecisions((d) => {
@@ -510,5 +572,9 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
     elicitations,
     answerElicitation,
     elicitationAnswers,
+    questions,
+    answerQuestion,
+    undoQuestionAnswer,
+    questionAnswers,
   };
 }

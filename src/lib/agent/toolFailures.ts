@@ -1,7 +1,12 @@
 import { createMiddleware } from "langchain";
 import { AIMessage, ToolMessage, type BaseMessage } from "@langchain/core/messages";
 import { isGraphBubbleUp } from "@langchain/langgraph";
-import { REPLACED_PAYLOAD, replacedCallsOf } from "./replacedCalls";
+import {
+  REPLACED_PAYLOAD,
+  REPLACED_QUESTION_PAYLOAD,
+  replacedCallsOf,
+  replacedQuestionsOf,
+} from "./replacedCalls";
 
 /** Longest error message passed to the model; tool errors can carry whole HTTP bodies. */
 export const MAX_TOOL_ERROR_CHARS = 500;
@@ -51,13 +56,19 @@ export const NOT_FINISHED_PAYLOAD = {
 /**
  * Answers every tool call left without a result, in the request only: each provider requires one,
  * and a run that died mid-call left none. A call the owner's message replaced while it waited for
- * approval is said not to have run. The thread itself is never changed.
+ * approval is said not to have run, and a question it replaced not to have been answered. The
+ * thread itself is never changed.
  */
 export function answerDanglingCalls(messages: BaseMessage[]): BaseMessage[] {
   const answered = new Set(
     messages.filter((m) => ToolMessage.isInstance(m)).map((m) => (m as ToolMessage).tool_call_id),
   );
   const replaced = new Set(messages.flatMap((m) => replacedCallsOf(m.additional_kwargs)));
+  const unanswered = new Set(messages.flatMap((m) => replacedQuestionsOf(m.additional_kwargs)));
+  const payloadFor = (id: string) => {
+    if (replaced.has(id)) return REPLACED_PAYLOAD;
+    return unanswered.has(id) ? REPLACED_QUESTION_PAYLOAD : NOT_FINISHED_PAYLOAD;
+  };
   const out: BaseMessage[] = [];
   let missing: { id: string; name: string }[] = [];
   const flush = () => {
@@ -67,7 +78,7 @@ export function answerDanglingCalls(messages: BaseMessage[]): BaseMessage[] {
           tool_call_id: call.id,
           name: call.name,
           status: "error",
-          content: JSON.stringify(replaced.has(call.id) ? REPLACED_PAYLOAD : NOT_FINISHED_PAYLOAD),
+          content: JSON.stringify(payloadFor(call.id)),
         }),
       );
     }
