@@ -97,6 +97,15 @@ export const FAST_MODE = process.env.EVAL_MODE === "fast";
  */
 export const FORCED_RUNS = process.env.EVAL_RUNS ? Number(process.env.EVAL_RUNS) : undefined;
 
+/**
+ * `EVAL_ASK_OWNER=on|off` offers or withholds `ask_owner` in every selected chat case, whatever the
+ * case says: `off` for a baseline without it, `on` for how existing cases do with it.
+ */
+export const ASK_OWNER = process.env.EVAL_ASK_OWNER;
+if (ASK_OWNER && ASK_OWNER !== "on" && ASK_OWNER !== "off") {
+  throw new Error(`EVAL_ASK_OWNER must be "on" or "off", not "${ASK_OWNER}"`);
+}
+
 export const LIMITS = {
   /** Bounds the agent loop: a case that keeps calling tools fails instead of burning budget. */
   recursionLimit: 25,

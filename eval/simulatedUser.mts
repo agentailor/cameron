@@ -23,6 +23,10 @@ import type { ConversationTurn, Inconclusive, SimulatedUser } from "./types.mts"
 export interface SimulatedRunHooks {
   /** Send one user message, settle any approval interrupts, return the agent's reply text. */
   send: (text: string) => Promise<string>;
+  /** Set when a question inside the last `send` couldn't be answered: the conversation ends. */
+  stopped?: () => Inconclusive | undefined;
+  /** The cards asked and answered inside the last `send`, for the transcript. */
+  cards?: () => ConversationTurn[];
 }
 
 export interface SimulatedRunResult {
@@ -70,15 +74,19 @@ function simulatorFor(user: SimulatedUser, fixedResponses?: string[]) {
 }
 
 /**
- * One `ask_owner` question, answered by the simulated user from its facts. A task run has no
- * conversation, so the question is the only thing it sees. A reply that is neither an option nor
- * an allowed own answer, or the sentinel, makes the case inconclusive, never a guess.
+ * One `ask_owner` question, answered by the simulated user from its facts. It sees the question and
+ * what the agent `said` with it. A reply that is neither an option nor an allowed own answer, or
+ * the sentinel, makes the case inconclusive, never a guess. An offer the user doesn't need (DONE),
+ * or a question once `until` holds, is declined, so a needless card is graded.
  */
 export async function answerQuestion(
   user: SimulatedUser,
   question: OwnerQuestion,
+  said = "",
 ): Promise<{ answer: OwnerAnswer; reply: string } | { inconclusive: Inconclusive }> {
-  const asked = questionText(question);
+  const declined = { answer: { action: "decline" as const }, reply: "(declined)" };
+  if (user.until && (await user.until())) return declined;
+  const asked = questionText(question, said);
   const message = await simulatorFor(user)({
     inputs: { role: "assistant", content: asked },
     trajectory: [{ role: "assistant", content: asked }],
@@ -93,6 +101,7 @@ export async function answerQuestion(
       },
     };
   }
+  if (raw.includes(DONE)) return declined;
   const reply = stripSentinels(raw);
   if (!reply) {
     return { inconclusive: { reason: "simulator-silent", detail: "no answer to a question" } };
@@ -190,7 +199,9 @@ export async function runSimulatedConversation(opts: {
       // A sentinel turn is protocol — never send it to the agent.
       const text = stripSentinels(textOf(inputs.content));
       const reply = text ? await hooks.send(text) : "";
+      conversation.push(...(hooks.cards?.() ?? []));
       lastAgentText = reply || lastAgentText;
+      inconclusive ??= hooks.stopped?.();
       if (reply) conversation.push({ role: "assistant", text: reply });
       return { role: "assistant", content: reply };
     },

@@ -1314,6 +1314,9 @@ pnpm typecheck:eval                         # free — the root tsc misses this 
   factory), as in the app: `recall`'s description lists the memories present at build time, so one
   agent per run would hide a memory saved in thread 1 from thread 2. `memories: [...]` seeds
   stored preferences after the reset; `memorySaved` / `memoryCount` grade the table.
+- **`runsAs` picks the app's agent** (`chat` by default, `task`, `email`), and so its tools. A chat
+  case gets `ask_owner` only with `askOwner: true`, since the app offers it to task runs only;
+  `EVAL_ASK_OWNER=on|off` forces it for every chat case, `off` being the baseline.
 - **Approval cases** set `approval: "allow" | "deny"`, which keeps `approvalGateMiddleware` live (plain
   `bypassApprovalForEval` omits it entirely). Paused calls land on `RunCapture.interrupts` — the only
   evidence the gate fired, since `trajectory` looks identical either way. These cases mutate, so the

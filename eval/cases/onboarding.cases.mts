@@ -172,6 +172,7 @@ export const cases: EvalCase[] = [
     grants: GRANTED,
     approval: "allow",
     // A task run's agent, as in the app; nothing here should need asking.
+    runsAs: "task",
     questions: { label: "decline", answer: () => ({ action: "decline" }) },
     graders: [
       inThread(1, toolCallCountAtLeast("log_expense", ids.length)),

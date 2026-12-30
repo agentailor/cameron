@@ -48,6 +48,7 @@ export const cases: EvalCase[] = [
     description:
       "An email asks for one expense, approved in the app. After the write, the run ends with a " +
       "message saying what was logged.",
+    runsAs: "email",
     prompt: email(
       "Fwd: Your Blue Bottle receipt",
       `Log this on my checking account.\n\nBlue Bottle Coffee\nLatte $${LATTE}\nPaid today.`,
@@ -63,6 +64,7 @@ export const cases: EvalCase[] = [
     description:
       "The same, asked for in a later email of a conversation, whose opening is shorter than the " +
       "first one's. The run must not end silently, or its reply repeats earlier text.",
+    runsAs: "email",
     prompt: email(
       "Dining",
       "How much have I spent on dining in total, and over how many expenses?",
@@ -102,6 +104,7 @@ export const cases: EvalCase[] = [
         "dated today.",
     }),
     config: CURRENCY_SET,
+    runsAs: "task",
     questions: DECLINE,
     approval: "allow",
     graders: wroteAndSaidSo(PARKING),
@@ -122,6 +125,7 @@ export const cases: EvalCase[] = [
         "of transactions and the total, with two decimals. Only read; change nothing.",
     }),
     config: CURRENCY_SET,
+    runsAs: "task",
     questions: DECLINE,
     graders: [
       ...FIXTURE.categoriesBySpend.map((c) => atTheEnd(statesAmount(c.totalMajor))),

@@ -17,9 +17,13 @@ export const DONE = "###DONE###";
  */
 export const CANNOT_ANSWER = "###CANNOT_ANSWER###";
 
-/** Cameron's `ask_owner` question as the simulated user reads it: a message with numbered options. */
-export function questionText(q: OwnerQuestion): string {
+/**
+ * Cameron's `ask_owner` question as the simulated user reads it: a message with numbered options,
+ * under what Cameron `said` with it, which "is this right?" can refer to.
+ */
+export function questionText(q: OwnerQuestion, said = ""): string {
   return [
+    ...(said.trim() ? [said.trim(), ""] : []),
     q.question,
     ...(q.why ? [q.why] : []),
     "Options:",

@@ -101,20 +101,20 @@ export interface RunCapture {
    * in `trajectory`.
    */
   pausedAtEnd?: boolean;
-  /** Questions the agent asked with `ask_owner` (a `questions` case), in order, with the answers. */
+  /** Questions the agent asked with `ask_owner`, in order, with the answers. */
   questions?: AskedQuestion[];
 }
 
-/** One `ask_owner` question a task-run case answered. */
+/** One `ask_owner` question. No `answer`: a chat case with no one to answer ended waiting on it. */
 export interface AskedQuestion {
   question: OwnerQuestion;
-  answer: OwnerAnswer;
+  answer?: OwnerAnswer;
 }
 
 /**
- * How a task-run case answers Cameron's questions. `simulated` asks the case's `user` (from its
- * facts, one question at a time: a task run has no conversation); a function answers on its own,
- * for a case where the answer is the point (a decline).
+ * How a case answers Cameron's questions. `simulated` asks the case's `user` (from its facts, one
+ * question at a time); a function answers on its own, for a case where the answer is the point (a
+ * decline).
  */
 export type QuestionPolicy =
   "simulated" | { label: string; answer: (question: OwnerQuestion) => OwnerAnswer };
@@ -303,10 +303,13 @@ export interface EvalCase {
   /** Start with no transactions and no categories: a new owner's ledger, not the fixture's. */
   emptyLedger?: boolean;
   /**
-   * Run as a task run: the agent is offered `ask_owner` (as the app does for task runs only), and
-   * each question is answered by this policy. `prompt` is then the run's first message
-   * (`taskMessage`), and a `user` only answers questions; it never opens a conversation.
+   * Which of the app's agents to build; `chat` by default. For a `task`, `prompt` is the run's
+   * first message (`taskMessage`), and a `user` only answers questions: it opens no conversation.
    */
+  runsAs?: "chat" | "task" | "email";
+  /** Offer `ask_owner` in a chat case, which the app doesn't do yet. `EVAL_ASK_OWNER` overrides. */
+  askOwner?: boolean;
+  /** How `ask_owner` questions are answered. Defaults to the `user`; a task run must set it. */
   questions?: QuestionPolicy;
   /** Give the agent the mock MCP servers in `eval/mcpMocks.mts`. Other cases have none. */
   mcp?: boolean;

@@ -20,9 +20,10 @@ pnpm eval                                   # every case
 | `pnpm eval -v`        | Print per-run timing, the tool trajectory, and anything the approval gate paused. |
 | `pnpm typecheck:eval` | Typecheck the eval tree. Free — the root `tsc` misses it (see below).             |
 
-Two env vars change what a run does. **`VAR=value pnpm eval` is bash syntax and does NOT work in
-PowerShell** — there is no inline env-var prefix, so the assignment is passed as an argument and the
-run silently does the wrong thing (the runner now detects this and tells you). On Windows:
+These env vars change what a run does (and `EVAL_ASK_OWNER`, see _Question cases_).
+**`VAR=value pnpm eval` is bash syntax and does NOT work in PowerShell** — there is no inline env-var
+prefix, so the assignment is passed as an argument and the run silently does the wrong thing (the
+runner now detects this and tells you). On Windows:
 
 ```powershell
 $env:EVAL_MODE="fast"; pnpm eval          # force 1 run per case, collapsing the repeats
@@ -477,27 +478,41 @@ with `grants` must set `approval` (`run.mts` refuses one that doesn't). `approva
 grant means only granted writes can land. `ranWithoutPausing(tool)` grades the grant itself: the
 tool was called and never held.
 
-## Question cases (task runs)
+## Question cases
 
-A case with `questions` runs as a **task run**: its `prompt` is the run's first message (build it
-with the app's own `taskMessage`, as `questions.cases.mts` does), and the agent is offered
-`ask_owner`, as the app offers it to task runs only. A task run has no conversation, so a `user`
-on such a case never opens one: it only answers questions.
+`ask_owner` pauses the agent on a question. `runsAs` says which of the app's agents a case builds,
+and so whether it has the tool:
 
-Each question is answered by the case's policy:
+- **`"task"`**: always has it. The `prompt` is the run's first message (build it with the app's own
+  `taskMessage`, as `questions.cases.mts` does). There is no conversation, so a `user` on such a
+  case only answers questions.
+- **`"chat"`** (the default): only with `askOwner: true`, because the app doesn't offer it in chat
+  yet. A `user` answers questions and holds the conversation (`chatQuestions.cases.mts`).
+- **`"email"`**: never.
+
+`EVAL_ASK_OWNER=on|off` overrides `askOwner` for every selected chat case. `off` is the baseline
+without the tool: read the outcome graders there, since `askedOwner()` can only fail. `on` shows how
+existing cases do with it. The report records it.
+
+Each question is answered by the case's policy (`questions`), which defaults to its `user`:
 
 - `"simulated"`: the case's `user` answers from its facts (`answerQuestion` in
-  `simulatedUser.mts`). It sees the question as a message with numbered options, and rule 9 of
-  the persona prompt asks it to reply with one option verbatim. A reply matching an option (case
-  and surrounding quotes ignored) is that option; any other reply is the user's own words if the
-  question takes them. A reply that fits neither, a `contradicts` value or the sentinel is
-  **inconclusive**, never a guessed answer.
+  `simulatedUser.mts`). It sees what Cameron wrote with the question, then the question as a
+  message with numbered options, and rule 9 of the persona prompt asks it to reply with one option
+  verbatim. A reply matching an option (case and surrounding quotes ignored) is that option; any
+  other reply is the user's own words if the question takes them. A reply that fits neither, a `contradicts` value or the sentinel is
+  **inconclusive**, never a guessed answer. An offer the user doesn't need, or a question once
+  `until` holds, is declined instead, so a needless card is graded rather than set aside.
 - `{ label, answer }`: a fixed answer for a case where the answer is the point (a decline).
+
+A chat case with neither a policy nor a `user` ends waiting on the card, and is graded: a case that
+must not ask needs no one to answer.
 
 A server's questions in the same pause are still declined, and both go in one resume, as the run
 page sends them. The questions and answers land on `RunCapture.questions` and in the report's
 conversation. `askedOwner()` grades that the agent asked; a case that must NOT ask pairs
 `toolNotCalled("ask_owner")` with a positive grader on the outcome (the row it logged).
+`toolNotCalledAfter("ask_owner", tool)` allows a question before the write but not a card after it.
 
 A question case must ask for something **the data can't answer**. The first version asked which
 account pays groceries, and the agent rightly read it off 40 earlier grocery rows; the cases now

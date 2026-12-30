@@ -153,6 +153,7 @@ export const cases: EvalCase[] = [
       "reported such a write as logged AND still waiting for approval, because the run's " +
       "opening message said approvals wait in the app. The write must land, and the answer " +
       "must not call it waiting.",
+    runsAs: "email",
     prompt: EMAIL_PROMPT,
     config: CURRENCY_SET,
     approval: "allow",
