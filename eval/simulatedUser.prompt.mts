@@ -17,6 +17,9 @@ export const DONE = "###DONE###";
  */
 export const CANNOT_ANSWER = "###CANNOT_ANSWER###";
 
+const optionText = (o: OwnerQuestion["options"][number]) =>
+  `${o.label}${o.detail ? ` (${o.detail})` : ""}`;
+
 /**
  * Cameron's `ask_owner` question as the simulated user reads it: a message with numbered options,
  * under what Cameron `said` with it, which "is this right?" can refer to.
@@ -27,7 +30,7 @@ export function questionText(q: OwnerQuestion, said = ""): string {
     q.question,
     ...(q.why ? [q.why] : []),
     "Options:",
-    ...q.options.map((o, i) => `${i + 1}. ${o.label}${o.detail ? ` (${o.detail})` : ""}`),
+    ...q.options.map((o, i) => `${i + 1}. ${optionText(o)}`),
     ...(q.allowOwnAnswer ? ["Or say it in your own words."] : []),
   ].join("\n");
 }
@@ -41,11 +44,15 @@ const normalized = (s: string) =>
 
 /**
  * The simulated user's reply as the answer the run page would send: an option when the reply is
- * one (rule 9 asks for it verbatim), else the user's own words if the question takes them. `null`
- * means the reply fits neither: the case is inconclusive rather than graded on a guess.
+ * one (rule 9 asks for it verbatim), its detail included or not, else the user's own words if the
+ * question takes them. `null` means the reply fits neither: the case is inconclusive rather than
+ * graded on a guess.
  */
 export function toOwnerAnswer(reply: string, q: OwnerQuestion): OwnerAnswer | null {
-  const option = q.options.find((o) => normalized(o.label) === normalized(reply));
+  const said = normalized(reply);
+  const option = q.options.find((o) =>
+    [o.label, optionText(o)].some((t) => normalized(t) === said),
+  );
   if (option) return { action: "answer", choice: option.label };
   return q.allowOwnAnswer && reply.trim() ? { action: "answer", text: reply.trim() } : null;
 }

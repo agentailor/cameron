@@ -73,10 +73,9 @@ describe("outcomeOf", () => {
 });
 
 describe("taskMessage", () => {
-  it("tells the agent the owner is away, then gives the brief verbatim", () => {
+  it("names the task, then gives the brief verbatim", () => {
     const message = taskMessage(makeTask({ brief: "Summarize last week." }));
     expect(message).toContain("weekly-digest");
-    expect(message).toContain("not here");
     expect(message.endsWith("Summarize last week.")).toBe(true);
   });
 
@@ -91,17 +90,13 @@ describe("taskMessage", () => {
     expect(unset).toContain("(the server's time zone; the owner hasn't set theirs)");
   });
 
-  it("tells the agent to ask with ask_owner, sign-ins included, never in its reply", () => {
-    const message = taskMessage(makeTask());
-    expect(message).toContain("ask with `ask_owner`");
-    expect(message).toContain("never answered");
-    expect(message).toContain("sign in on Connections");
-    expect(message).not.toContain("say what it is and stop");
+  it("leaves how to ask the owner to the system prompt", () => {
+    expect(taskMessage(makeTask())).not.toContain("ask_owner");
   });
 
   it("without grants, says everything needing approval pauses and names no granted tools", () => {
     const message = taskMessage(makeTask());
-    expect(message).toContain(`Anything that needs their approval ${APPROVAL_PAUSES}`);
+    expect(message).toContain(`Anything that needs the owner's approval ${APPROVAL_PAUSES}`);
     expect(message).not.toContain("without asking");
   });
 

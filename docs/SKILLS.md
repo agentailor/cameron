@@ -18,7 +18,7 @@ Two steps, and the split between them is the whole idea:
 2. **Loaded on demand.** The agent calls `load_skill` with a name; the full body comes back as the
    tool result. The instructions only occupy context when they are actually being used.
 
-With no skills the prompt is returned **untouched** — an empty "Available skills:" heading would
+With no skills the prompt has **no skills section** — an empty "Available skills:" heading would
 advertise a capability that isn't there.
 
 `load_skill` is read-only, so it auto-approves and never reaches the HITL gate. The instructions it

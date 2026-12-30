@@ -161,9 +161,11 @@ enabled.
 1. creates a thread titled `<task> · <date>`, of kind `task` (the run page, below), and records it
    on the run (`task_run.thread_id`) before calling the model, so a run that fails still links to
    what it wrote;
-2. sends one message: a short framing (`taskMessage` in `outcome.ts`: the owner is away, the day
-   the run is for, approvals wait, a question goes through `ask_owner` (a sign-in too) because one
-   written in the reply is never answered) followed by the brief verbatim. The day is the run's
+2. sends one message: a short framing (`taskMessage` in `outcome.ts`: the task's name, the day the
+   run is for, how approvals look) followed by the brief verbatim. What is true of every run is in
+   the system prompt's task section instead (`buildSystemPrompt(…, "task")`): the owner is away,
+   and a question goes through `ask_owner` (a sign-in too) because one written in the reply is
+   never answered. The day is the run's
    slot in the task's zone, else the owner's ("This run is for Tuesday 1 December 2026
    (Europe/Paris). Treat that as today, even if it continues on a later day."): a run that pauses
    or is recovered continues days later, and "last month" must still mean the slot's. With

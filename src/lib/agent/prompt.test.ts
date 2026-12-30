@@ -35,4 +35,29 @@ describe("buildSystemPrompt", () => {
     expect(prompt.startsWith(SYSTEM_PROMPT)).toBe(true);
     expect(prompt).toContain("load_skill");
   });
+
+  it("ends with how to ask the owner, by where the agent runs", () => {
+    const skills = [{ name: "demo", description: "A demo." }];
+    const base = buildSystemPrompt(skills);
+    const chat = buildSystemPrompt(skills, "chat");
+    const task = buildSystemPrompt(skills, "task");
+
+    expect(chat.startsWith(base)).toBe(true);
+    expect(chat.slice(base.length)).toContain("You're chatting with your owner");
+    expect(chat.slice(base.length)).toContain("Offers to do more go in your reply");
+
+    expect(task.startsWith(base)).toBe(true);
+    const taskSection = task.slice(base.length);
+    expect(taskSection).toContain("The owner isn't here");
+    expect(taskSection).toContain("ask with `ask_owner`");
+    expect(taskSection).toContain("never answered");
+    expect(taskSection).toContain("sign in on Connections");
+
+    expect(buildSystemPrompt([], "chat")).toContain("You're chatting with your owner");
+  });
+
+  /** Without the tool (email runs, and chat for now), naming it would invite a call to nothing. */
+  it("never mentions ask_owner to an agent that doesn't have it", () => {
+    expect(buildSystemPrompt([])).not.toContain("ask_owner");
+  });
 });

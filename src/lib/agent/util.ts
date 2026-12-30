@@ -1,5 +1,6 @@
 import type { ContextClearing } from "./contextEditing";
 import type { ModelSettings } from "./modelSettings";
+import type { AskOwnerSurface } from "./prompt";
 import type { WriteOrigin } from "@/types/writeRecord";
 import type { DisclosureServer, ResolveMcpTool } from "@agentailor/mcp-disclosure";
 
@@ -36,8 +37,11 @@ export interface AgentConfigOptions {
    * just granted ("always allow"), and run again if the owner had undone them. Checked against the pause first; never from a request as is.
    */
   approvedCallIds?: readonly string[];
-  /** Offer `ask_owner`: task runs only, for now (docs/TASKS.md). Never from a request's input. */
-  askOwner?: boolean;
+  /**
+   * Offer `ask_owner`, and where the agent runs, which picks how the system prompt says to use it.
+   * The app sets `"task"` only, for now (docs/TASKS.md). Never from a request's input.
+   */
+  askOwner?: AskOwnerSurface;
   /**
    * Offer the task tools (`list_tasks`, `load_task`, `validate_task`, `create_task`, `update_task`): the chat
    * only, where the owner is present. A task or email run never creates tasks.
