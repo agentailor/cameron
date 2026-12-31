@@ -285,6 +285,10 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
       `decimalSeparator` counts only after that error, so the agent can't answer first. Junk, a
       fraction of a cent and a row with extra cells are refused by number. Both results carry
       `amounts` (totals in and out, the largest rows as written), shown on the approval card.
+    - **Direction is never assumed when the file has signs** (`src/lib/finance/direction.ts`): with no
+      type column and different signs, both tools return `direction_unclear` until the owner says
+      what a minus means (`amountSign`, which also counts only after the error). An unknown type
+      value, or a sign against the rest of its type, refuses the row.
     - **Duplicate detection is reported honestly** (`duplicateDetection: "active" | "unavailable"`),
       never as `skippedDuplicates: 0` — dedup keys on `(source, externalId)` and NULL never equals
       NULL in Postgres, so a file with no id column is not deduplicated at all.

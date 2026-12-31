@@ -41,7 +41,7 @@ All four live in `src/lib/agent/tools/csvImport.ts`; the parsing internals are i
 
 `import_transactions_csv` returns `validation_required` unless `validate_csv_import` has already run
 with the same plan. The plan is fingerprinted over
-`(fileKey, mapping, account, currency, dateFormat, decimalSeparator, typeDefault, typeValues)` — so changing _only_
+`(fileKey, mapping, account, currency, dateFormat, decimalSeparator, amountSign, typeDefault, typeValues)` — so changing _only_
 the date format is a new plan and must be validated again. The gate checks state the server
 recorded, never an argument the model asserts.
 
@@ -120,8 +120,37 @@ Ambiguity is checked before precision on purpose. Otherwise `1,234` would become
 
 **The owner sees what was read.** Validation and the import both return `amounts`: rows and total
 for money out and in, and the three largest rows as the file writes them beside the value to store.
-The approval card shows it (`CsvAmounts.tsx`), taken from the matching validation (`editPreview.ts`).
+When the file doesn't give a direction, the card says every row counts as the same one.
+The approval card shows all of this (`CsvAmounts.tsx`), taken from the matching validation (`editPreview.ts`).
 A misread amount shows there first.
+
+## Direction
+
+Amounts are stored positive, so money in or out is a separate fact. `src/lib/finance/direction.ts`
+takes it from the first of these that applies:
+
+1. **A type column** mapped as `type`, read with `typeValues`. A value in neither list is refused
+   (`type_unrecognized`) and named in `unrecognizedTypeValues`, so the agent can complete
+   `typeValues` and validate again. An empty cell counts as the value `""`.
+2. **The owner's explanation of the sign**, `amountSign`: `negative_is_expense` (most bank accounts)
+   or `positive_is_expense` (many card statements). A `CR` suffix is always money in and `DR` money
+   out.
+3. **The default** (`typeDefault`, else expense), only when every amount has the same sign. The
+   approval card then says the file doesn't give a direction.
+
+With no type column and **different signs**, both tools return `direction_unclear` with one example
+of each, and nothing is imported until the owner says what a minus means. As with
+`decimalSeparator`, an `amountSign` passed before that error doesn't skip it, and an owner who
+answered early isn't asked again. A column written only
+with `+` is asked about too.
+
+With a type column, a row whose sign goes against the other rows of its type is refused as
+`sign_contradicts_type`. A `-20.00` among positive purchases is usually a refund, and counting it as
+spending would be wrong by twice its amount. If many rows are refused this way, the column isn't
+really about direction (`TRANSFER`, `CARD`): leave it out and let the sign decide.
+
+Separate debit and credit columns aren't supported: only one amount column can be mapped, so the
+rows of the other are refused as `amount_unparseable`.
 
 ## Dates
 
@@ -168,6 +197,7 @@ nobody chose is visible rather than implied.
 ## Where things live
 
 - `src/lib/finance/amount.ts` — the amount formats: which decimal mark, and what is refused
+- `src/lib/finance/direction.ts` — money in or out, from the type column or the sign
 - `src/lib/finance/csv.ts` — parsing, mapping, `dataRowNumber()`, `readCsvRows()`
 - `src/lib/agent/tools/csvImport.ts` — the four tools, the plan fingerprint, the summary shape
 - `src/lib/repositories/transactionRepository.ts` — `importWithCategories()`, the atomic bulk insert

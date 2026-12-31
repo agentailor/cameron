@@ -9,6 +9,7 @@ import {
   importedCategoryNames,
   importedAmounts as readImportedAmounts,
   importedCurrencies,
+  importedTotals as readImportedTotals,
   importedMonths,
   loggedCurrencies,
   manualDescriptions,
@@ -620,6 +621,20 @@ export function importedAmounts(expected: readonly number[]): Grader {
         found === wanted,
         found === wanted ? undefined : `stored ${found || "none"}`,
       );
+    },
+  };
+}
+
+/** Money out and in from the import are exactly these: each row landed on the right side. */
+export function importedTotals(expected: { expense: number; income: number }): Grader {
+  const text = (t: { expense: number; income: number }) =>
+    `out ${t.expense.toFixed(2)}, in ${t.income.toFixed(2)}`;
+  const id = `importedTotals(${text(expected)})`;
+  return {
+    id,
+    grade: async () => {
+      const found = text(await readImportedTotals());
+      return result(id, found === text(expected), `stored ${found}`);
     },
   };
 }

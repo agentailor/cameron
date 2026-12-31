@@ -14,6 +14,8 @@ interface Side {
 interface Amounts {
   decimalSeparator: "." | "," | null;
   decidedBy: "file" | "owner" | null;
+  /** Absent on a validation saved before Cameron reported it. */
+  directionFrom?: "type_column" | "amount_sign" | "default" | null;
   moneyOut: Side;
   moneyIn: Side;
   largest: { row: number; inFile: string; amount: number; type: string }[];
@@ -84,6 +86,13 @@ export const CsvAmounts = ({ payload }: { payload: Payload & { amounts: Amounts 
             ))}
           </tbody>
         </table>
+      )}
+
+      {amounts.directionFrom === "default" && (
+        <p className="text-muted-foreground m-0 text-xs">
+          The file doesn&apos;t say which rows are money in or out, so they are all counted as money{" "}
+          {amounts.moneyIn.rows > 0 ? "in" : "out"}.
+        </p>
       )}
 
       {(amounts.decimalSeparator || refused > 0) && (

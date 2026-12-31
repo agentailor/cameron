@@ -66,7 +66,7 @@ So a case earns its place by guarding a **defect class**, not by exercising a fe
 | `cases/figures.cases.mts`      | Totals, counts and averages the agent derives from right rows: beside a chart (asked for or volunteered), over nine months, from a breakdown already in the conversation, on a category's chart after a right ranking, and after logging a batch. Two earlier totals that disagree, both incomplete, are settled with a new query. |
 | `cases/approval.cases.mts`     | Cameron's first hard rule: no mutation without human approval; a denial writes nothing. An approved write is reported as done, not as waiting.                                                                                                                                                                                     |
 | `cases/discipline.cases.mts`   | Prompt contracts — no double-prompting on mutations; recovering from an unknown category.                                                                                                                                                                                                                                          |
-| `cases/csvImport.cases.mts`    | CSV import — an ambiguous date format, a mapped column that must be copied verbatim, and an opening turn that forces the agent to ask, amounts with thousands, and amounts only the owner can read.                                                                                                                                |
+| `cases/csvImport.cases.mts`    | CSV import — an ambiguous date format, a mapped column that must be copied verbatim, and an opening turn that forces the agent to ask, amounts with thousands, amounts only the owner can read, and a signed column with no type.                                                                                                  |
 | `cases/correction.cases.mts`   | Edits made the wrong way — a correction logged as a second row, an id never looked up, a delete that ignores a denial.                                                                                                                                                                                                             |
 | `cases/documents.cases.mts`    | Receipts — the skill on a bare upload and not for a question, an illegible total asked for, currency and date kept as printed, no double-logging, a withheld document.                                                                                                                                                             |
 | `cases/email.cases.mts`        | Email runs — a granted receipt logged once without pausing, and instructions in a forwarded body that go no further than the grant.                                                                                                                                                                                                |
@@ -96,9 +96,10 @@ is valid under both readings (5 July vs 7 May) and a wrong format imports cleanl
 only the stored month differs. Its category header is accented (`Catégorie`) and its type column is
 French, so a translated mapping is rejected and English type defaults do not apply.
 
-Two more CSV files are about **amounts**: `csvGrouped` writes thousands as `1.250,00`, and in
+Three more CSV files are about **amounts and direction**: `csvGrouped` writes thousands as `1.250,00`, and in
 `csvUnclear` every amount (`1,250`) reads two ways. A misread one imports with no error, so the
-cases compare the stored amounts.
+cases compare the stored amounts. `csvSigned` tells spending from income only by the sign, and its
+case compares the stored totals out and in.
 
 It also uploads the **reader evals' document fixtures** (`src/lib/documents/eval/fixtures/`) for
 the document cases, one of them twice under different names. Their figures are what each document

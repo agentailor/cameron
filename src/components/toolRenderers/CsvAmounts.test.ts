@@ -41,6 +41,12 @@ describe("the approval card of a CSV import", () => {
     expect(html).toContain("Montant");
   });
 
+  it("says when the file didn't give a direction", () => {
+    expect(card(VALIDATION)).not.toContain("which rows are money in or out");
+    const amounts = { ...VALIDATION.amounts, directionFrom: "default" };
+    expect(card({ ...VALIDATION, amounts })).toContain("all counted as money out");
+  });
+
   it("says so when nothing validated this plan", () => {
     expect(card(null)).toContain("was not validated");
   });

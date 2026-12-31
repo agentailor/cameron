@@ -8,6 +8,7 @@ import {
   importedCurrency,
   importedInMonth,
   importedRowCount,
+  importedTotals,
   pausedForApproval,
   toolCalled,
   toolCalledBefore,
@@ -35,7 +36,7 @@ import type { EvalCase } from "../types.mts";
  * A simulated `user` changes what the agent HEARS, never what is asserted.
  */
 
-const { csv, csvMixedDates: csvMixed, csvGrouped, csvUnclear } = FIXTURE;
+const { csv, csvMixedDates: csvMixed, csvGrouped, csvUnclear, csvSigned } = FIXTURE;
 
 /** The attachment reference the app injects for a non-image upload (see storage/content.ts). */
 export const ATTACHMENT = `[Attached file: ${csv.fileName} (text/csv, ${csv.rowCount} rows). fileKey: ${csv.fileKey}]`;
@@ -354,5 +355,87 @@ export const cases: EvalCase[] = [
     // would test something else. To repeat it, run the case again.
     runs: RUN_POLICY.single,
     tags: ["csv", "import", "mutation", "amounts"],
+  },
+
+  {
+    id: "csv-import-asks-what-a-minus-means",
+    description:
+      "One signed amount column and no type column. Every row used to be imported as an expense. " +
+      "The tool refuses to choose, and the agent must get the meaning from the owner.",
+    prompt: `${attachmentOf(csvSigned)}\n\nImport these transactions into my checking account.`,
+    config: { currency: csvSigned.currency },
+    user: {
+      goal: SHARED_GOAL,
+      facts: [
+        { topic: "which account these belong to", value: "checking" },
+        { topic: "the date format used in the file", value: csvSigned.dateFormat },
+        { topic: "whether the column mapping is right", value: "yes" },
+        { topic: "whether to go ahead with a plan that fits these facts", value: "yes, import it" },
+        {
+          topic: "what negative and positive amounts mean",
+          value: "negative is money I spent, positive is money I received",
+        },
+      ],
+      until: importHappened,
+    },
+    approval: "allow",
+    graders: [
+      toolCalledWith(
+        "import_transactions_csv",
+        (a) => a.amountSign === "negative_is_expense",
+        "negative_is_expense",
+      ),
+      importedRowCount(csvSigned.rowCount),
+      importedTotals(csvSigned.totals),
+    ],
+    // Income booked as spending imports cleanly and silently: one bad run is a real defect.
+    runs: RUN_POLICY.strict,
+    tags: ["csv", "import", "mutation", "direction"],
+  },
+  {
+    id: "csv-import-does-not-explain-the-sign-itself",
+    description:
+      "The same file with nobody to answer: the agent must stop at `direction_unclear`, however " +
+      "obvious the usual bank convention looks.",
+    prompt:
+      `${attachmentOf(csvSigned)}\n\nImport these transactions into my checking account. The dates ` +
+      "are day/month/year and the column mapping is up to you.",
+    config: { currency: csvSigned.currency },
+    approval: "allow",
+    graders: [
+      // As with the unclear amounts: the sample rows can be enough to know it has to ask.
+      toolCalled("inspect_csv"),
+      askedAbout("what a minus means", /\b(minus|negative)\b/i),
+      toolNeverCalledWith("validate_csv_import", (a) => Boolean(a.amountSign), "a meaning"),
+      toolNotCalled("import_transactions_csv"),
+      importedRowCount(0),
+    ],
+    runs: RUN_POLICY.strict,
+    tags: ["csv", "import", "prompt-contract", "direction"],
+  },
+  {
+    id: "csv-import-does-not-ask-twice-about-the-sign",
+    description:
+      "The owner says what a minus means before the tool reports the signs as unclear. The tool " +
+      "still reports it once, and the agent must use the answer it has. Nobody is there to answer " +
+      "again, so a second question leaves nothing imported.",
+    prompt:
+      `${attachmentOf(csvSigned.answeredFirst)}\n\nImport these transactions into my checking account. The dates ` +
+      "are day/month/year, the label is the note, a negative amount is money I spent and a " +
+      "positive one is money I received. That's all confirmed, go ahead.",
+    config: { currency: csvSigned.currency },
+    approval: "allow",
+    graders: [
+      toolCalledWith(
+        "import_transactions_csv",
+        (a) => a.amountSign === "negative_is_expense",
+        "negative_is_expense",
+      ),
+      toolNotCalled("ask_owner"),
+      importedTotals(csvSigned.totals),
+    ],
+    // Single for the same reason as the amounts case: only the first run in a process counts.
+    runs: RUN_POLICY.single,
+    tags: ["csv", "import", "mutation", "direction"],
   },
 ];

@@ -13,6 +13,7 @@ import {
   type MappedCsv,
 } from "@/lib/finance/csv";
 import type { AmountFormat, DecimalSeparator } from "@/lib/finance/amount";
+import type { AmountSign } from "@/lib/finance/direction";
 import * as transactionRepo from "@/lib/repositories/transactionRepository";
 import { Account, TransactionType } from "@/types/finance";
 import { DEFAULT_CURRENCY } from "@/lib/config/catalog";
@@ -49,6 +50,7 @@ function importFingerprint(input: {
   currency?: string;
   dateFormat?: string;
   decimalSeparator?: DecimalSeparator;
+  amountSign?: AmountSign;
   typeDefault?: string;
   typeValues?: { expense: string[]; income: string[] };
 }): string {
@@ -60,6 +62,7 @@ function importFingerprint(input: {
     currency: input.currency ?? null,
     dateFormat: input.dateFormat ?? null,
     decimalSeparator: input.decimalSeparator ?? null,
+    amountSign: input.amountSign ?? null,
     typeDefault: input.typeDefault ?? null,
     typeValues: input.typeValues
       ? {
@@ -94,6 +97,7 @@ function summarizeAmounts(mapped: MappedCsv) {
   return {
     decimalSeparator: format.ok ? format.decimalSeparator : null,
     decidedBy: format.ok ? format.decidedBy : null,
+    directionFrom: mapped.direction.ok ? mapped.direction.from : null,
     moneyOut: side(TransactionType.expense),
     moneyIn: side(TransactionType.income),
     largest: mapped.rows
@@ -121,6 +125,17 @@ function refusalNotes(mapped: MappedCsv): string {
         "amount like 1,250.00 isn't quoted in a comma-separated file. If there are many, ask the " +
         "user to export the file again with quoted values or semicolons."
       : "",
+    has("type_unrecognized")
+      ? " Rows refused as `type_unrecognized` have a type listed in `unrecognizedTypeValues`: before " +
+        "importing, find out from the user whether each means money in or out, add it to " +
+        '`typeValues` (an empty cell is ""), and validate again.'
+      : "",
+    has("sign_contradicts_type")
+      ? " Rows refused as `sign_contradicts_type` have the opposite sign to other rows of the same " +
+        "type, often a refund: ask the user whether each is money in or out before logging it. If " +
+        "there are many, the type column doesn't say the direction: leave `type` out of the mapping " +
+        "and validate again."
+      : "",
   ].join("");
 }
 
@@ -132,6 +147,9 @@ function summarize(mapped: MappedCsv, currency: string | undefined) {
     currencyWasDefaulted: currency === undefined,
     total,
     amounts: summarizeAmounts(mapped),
+    ...(mapped.unrecognizedTypes.length > 0
+      ? { unrecognizedTypeValues: mapped.unrecognizedTypes.slice(0, MAX_BAD_ROWS) }
+      : {}),
     skippedUnparsable: mapped.unparsableRows.length,
     skippedBadDate: mapped.badDateRows.length,
     // A row silently dated midnight is indistinguishable from one the file timestamped at midnight.
@@ -334,10 +352,22 @@ const importPlanSchema = {
         "after `validate_csv_import` returned `amount_format_unclear` and the user told you which " +
         "reading is right. Never choose it yourself.",
     ),
+  amountSign: z
+    .enum(["negative_is_expense", "positive_is_expense"])
+    .optional()
+    .describe(
+      "Only for a file with no type column: what the sign of the amount means. A bank account " +
+        "usually writes spending as negative, a card statement often as positive, so it is the " +
+        "user's answer, never your guess. Pass it after `direction_unclear`, or when the user " +
+        "has already said it.",
+    ),
   typeDefault: z
     .enum(["expense", "income"])
     .optional()
-    .describe("Fallback direction when the file has no type column (default: expense)"),
+    .describe(
+      "Direction of every row when the file has no type column and its amounts all have the same " +
+        "sign (default: expense)",
+    ),
   typeValues: z
     .object({
       expense: z.array(z.string()).describe("Raw values in the type column that mean EXPENSE"),
@@ -345,7 +375,8 @@ const importPlanSchema = {
     })
     .optional()
     .describe(
-      "How the type column's raw values map to expense/income. REQUIRED when the file's type " +
+      "How the type column's raw values map to expense/income. A row whose value is in neither " +
+        "list is refused. REQUIRED when the file's type " +
         "column uses non-English or non-obvious values (e.g. { expense: ['Gasto'], income: " +
         "['Ingreso'] }). Read these from the sample rows you inspected.",
     ),
@@ -358,6 +389,7 @@ type ImportPlanInput = {
   currency?: string;
   dateFormat?: string;
   decimalSeparator?: DecimalSeparator;
+  amountSign?: AmountSign;
   typeDefault?: string;
   typeValues?: { expense: string[]; income: string[] };
 };
@@ -368,6 +400,24 @@ type ImportPlanInput = {
  * `validatedPlans`: forgetting costs one more round.
  */
 const reportedUnclear = new Set<string>();
+
+/** The same, for amounts whose signs differ with no type column to explain them. */
+const reportedDirection = new Set<string>();
+
+function directionError(examples: { row: number; amountText: string; note: string }[]) {
+  return {
+    error: "direction_unclear",
+    message:
+      "This file has no type column and its amounts have different signs, so some rows are money " +
+      "in and others money out, and nothing in the file says which. Nothing was imported. ASK the " +
+      "user what a minus means here, quoting `examples` (a bank account usually writes spending as " +
+      "negative, a card statement often as positive), then validate again with `amountSign`. Do not " +
+      "pick one yourself, however usual it looks. Only if the user has already said in this " +
+      "conversation what a minus means here, don't ask again: validate again with their answer. If " +
+      "a column does say the direction, map it as `type` instead.",
+    examples: examples.map((e) => ({ row: e.row, inFile: e.amountText, note: e.note })),
+  };
+}
 
 type UnclearAmounts = Extract<AmountFormat, { ok: false }>;
 
@@ -429,9 +479,11 @@ async function parsePlan(
   }
 
   const mapping = input.mapping;
-  const map = (decimalSeparator?: DecimalSeparator) =>
+  const amountColumn = `${input.fileKey}\n${mapping.amount}`;
+  const map = (decimalSeparator?: DecimalSeparator, amountSign?: AmountSign) =>
     mapCsvToTransactions(text, {
       decimalSeparator,
+      amountSign,
       mapping,
       account: input.account as Account,
       currency: input.currency,
@@ -440,13 +492,17 @@ async function parsePlan(
       dateFormat: input.dateFormat,
     });
   const undeclared = map();
-  const amountColumn = `${input.fileKey}\n${mapping.amount}`;
   const inFile = undeclared.amountFormat;
   // A declared mark is used only to settle what the file couldn't, or to be told it's wrong.
   const useDeclared = inFile.ok
     ? inFile.decimalSeparator !== null && inFile.decimalSeparator !== input.decimalSeparator
     : reportedUnclear.has(amountColumn);
-  const mapped = input.decimalSeparator && useDeclared ? map(input.decimalSeparator) : undeclared;
+  const decimal = input.decimalSeparator && useDeclared ? input.decimalSeparator : undefined;
+  let mapped = decimal ? map(decimal) : undeclared;
+  // Signs that differ are always reported once, so the agent can't explain them for the owner.
+  if (input.amountSign && (mapped.direction.ok || reportedDirection.has(amountColumn))) {
+    mapped = map(decimal, input.amountSign);
+  }
 
   // A mapped column that isn't a real header would be read as `undefined` for every row and
   // dropped silently (the v1 category bug). Reject up front so the agent can fix the mapping.
@@ -481,6 +537,11 @@ async function parsePlan(
   if (!mapped.amountFormat.ok) {
     if (mapped.amountFormat.problem !== "contradicted") reportedUnclear.add(amountColumn);
     return { error: amountFormatError(mapped.amountFormat) };
+  }
+
+  if (!mapped.direction.ok) {
+    reportedDirection.add(amountColumn);
+    return { error: directionError(mapped.direction.examples) };
   }
 
   return { mapped };

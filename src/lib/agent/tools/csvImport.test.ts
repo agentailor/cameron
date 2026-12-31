@@ -360,6 +360,7 @@ describe("amounts", () => {
     expect(validated.amounts).toEqual({
       decimalSeparator: ",",
       decidedBy: "file",
+      directionFrom: "default",
       moneyOut: { rows: 4, total: 3730.8 },
       moneyIn: { rows: 0, total: 0 },
       largest: [
@@ -453,6 +454,121 @@ describe("amounts", () => {
     const result = await callTool(validateCsvImportTool, plan("a/extra.csv"));
     expect(result.unparsableRows).toEqual([{ row: 1, reason: "extra_columns" }]);
     expect(result.hint).toEqual(expect.stringContaining("export the file again"));
+  });
+});
+
+describe("direction", () => {
+  const plan = (fileKey: string, extra: object = {}) => ({
+    fileKey,
+    mapping: { amount: "Amount", note: "Note" },
+    account: "CHECKING",
+    currency: "EUR",
+    ...extra,
+  });
+  const SIGNED = "Note;Amount\nCoffee;-4,50\nSalary;2.500,00\nRefund;29,99\nRent;-1.250,00";
+
+  beforeEach(() => {
+    vi.mocked(transactionRepo.importWithCategories).mockImplementation(async (rows) => ({
+      imported: rows.length,
+      skipped: 0,
+      categorized: 0,
+      categoriesCreated: [],
+    }));
+  });
+
+  it("stops on a signed column, then imports it the way the owner says", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue(SIGNED);
+
+    const unclear = await callTool(validateCsvImportTool, plan("d/signed.csv"));
+    expect(unclear.error).toBe("direction_unclear");
+    expect(unclear.message).toEqual(expect.stringContaining("ASK the user"));
+    expect(unclear.examples).toEqual([
+      { row: 1, inFile: "-4,50", note: "Coffee" },
+      { row: 2, inFile: "2.500,00", note: "Salary" },
+    ]);
+    const refused = await callTool(importTransactionsCsvTool, plan("d/signed.csv"));
+    expect(refused.error).toBe("direction_unclear");
+    expect(transactionRepo.importWithCategories).not.toHaveBeenCalled();
+
+    const answered = plan("d/signed.csv", { amountSign: "negative_is_expense" });
+    const validated = await callTool(validateCsvImportTool, answered);
+    expect(validated.amounts).toMatchObject({
+      directionFrom: "amount_sign",
+      moneyOut: { rows: 2, total: 1254.5 },
+      moneyIn: { rows: 2, total: 2529.99 },
+    });
+    await callTool(importTransactionsCsvTool, answered);
+    const written = vi.mocked(transactionRepo.importWithCategories).mock.calls[0][0];
+    expect(written.map((r) => [r.note, r.amount, r.type])).toEqual([
+      ["Coffee", 4.5, "expense"],
+      ["Salary", 2500, "income"],
+      ["Refund", 29.99, "income"],
+      ["Rent", 1250, "expense"],
+    ]);
+  });
+
+  it("ignores an explanation given before the signs were reported", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue(SIGNED);
+    const eager = plan("d/eager.csv", { amountSign: "negative_is_expense" });
+    expect((await callTool(validateCsvImportTool, eager)).error).toBe("direction_unclear");
+  });
+
+  // The agent can ask from the sample rows, before the first validation.
+  it("takes an answer the owner already gave on the second try, without another question", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue(SIGNED);
+    const answered = plan("d/asked-early.csv", { amountSign: "negative_is_expense" });
+
+    const first = await callTool(validateCsvImportTool, answered);
+    expect(first.error).toBe("direction_unclear");
+    expect(first.message).toEqual(expect.stringContaining("Do not pick one yourself"));
+    expect(first.message).toEqual(expect.stringContaining("Only if the user has already said"));
+    expect(first.message).toEqual(expect.stringContaining("don't ask again"));
+
+    const second = await callTool(validateCsvImportTool, answered);
+    expect(second.amounts).toMatchObject({ moneyOut: { rows: 2 }, moneyIn: { rows: 2 } });
+  });
+
+  it("treats a changed explanation as a new plan", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue(SIGNED);
+    await callTool(validateCsvImportTool, plan("d/changed.csv"));
+    await callTool(
+      validateCsvImportTool,
+      plan("d/changed.csv", { amountSign: "negative_is_expense" }),
+    );
+    const result = await callTool(
+      importTransactionsCsvTool,
+      plan("d/changed.csv", { amountSign: "positive_is_expense" }),
+    );
+    expect(result.error).toBe("validation_required");
+  });
+
+  it("asks about the amounts first when both are unclear, then about the signs", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue("Note;Amount\nA;-1,250\nB;2,480");
+    const first = await callTool(validateCsvImportTool, plan("d/both.csv"));
+    expect(first.error).toBe("amount_format_unclear");
+    const second = await callTool(
+      validateCsvImportTool,
+      plan("d/both.csv", { decimalSeparator: "." }),
+    );
+    expect(second.error).toBe("direction_unclear");
+    const third = await callTool(
+      validateCsvImportTool,
+      plan("d/both.csv", { decimalSeparator: ".", amountSign: "negative_is_expense" }),
+    );
+    expect(third.amounts).toMatchObject({ moneyOut: { total: 1250 }, moneyIn: { total: 2480 } });
+  });
+
+  it("lists type values it doesn't know, and says to settle them before importing", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue(
+      "Note;Amount;Type\nShop;20,00;debit\nSalary;2.500,00;CRDT",
+    );
+    const result = await callTool(
+      validateCsvImportTool,
+      plan("d/types.csv", { mapping: { amount: "Amount", note: "Note", type: "Type" } }),
+    );
+    expect(result.unparsableRows).toEqual([{ row: 2, reason: "type_unrecognized" }]);
+    expect(result.unrecognizedTypeValues).toEqual(["CRDT"]);
+    expect(result.hint).toEqual(expect.stringContaining("add it to `typeValues`"));
   });
 });
 
