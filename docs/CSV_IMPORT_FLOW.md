@@ -101,7 +101,8 @@ reads the **whole column** first.
   and both readings, and nothing is imported. The agent asks the owner, then passes the answer as
   `decimalSeparator`.
 - **`decimalSeparator` is only an answer to that question.** The server uses it for a column it has
-  already reported as unclear, and ignores it before, so the agent can't decide for the owner. A
+  already reported as unclear, and ignores it before, so the agent can't decide for the owner. An
+  owner who answered before that isn't asked again: the error says to validate again with their answer. A
   mark the file contradicts is refused (`amount_format_contradicted`).
 
 A value that doesn't fit is refused by row number, never rounded or cleaned up:

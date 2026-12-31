@@ -443,7 +443,9 @@ function amountFormatError(format: UnclearAmounts) {
         : "Some amounts in this file use a dot for decimals and others a comma. ") +
       "Nothing was imported. ASK the user which reading in `examples` is right, quoting the file's " +
       'text and both values, then validate again with `decimalSeparator` ("." or ","). Do not pick ' +
-      "one yourself, not even from the currency or the language." +
+      "one yourself, not even from the currency or the language. Only if the user has already said " +
+      "in this conversation how to read these amounts, don't ask again: validate again with their " +
+      "answer." +
       (format.problem === "mixed"
         ? " Rows that don't fit their answer will be refused by number."
         : ""),
