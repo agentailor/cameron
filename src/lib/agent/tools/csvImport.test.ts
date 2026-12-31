@@ -513,6 +513,21 @@ describe("direction", () => {
     expect((await callTool(validateCsvImportTool, eager)).error).toBe("direction_unclear");
   });
 
+  // The agent can ask from the sample rows, before the first validation.
+  it("takes an answer the owner already gave on the second try, without another question", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue(SIGNED);
+    const answered = plan("d/asked-early.csv", { amountSign: "negative_is_expense" });
+
+    const first = await callTool(validateCsvImportTool, answered);
+    expect(first.error).toBe("direction_unclear");
+    expect(first.message).toEqual(expect.stringContaining("Do not pick one yourself"));
+    expect(first.message).toEqual(expect.stringContaining("Only if the user has already said"));
+    expect(first.message).toEqual(expect.stringContaining("don't ask again"));
+
+    const second = await callTool(validateCsvImportTool, answered);
+    expect(second.amounts).toMatchObject({ moneyOut: { rows: 2 }, moneyIn: { rows: 2 } });
+  });
+
   it("treats a changed explanation as a new plan", async () => {
     vi.mocked(extractTextContent).mockResolvedValue(SIGNED);
     await callTool(validateCsvImportTool, plan("d/changed.csv"));

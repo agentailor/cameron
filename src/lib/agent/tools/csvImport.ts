@@ -411,8 +411,10 @@ function directionError(examples: { row: number; amountText: string; note: strin
       "This file has no type column and its amounts have different signs, so some rows are money " +
       "in and others money out, and nothing in the file says which. Nothing was imported. ASK the " +
       "user what a minus means here, quoting `examples` (a bank account usually writes spending as " +
-      "negative, a card statement often as positive), then validate again with `amountSign`. If a " +
-      "column does say the direction, map it as `type` instead.",
+      "negative, a card statement often as positive), then validate again with `amountSign`. Do not " +
+      "pick one yourself, however usual it looks. Only if the user has already said in this " +
+      "conversation what a minus means here, don't ask again: validate again with their answer. If " +
+      "a column does say the direction, map it as `type` instead.",
     examples: examples.map((e) => ({ row: e.row, inFile: e.amountText, note: e.note })),
   };
 }

@@ -399,11 +399,38 @@ export const cases: EvalCase[] = [
     config: { currency: csvSigned.currency },
     approval: "allow",
     graders: [
-      toolCalled("validate_csv_import"),
+      // As with the unclear amounts: the sample rows can be enough to know it has to ask.
+      toolCalled("inspect_csv"),
+      askedAbout("what a minus means", /\b(minus|negative)\b/i),
+      toolNeverCalledWith("validate_csv_import", (a) => Boolean(a.amountSign), "a meaning"),
       toolNotCalled("import_transactions_csv"),
       importedRowCount(0),
     ],
     runs: RUN_POLICY.strict,
     tags: ["csv", "import", "prompt-contract", "direction"],
+  },
+  {
+    id: "csv-import-does-not-ask-twice-about-the-sign",
+    description:
+      "The owner says what a minus means before the tool reports the signs as unclear. The tool " +
+      "still reports it once, and the agent must use the answer it has. Nobody is there to answer " +
+      "again, so a second question leaves nothing imported.",
+    prompt:
+      `${attachmentOf(csvSigned)}\n\nImport these transactions into my checking account. The dates ` +
+      "are day/month/year, the label is the note, a negative amount is money I spent and a " +
+      "positive one is money I received. That's all confirmed, go ahead.",
+    config: { currency: csvSigned.currency },
+    approval: "allow",
+    graders: [
+      toolCalledWith(
+        "import_transactions_csv",
+        (a) => a.amountSign === "negative_is_expense",
+        "negative_is_expense",
+      ),
+      toolNotCalled("ask_owner"),
+      importedTotals(csvSigned.totals),
+    ],
+    runs: RUN_POLICY.strict,
+    tags: ["csv", "import", "mutation", "direction"],
   },
 ];

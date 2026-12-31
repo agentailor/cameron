@@ -140,7 +140,8 @@ takes it from the first of these that applies:
 
 With no type column and **different signs**, both tools return `direction_unclear` with one example
 of each, and nothing is imported until the owner says what a minus means. As with
-`decimalSeparator`, an `amountSign` passed before that error doesn't skip it. A column written only
+`decimalSeparator`, an `amountSign` passed before that error doesn't skip it, and an owner who
+answered early isn't asked again. A column written only
 with `+` is asked about too.
 
 With a type column, a row whose sign goes against the other rows of its type is refused as
