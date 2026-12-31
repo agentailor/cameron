@@ -10,6 +10,7 @@ import { DocumentReading } from "./DocumentReading";
 import { DocumentLogPreview } from "./DocumentLogPreview";
 import { MemoryNotice, isMemoryChange } from "./MemoryNotice";
 import { QuestionAnswer, isQuestionAnswer } from "./QuestionAnswer";
+import { CsvAmounts, hasCsvAmounts } from "./CsvAmounts";
 import { TaskCreated, TaskDraftPreview, TaskValidation, isTaskCreated } from "./TaskDraft";
 
 /**
@@ -78,10 +79,17 @@ export const ToolArgs = ({
       return <DocumentLogPreview args={args} reading={preview} />;
     case "taskDraft":
       return gate ? <TaskDraftPreview args={args} preview={preview} /> : <FieldGrid args={args} />;
+    case "csvPlan":
+      if (!gate) return <FieldGrid args={args} />;
+      return (
+        <div className="space-y-3">
+          {preview ? hasCsvAmounts(preview) && <CsvAmounts payload={preview} /> : <NotValidated />}
+          <FieldGrid args={args} />
+        </div>
+      );
     case "filters":
     case "fields":
     case "file":
-    case "csvPlan":
       return <FieldGrid args={args} />;
     default:
       return <Json value={args} />;
@@ -114,6 +122,16 @@ export const ToolResult = ({ toolName, content }: { toolName?: string; content: 
     // "No rows returned" must mean the tool returned none — not that this renderer failed to
     // find them. An unrecognised shape is JSON, not an empty table.
     if (kind === "table" && hasRows(p)) return <ResultTable payload={p} />;
+    if (kind === "receipt" && hasCsvAmounts(p)) {
+      const { amounts: _amounts, ...rest } = p;
+      void _amounts;
+      return (
+        <div className="space-y-3">
+          <CsvAmounts payload={p} />
+          <Receipt payload={rest} />
+        </div>
+      );
+    }
     if (kind === "receipt") return <Receipt payload={p} />;
     if (kind === "diff" && hasDiff(p)) return <TransactionDiff before={p.before} after={p.after} />;
     if (kind === "txnRows" && Array.isArray(p.transactions)) return <TransactionRows payload={p} />;

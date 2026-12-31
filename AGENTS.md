@@ -280,6 +280,11 @@ Only the owner can use Cameron: full detail in [docs/SIGN_IN.md](docs/SIGN_IN.md
     - **Nothing is refused without identity** — refused rows are reported by row NUMBER (1-based over
       DATA rows, via `dataRowNumber()`), read back with `read_csv_rows`, and recovered one at a time
       with `log_expense`. Re-importing to rescue a few rows is the bug, not the fix.
+    - **An amount is never guessed** (`src/lib/finance/amount.ts`): the whole column decides the
+      decimal mark; when it can't, both tools return `amount_format_unclear` and the owner is asked.
+      `decimalSeparator` counts only after that error, so the agent can't answer first. Junk, a
+      fraction of a cent and a row with extra cells are refused by number. Both results carry
+      `amounts` (totals in and out, the largest rows as written), shown on the approval card.
     - **Duplicate detection is reported honestly** (`duplicateDetection: "active" | "unavailable"`),
       never as `skippedDuplicates: 0` — dedup keys on `(source, externalId)` and NULL never equals
       NULL in Postgres, so a file with no id column is not deduplicated at all.

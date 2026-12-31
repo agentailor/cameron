@@ -191,6 +191,18 @@ export async function importedCurrencies(): Promise<{ currency: string; count: n
   });
 }
 
+/** Amounts on the imported rows, smallest first. A misread separator is wrong only here. */
+export async function importedAmounts(): Promise<number[]> {
+  assertEvalDatabase();
+  return withClient(async (c) => {
+    // numeric arrives as a string from pg.
+    const { rows } = await c.query<{ amount: string }>(
+      "SELECT amount FROM transaction WHERE source = 'csv' ORDER BY amount",
+    );
+    return rows.map((r) => Number(r.amount));
+  });
+}
+
 /** Every row carrying this exact note — the correction cases address seeded rows by note. */
 export async function transactionsWithNote(
   note: string,

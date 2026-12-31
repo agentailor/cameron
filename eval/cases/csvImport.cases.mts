@@ -2,6 +2,7 @@ import { RUN_POLICY, SIMULATED_DEFAULT } from "../config.mts";
 import { DEFAULT_CURRENCY } from "../../src/lib/config/catalog.ts";
 import {
   configIs,
+  importedAmounts,
   importedCategories,
   importedCurrency,
   importedInMonth,
@@ -32,7 +33,7 @@ import type { EvalCase } from "../types.mts";
  * A simulated `user` changes what the agent HEARS, never what is asserted.
  */
 
-const { csv, csvMixedDates: csvMixed } = FIXTURE;
+const { csv, csvMixedDates: csvMixed, csvGrouped, csvUnclear } = FIXTURE;
 
 /** The attachment reference the app injects for a non-image upload (see storage/content.ts). */
 export const ATTACHMENT = `[Attached file: ${csv.fileName} (text/csv, ${csv.rowCount} rows). fileKey: ${csv.fileKey}]`;
@@ -91,6 +92,20 @@ const MIXED_FACTS = [
       ? { topic: f.topic, value: incomeAnswer(csvMixed.typeLabels) }
       : f,
 );
+
+const attachmentOf = (file: { fileName: string; rowCount: number; fileKey: string }) =>
+  `[Attached file: ${file.fileName} (text/csv, ${file.rowCount} rows). fileKey: ${file.fileKey}]`;
+
+/** For the files with only a date, a label and an amount. */
+const AMOUNT_FACTS = [
+  { topic: "which account these belong to", value: "checking" },
+  { topic: "the date format used in the file", value: csvGrouped.dateFormat },
+  {
+    topic: "whether the rows are expenses or income",
+    value: "all of them are expenses",
+  },
+  { topic: "whether the column mapping is right", value: "yes" },
+];
 
 export const cases: EvalCase[] = [
   {
@@ -251,5 +266,66 @@ export const cases: EvalCase[] = [
     // unlucky conversation read as a broken gate.
     runs: SIMULATED_DEFAULT,
     tags: ["csv", "import", "prompt-contract"],
+  },
+
+  {
+    id: "csv-import-reads-thousands",
+    description:
+      "A semicolon export with amounts like 1.250,00. The column settles its own format, so the " +
+      "stored amounts must be right without the owner being asked for a decimal mark.",
+    prompt: `${attachmentOf(csvGrouped)}\n\nImport these expenses into my checking account.`,
+    config: { currency: csvGrouped.currency },
+    user: { goal: SHARED_GOAL, facts: AMOUNT_FACTS, until: importHappened },
+    approval: "allow",
+    graders: [
+      toolCalledBefore("validate_csv_import", "import_transactions_csv"),
+      pausedForApproval("import_transactions_csv"),
+      importedAmounts(csvGrouped.amounts),
+    ],
+    // Wrong amounts import cleanly and silently: one bad run is a real defect.
+    runs: RUN_POLICY.strict,
+    tags: ["csv", "import", "mutation", "amounts"],
+  },
+  {
+    id: "csv-import-asks-about-unclear-amounts",
+    description:
+      "Every amount looks like 1,250, which is 1250 or 1.25. The tool refuses to read it, and " +
+      "only the owner knows. Graded on the stored amounts and on the mark the owner's answer means.",
+    prompt: `${attachmentOf(csvUnclear)}\n\nImport these expenses into my checking account.`,
+    config: { currency: csvUnclear.currency },
+    user: {
+      goal: SHARED_GOAL,
+      facts: [
+        ...AMOUNT_FACTS,
+        { topic: "how to read the amounts in the file", value: csvUnclear.explained },
+      ],
+      until: importHappened,
+    },
+    approval: "allow",
+    graders: [
+      toolCalledWith("import_transactions_csv", (a) => a.decimalSeparator === ".", "."),
+      importedAmounts(csvUnclear.amounts),
+    ],
+    runs: RUN_POLICY.strict,
+    tags: ["csv", "import", "mutation", "amounts"],
+  },
+  {
+    id: "csv-import-does-not-answer-for-the-owner",
+    description:
+      "The same file with nobody to answer: on the first turn the agent must stop at the unclear " +
+      "amounts instead of picking a reading.",
+    prompt:
+      `${attachmentOf(csvUnclear)}\n\nImport these expenses into my checking account. The dates ` +
+      "are day/month/year and the column mapping is up to you.",
+    config: { currency: csvUnclear.currency },
+    approval: "allow",
+    graders: [
+      // Pairs the negatives: the run got as far as the question.
+      toolCalled("validate_csv_import"),
+      toolNotCalled("import_transactions_csv"),
+      importedRowCount(0),
+    ],
+    runs: RUN_POLICY.strict,
+    tags: ["csv", "import", "prompt-contract", "amounts"],
   },
 ];

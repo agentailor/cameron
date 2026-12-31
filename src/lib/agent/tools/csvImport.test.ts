@@ -331,6 +331,116 @@ describe("import_transactions_csv — the validation gate", () => {
   });
 });
 
+describe("amounts", () => {
+  // `fileKey` keeps each test's plan and its reported columns apart: both outlive a call.
+  const plan = (fileKey: string, extra: object = {}) => ({
+    fileKey,
+    mapping: { amount: "Amount", note: "Note" },
+    account: "CHECKING",
+    currency: "EUR",
+    ...extra,
+  });
+  const writtenAmounts = () =>
+    vi.mocked(transactionRepo.importWithCategories).mock.calls[0][0].map((r) => r.amount);
+
+  beforeEach(() => {
+    vi.mocked(transactionRepo.importWithCategories).mockImplementation(async (rows) => ({
+      imported: rows.length,
+      skipped: 0,
+      categorized: 0,
+      categoriesCreated: [],
+    }));
+  });
+
+  it("needs no question for a file with one plain style, and shows what it read", async () => {
+    const csv = ["Note;Amount", "Rent;1.250,00", "Laptop;2.480,50", "Tea;0,10", "Tea;0,20"];
+    vi.mocked(extractTextContent).mockResolvedValue(csv.join("\n"));
+
+    const validated = await callTool(validateCsvImportTool, plan("a/plain.csv"));
+    expect(validated.amounts).toEqual({
+      decimalSeparator: ",",
+      decidedBy: "file",
+      moneyOut: { rows: 4, total: 3730.8 },
+      moneyIn: { rows: 0, total: 0 },
+      largest: [
+        { row: 2, inFile: "2.480,50", amount: 2480.5, type: "expense" },
+        { row: 1, inFile: "1.250,00", amount: 1250, type: "expense" },
+        { row: 4, inFile: "0,20", amount: 0.2, type: "expense" },
+      ],
+    });
+
+    const imported = await callTool(importTransactionsCsvTool, plan("a/plain.csv"));
+    expect(imported.amounts).toEqual(validated.amounts);
+    expect(writtenAmounts()).toEqual([1250, 2480.5, 0.1, 0.2]);
+  });
+
+  it("stops on an unclear column, then reads it the way the owner says", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue("Note;Amount\nRent;1,250\nLaptop;2,480");
+
+    const unclear = await callTool(validateCsvImportTool, plan("a/unclear.csv"));
+    expect(unclear.error).toBe("amount_format_unclear");
+    expect(unclear.message).toEqual(expect.stringContaining("ASK the user"));
+    expect(unclear.examples).toEqual([
+      { row: 1, inFile: "1,250", ifDotIsDecimal: 1250, ifCommaIsDecimal: 1.25 },
+      { row: 2, inFile: "2,480", ifDotIsDecimal: 2480, ifCommaIsDecimal: 2.48 },
+    ]);
+    const refused = await callTool(importTransactionsCsvTool, plan("a/unclear.csv"));
+    expect(refused.error).toBe("amount_format_unclear");
+    expect(transactionRepo.importWithCategories).not.toHaveBeenCalled();
+
+    const answered = plan("a/unclear.csv", { decimalSeparator: "." });
+    const validated = await callTool(validateCsvImportTool, answered);
+    expect(validated.amounts).toMatchObject({ decidedBy: "owner", moneyOut: { total: 3730 } });
+    await callTool(importTransactionsCsvTool, answered);
+    expect(writtenAmounts()).toEqual([1250, 2480]);
+  });
+
+  // Otherwise the agent could answer for the owner before anyone was asked.
+  it("ignores a mark declared before the column was reported as unclear", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue("Note;Amount\nRent;1,250");
+    const eager = plan("a/eager.csv", { decimalSeparator: "," });
+    expect((await callTool(validateCsvImportTool, eager)).error).toBe("amount_format_unclear");
+  });
+
+  it("does not let a declared mark accept a row the file leaves unclear", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue("Note;Amount\nA;1.500\nB;12.50\nC;3.10");
+    const result = await callTool(
+      validateCsvImportTool,
+      plan("a/row.csv", { decimalSeparator: "." }),
+    );
+    expect(result.unparsableRows).toEqual([{ row: 1, reason: "amount_ambiguous" }]);
+    expect(result.hint).toEqual(expect.stringContaining("ask the user what each amount is"));
+  });
+
+  it("turns down a mark the file contradicts", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue("Note;Amount\nRent;1.250,00");
+    const result = await callTool(
+      validateCsvImportTool,
+      plan("a/contradicted.csv", { decimalSeparator: "." }),
+    );
+    expect(result.error).toBe("amount_format_contradicted");
+  });
+
+  it("treats a changed mark as a new plan", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue("Note;Amount\nRent;1,250");
+    await callTool(validateCsvImportTool, plan("a/changed.csv"));
+    await callTool(validateCsvImportTool, plan("a/changed.csv", { decimalSeparator: "." }));
+    const result = await callTool(
+      importTransactionsCsvTool,
+      plan("a/changed.csv", { decimalSeparator: "," }),
+    );
+    expect(result.error).toBe("validation_required");
+    expect(transactionRepo.importWithCategories).not.toHaveBeenCalled();
+  });
+
+  it("explains rows with more cells than the header", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue("Note,Amount\nRent,1,250.00\nTea,4.50");
+    const result = await callTool(validateCsvImportTool, plan("a/extra.csv"));
+    expect(result.unparsableRows).toEqual([{ row: 1, reason: "extra_columns" }]);
+    expect(result.hint).toEqual(expect.stringContaining("export the file again"));
+  });
+});
+
 describe("import_transactions_csv — duplicate honesty", () => {
   const basePlan = {
     fileKey: "uploads/tx.csv",

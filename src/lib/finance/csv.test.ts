@@ -191,6 +191,45 @@ describe("mapCsvToTransactions", () => {
   });
 });
 
+describe("mapCsvToTransactions — amounts", () => {
+  const OPTS = { mapping: { amount: "Amount", note: "Note" }, account: Account.CHECKING };
+
+  it("reads a semicolon export with thousands, and says how each amount was written", () => {
+    const csv = ["Note;Amount", "Rent;1.250,00", "Laptop;2.480,50", "Coffee;4,50"].join("\n");
+    const mapped = mapCsvToTransactions(csv, OPTS);
+    expect(mapped.rows.map((r) => r.amount)).toEqual([1250, 2480.5, 4.5]);
+    expect(mapped.sources[1]).toEqual({ row: 2, amountText: "2.480,50" });
+    expect(mapped.amountFormat).toMatchObject({ decimalSeparator: ",", decidedBy: "file" });
+  });
+
+  it("maps nothing when the column can be read two ways", () => {
+    const mapped = mapCsvToTransactions("Note;Amount\nRent;1,250\nLaptop;2,480", OPTS);
+    expect(mapped.amountFormat).toMatchObject({ ok: false, problem: "ambiguous" });
+    expect(mapped.rows).toEqual([]);
+  });
+
+  // Unquoted, 1,250.00 splits in two: the row was stored as 1.00.
+  it("refuses a row an unquoted amount pushed past the header", () => {
+    const csv = ["Note,Amount", "Rent,1,250.00", "Coffee,4.50"].join("\n");
+    const mapped = mapCsvToTransactions(csv, OPTS);
+    expect(mapped.rows.map((r) => r.amount)).toEqual([4.5]);
+    expect(mapped.unparsableRows).toEqual([{ row: 1, reason: "extra_columns" }]);
+  });
+
+  it("accepts a trailing delimiter the header doesn't have", () => {
+    const { rows, unparsableRows } = mapCsvToTransactions("Note;Amount\nRent;1250,00;\n", OPTS);
+    expect(rows.map((r) => r.amount)).toEqual([1250]);
+    expect(unparsableRows).toEqual([]);
+  });
+
+  it("keeps sources lined up with rows when others are refused", () => {
+    const csv = ["Note;Amount", "Bad;abc", ";5.00", "Good;1,250.00"].join("\n");
+    const { rows, sources } = mapCsvToTransactions(csv, OPTS);
+    expect(rows).toHaveLength(1);
+    expect(sources).toEqual([{ row: 3, amountText: "1,250.00" }]);
+  });
+});
+
 describe("dateFormatWithoutTime", () => {
   it("strips the time part and trailing separators", () => {
     expect(dateFormatWithoutTime("dd/MM/yyyy HH:mm:ss")).toBe("dd/MM/yyyy");

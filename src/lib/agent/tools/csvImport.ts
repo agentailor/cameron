@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { extractTextContent } from "@/lib/storage/content";
 import {
   inspectCsv,
+  dataRowNumber,
   mapCsvToTransactions,
   readCsvRows,
   validateMapping,
@@ -11,6 +12,7 @@ import {
   type ColumnMapping,
   type MappedCsv,
 } from "@/lib/finance/csv";
+import type { AmountFormat, DecimalSeparator } from "@/lib/finance/amount";
 import * as transactionRepo from "@/lib/repositories/transactionRepository";
 import { Account, TransactionType } from "@/types/finance";
 import { DEFAULT_CURRENCY } from "@/lib/config/catalog";
@@ -46,6 +48,7 @@ function importFingerprint(input: {
   account: string;
   currency?: string;
   dateFormat?: string;
+  decimalSeparator?: DecimalSeparator;
   typeDefault?: string;
   typeValues?: { expense: string[]; income: string[] };
 }): string {
@@ -56,6 +59,7 @@ function importFingerprint(input: {
     account: input.account,
     currency: input.currency ?? null,
     dateFormat: input.dateFormat ?? null,
+    decimalSeparator: input.decimalSeparator ?? null,
     typeDefault: input.typeDefault ?? null,
     typeValues: input.typeValues
       ? {
@@ -73,6 +77,53 @@ function importFingerprint(input: {
  */
 const validatedPlans = new Set<string>();
 
+/** How many of the largest rows a summary shows: a misread amount stands out there first. */
+const LARGEST_ROWS = 3;
+
+/**
+ * What the amounts came to, so a misread file is visible before it's approved. Summed in cents:
+ * the total must be the one `run_sql` gives afterwards.
+ */
+function summarizeAmounts(mapped: MappedCsv) {
+  const side = (type: TransactionType) => {
+    const amounts = mapped.rows.filter((r) => r.type === type).map((r) => r.amount);
+    const cents = amounts.reduce((sum, amount) => sum + Math.round(amount * 100), 0);
+    return { rows: amounts.length, total: cents / 100 };
+  };
+  const format = mapped.amountFormat;
+  return {
+    decimalSeparator: format.ok ? format.decimalSeparator : null,
+    decidedBy: format.ok ? format.decidedBy : null,
+    moneyOut: side(TransactionType.expense),
+    moneyIn: side(TransactionType.income),
+    largest: mapped.rows
+      .map((r, i) => ({
+        row: mapped.sources[i].row,
+        inFile: mapped.sources[i].amountText,
+        amount: r.amount,
+        type: r.type,
+      }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, LARGEST_ROWS),
+  };
+}
+
+/** What to do about refusals whose reason needs more than reading the row back. */
+function refusalNotes(mapped: MappedCsv): string {
+  const has = (reason: string) => mapped.unparsableRows.some((r) => r.reason === reason);
+  return [
+    has("amount_ambiguous")
+      ? " Rows refused as `amount_ambiguous` could be thousands or three decimals: ask the user " +
+        "what each amount is before logging it."
+      : "",
+    has("extra_columns")
+      ? " Rows refused as `extra_columns` have more cells than the header, usually because an " +
+        "amount like 1,250.00 isn't quoted in a comma-separated file. If there are many, ask the " +
+        "user to export the file again with quoted values or semicolons."
+      : "",
+  ].join("");
+}
+
 /** Shared shape returned by validation and by the real import, so the two cannot drift. */
 function summarize(mapped: MappedCsv, currency: string | undefined) {
   const total = mapped.rows.length + mapped.unparsableRows.length + mapped.badDateRows.length;
@@ -80,6 +131,7 @@ function summarize(mapped: MappedCsv, currency: string | undefined) {
     currency: currency ?? DEFAULT_CURRENCY,
     currencyWasDefaulted: currency === undefined,
     total,
+    amounts: summarizeAmounts(mapped),
     skippedUnparsable: mapped.unparsableRows.length,
     skippedBadDate: mapped.badDateRows.length,
     // A row silently dated midnight is indistinguishable from one the file timestamped at midnight.
@@ -235,7 +287,7 @@ export const readCsvRowsTool = tool(
 
 // The mapping the agent submits: our field <- the file's column header.
 const mappingSchema = z.object({
-  amount: z.string().describe("Header of the column holding the amount (positive number)"),
+  amount: z.string().describe("Header of the column holding the amount"),
   note: z.string().describe("Header of the column holding a short human-readable label"),
   type: z.string().optional().describe("Header of the expense/income column, if the file has one"),
   date: z.string().optional().describe("Header of the transaction date column"),
@@ -274,6 +326,14 @@ const importPlanSchema = {
         "A row whose value omits the time still imports (at 00:00:00) and is counted in " +
         "`datesWithoutTime`, so declare the format with the time when most rows carry one.",
     ),
+  decimalSeparator: z
+    .enum([".", ","])
+    .optional()
+    .describe(
+      "Leave this out: the decimal mark is worked out from the whole amount column. Pass it only " +
+        "after `validate_csv_import` returned `amount_format_unclear` and the user told you which " +
+        "reading is right. Never choose it yourself.",
+    ),
   typeDefault: z
     .enum(["expense", "income"])
     .optional()
@@ -297,9 +357,51 @@ type ImportPlanInput = {
   account: string;
   currency?: string;
   dateFormat?: string;
+  decimalSeparator?: DecimalSeparator;
   typeDefault?: string;
   typeValues?: { expense: string[]; income: string[] };
 };
+
+/**
+ * Columns already reported as unclear, as `fileKey` + header. A declared mark counts only for one
+ * of these, so the agent can't answer the question before the owner was asked it. In memory like
+ * `validatedPlans`: forgetting costs one more round.
+ */
+const reportedUnclear = new Set<string>();
+
+type UnclearAmounts = Extract<AmountFormat, { ok: false }>;
+
+function amountFormatError(format: UnclearAmounts) {
+  const examples = format.examples.map((e) => ({
+    row: dataRowNumber(e.index),
+    inFile: e.text,
+    ifDotIsDecimal: e.withDot,
+    ifCommaIsDecimal: e.withComma,
+  }));
+  if (format.problem === "contradicted") {
+    return {
+      error: "amount_format_contradicted",
+      message:
+        "The amounts in this file use the OTHER mark for decimals, as the examples show. Nothing " +
+        "was imported. Leave `decimalSeparator` out so it is read from the file, and validate again.",
+      examples,
+    };
+  }
+  return {
+    error: "amount_format_unclear",
+    message:
+      (format.problem === "ambiguous"
+        ? "Every amount with a separator in this file can be read two ways, about 1,000 times apart. "
+        : "Some amounts in this file use a dot for decimals and others a comma. ") +
+      "Nothing was imported. ASK the user which reading in `examples` is right, quoting the file's " +
+      'text and both values, then validate again with `decimalSeparator` ("." or ","). Do not pick ' +
+      "one yourself, not even from the currency or the language." +
+      (format.problem === "mixed"
+        ? " Rows that don't fit their answer will be refused by number."
+        : ""),
+    examples,
+  };
+}
 
 /**
  * Parse + validate a plan without touching the database. Returns either a structured error (the
@@ -325,14 +427,24 @@ async function parsePlan(
   }
 
   const mapping = input.mapping;
-  const mapped = mapCsvToTransactions(text, {
-    mapping,
-    account: input.account as Account,
-    currency: input.currency,
-    typeDefault: (input.typeDefault as TransactionType | undefined) ?? TransactionType.expense,
-    typeValues: input.typeValues,
-    dateFormat: input.dateFormat,
-  });
+  const map = (decimalSeparator?: DecimalSeparator) =>
+    mapCsvToTransactions(text, {
+      decimalSeparator,
+      mapping,
+      account: input.account as Account,
+      currency: input.currency,
+      typeDefault: (input.typeDefault as TransactionType | undefined) ?? TransactionType.expense,
+      typeValues: input.typeValues,
+      dateFormat: input.dateFormat,
+    });
+  const undeclared = map();
+  const amountColumn = `${input.fileKey}\n${mapping.amount}`;
+  const inFile = undeclared.amountFormat;
+  // A declared mark is used only to settle what the file couldn't, or to be told it's wrong.
+  const useDeclared = inFile.ok
+    ? inFile.decimalSeparator !== null && inFile.decimalSeparator !== input.decimalSeparator
+    : reportedUnclear.has(amountColumn);
+  const mapped = input.decimalSeparator && useDeclared ? map(input.decimalSeparator) : undeclared;
 
   // A mapped column that isn't a real header would be read as `undefined` for every row and
   // dropped silently (the v1 category bug). Reject up front so the agent can fix the mapping.
@@ -364,6 +476,11 @@ async function parsePlan(
     };
   }
 
+  if (!mapped.amountFormat.ok) {
+    if (mapped.amountFormat.problem !== "contradicted") reportedUnclear.add(amountColumn);
+    return { error: amountFormatError(mapped.amountFormat) };
+  }
+
   return { mapped };
 }
 
@@ -390,13 +507,13 @@ export const validateCsvImportTool = tool(
       ...(refused > 0
         ? {
             hint:
-              refused > mapped.rows.length
+              (refused > mapped.rows.length
                 ? "Most rows were refused — the mapping or dateFormat is probably wrong. Fix it " +
                   "and validate again. Nothing has been written."
                 : `${refused} row(s) were refused while ${mapped.rows.length} parsed cleanly. ` +
                   "Import the good rows, then read the refused ones with `read_csv_rows` and log " +
                   "them individually. Do NOT re-import the file to rescue them — that duplicates " +
-                  "everything that already imported.",
+                  "everything that already imported.") + refusalNotes(mapped),
           }
         : {}),
     });
@@ -411,7 +528,9 @@ export const validateCsvImportTool = tool(
       "them (including `dateFormat`), validate again. This writes nothing and needs no approval, " +
       "so prefer it over guessing: the sample rows from `inspect_csv` are 5 rows out of possibly " +
       "thousands, and a format that fits them can still fail most of the file. Refused rows are " +
-      "reported by ROW NUMBER — read them with `read_csv_rows`.",
+      "reported by ROW NUMBER — read them with `read_csv_rows`. `amounts` shows how the amounts were " +
+      "read: the totals in and out, and the largest rows as written in the file beside the value " +
+      "that would be stored.",
     schema: z.object(importPlanSchema),
   },
 );
@@ -469,7 +588,8 @@ export const importTransactionsCsvTool = tool(
             hint:
               `${refused} row(s) were refused. Read them with \`read_csv_rows\` (they are listed ` +
               "by row number) and log them individually with `log_expense`. Re-importing the file " +
-              "would duplicate the rows that just imported.",
+              "would duplicate the rows that just imported." +
+              refusalNotes(mapped),
           }
         : {}),
     });

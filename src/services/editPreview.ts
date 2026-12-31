@@ -1,6 +1,6 @@
 /**
  * Links a gated edit to the validation that previewed it, so the approval card can show what is
- * being approved: an edit's own arguments are only ids.
+ * being approved: an edit's own arguments are only ids, and an import's only column names.
  *
  * The match is on identical arguments, the same rule the server applies before it will write. So
  * a matched preview is exactly what the write does, or the write refuses as `stale`. No match
@@ -13,6 +13,7 @@ export const VALIDATOR_FOR: Record<string, string> = {
   delete_transaction: "validate_transaction_delete",
   create_task: "validate_task",
   update_task: "validate_task",
+  import_transactions_csv: "validate_csv_import",
 };
 
 const VALIDATORS = new Set(Object.values(VALIDATOR_FOR));

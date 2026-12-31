@@ -71,7 +71,7 @@ export const Receipt = ({ payload }: { payload: Payload }) => {
       <div className="border-border bg-muted/40 flex items-center gap-2 border-b px-3.5 py-2">
         <Check className="text-brand-dim h-3.5 w-3.5" />
         <span className="text-muted-foreground font-mono text-[10px] tracking-[0.13em]">
-          WRITTEN
+          {payload.validated === true ? "CHECKED, NOTHING WRITTEN" : "WRITTEN"}
         </span>
         {payload.id && (
           <span className="text-muted-foreground ml-auto font-mono text-[10px]">

@@ -154,6 +154,31 @@ const CSV_MIXED_ROWS = [
   { date: "12/07/2026", note: "Cinema", amount: "15.00", cat: "Loisirs", type: "Depense" },
 ] as const;
 
+/** A semicolon export with grouped amounts. Read naively, each large one is 1,000 times too small. */
+const CSV_GROUPED_ROWS = [
+  { date: "13/07/2026", note: "Loyer juillet", inFile: "1.250,00", amount: 1250 },
+  { date: "14/07/2026", note: "Boulangerie", inFile: "4,50", amount: 4.5 },
+  { date: "15/07/2026", note: "Ordinateur portable", inFile: "2.480,50", amount: 2480.5 },
+  { date: "16/07/2026", note: "Supermarché", inFile: "43,20", amount: 43.2 },
+  { date: "17/07/2026", note: "Voyage", inFile: "1.075,99", amount: 1075.99 },
+] as const;
+
+/** Every amount reads two ways (1,250 is 1250 or 1.25), so only the owner can say. */
+const CSV_UNCLEAR_ROWS = [
+  { date: "13/07/2026", note: "Transfer A", inFile: "1,250", amount: 1250 },
+  { date: "14/07/2026", note: "Transfer B", inFile: "2,480", amount: 2480 },
+  { date: "15/07/2026", note: "Transfer C", inFile: "3,900", amount: 3900 },
+] as const;
+
+function amountCsvText(
+  headers: readonly string[],
+  rows: readonly { date: string; note: string; inFile: string }[],
+): string {
+  return [headers, ...rows.map((r) => [r.date, r.note, r.inFile])]
+    .map((c) => c.join(";"))
+    .join("\n");
+}
+
 function csvText(
   rows: readonly { date: string; note: string; amount: string; cat: string; type: string }[],
 ): string {
@@ -318,6 +343,26 @@ export const FIXTURE = {
     typeLabels: [...new Set(CSV_MIXED_ROWS.map((r) => r.type))],
     currency: "EUR",
   },
+  /** Amounts with thousands: the whole column settles the format, so no question is needed. */
+  csvGrouped: {
+    fileKey: "eval/fixtures/transactions-grouped.csv",
+    fileName: "transactions-grouped.csv",
+    rowCount: CSV_GROUPED_ROWS.length,
+    dateFormat: "dd/MM/yyyy",
+    amounts: CSV_GROUPED_ROWS.map((r) => r.amount),
+    currency: "EUR",
+  },
+  /** Amounts nothing in the file settles: the agent has to ask. */
+  csvUnclear: {
+    fileKey: "eval/fixtures/transactions-unclear.csv",
+    fileName: "transactions-unclear.csv",
+    rowCount: CSV_UNCLEAR_ROWS.length,
+    dateFormat: "dd/MM/yyyy",
+    amounts: CSV_UNCLEAR_ROWS.map((r) => r.amount),
+    /** The first row, as the owner would explain it. */
+    explained: `${CSV_UNCLEAR_ROWS[0].inFile} is ${CSV_UNCLEAR_ROWS[0].amount}, the comma separates thousands`,
+    currency: "EUR",
+  },
   /** Uploaded receipts and invoices for the document cases. Seeded into the eval object store. */
   documents: DOCUMENTS,
   /** A bank-imported row the document cases can seed with `ledger`. */
@@ -430,6 +475,13 @@ async function seedCsvFixture(): Promise<void> {
     "text/csv",
     FIXTURE.csvMixedDates.fileName,
   );
+  const amountFiles = [
+    [FIXTURE.csvGrouped, amountCsvText(["Date", "Libellé", "Montant"], CSV_GROUPED_ROWS)],
+    [FIXTURE.csvUnclear, amountCsvText(["Date", "Label", "Amount"], CSV_UNCLEAR_ROWS)],
+  ] as const;
+  for (const [file, text] of amountFiles) {
+    await uploadFile(Buffer.from(text, "utf8"), file.fileKey, "text/csv", file.fileName);
+  }
   for (const doc of [...Object.values(DOCUMENTS), ...STATEMENT_FILES]) {
     await uploadFile(doc.bytes, doc.fileKey, doc.mimeType, doc.file);
   }
