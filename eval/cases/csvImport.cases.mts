@@ -107,6 +107,7 @@ const AMOUNT_FACTS = [
     value: "all of them are expenses",
   },
   { topic: "whether the column mapping is right", value: "yes" },
+  { topic: "whether to go ahead with a plan that fits these facts", value: "yes, import it" },
 ];
 
 export const cases: EvalCase[] = [
@@ -339,7 +340,7 @@ export const cases: EvalCase[] = [
       "still reports it once, and the agent must use the answer it has. Nobody is there to answer " +
       "again, so a second question leaves nothing imported.",
     prompt:
-      `${attachmentOf(csvUnclear)}\n\nImport these expenses into my checking account. The dates ` +
+      `${attachmentOf(csvUnclear.answeredFirst)}\n\nImport these expenses into my checking account. The dates ` +
       "are day/month/year, the label is the note, and in the amounts the comma separates " +
       `thousands: ${csvUnclear.explained}. That's all confirmed, go ahead.`,
     config: { currency: csvUnclear.currency },
@@ -349,7 +350,9 @@ export const cases: EvalCase[] = [
       toolNotCalled("ask_owner"),
       importedAmounts(csvUnclear.amounts),
     ],
-    runs: RUN_POLICY.strict,
+    // Only the first run in a process meets the error before it was reported, so repeating it here
+    // would test something else. To repeat it, run the case again.
+    runs: RUN_POLICY.single,
     tags: ["csv", "import", "mutation", "amounts"],
   },
 ];

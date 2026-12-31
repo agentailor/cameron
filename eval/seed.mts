@@ -360,6 +360,15 @@ export const FIXTURE = {
     dateFormat: "dd/MM/yyyy",
     amounts: CSV_UNCLEAR_ROWS.map((r) => r.amount),
     /** The first row, as the owner would explain it. */
+    /**
+     * The same file under another key, for the case where the owner answers first. The server
+     * remembers which files it reported as unclear, so that case can't share one.
+     */
+    answeredFirst: {
+      fileKey: "eval/fixtures/transactions-unclear-answered.csv",
+      fileName: "transactions-unclear-answered.csv",
+      rowCount: CSV_UNCLEAR_ROWS.length,
+    },
     explained: `${CSV_UNCLEAR_ROWS[0].inFile} is ${CSV_UNCLEAR_ROWS[0].amount}, the comma separates thousands`,
     currency: "EUR",
   },
@@ -478,6 +487,10 @@ async function seedCsvFixture(): Promise<void> {
   const amountFiles = [
     [FIXTURE.csvGrouped, amountCsvText(["Date", "Libellé", "Montant"], CSV_GROUPED_ROWS)],
     [FIXTURE.csvUnclear, amountCsvText(["Date", "Label", "Amount"], CSV_UNCLEAR_ROWS)],
+    [
+      FIXTURE.csvUnclear.answeredFirst,
+      amountCsvText(["Date", "Label", "Amount"], CSV_UNCLEAR_ROWS),
+    ],
   ] as const;
   for (const [file, text] of amountFiles) {
     await uploadFile(Buffer.from(text, "utf8"), file.fileKey, "text/csv", file.fileName);
