@@ -372,6 +372,15 @@ export const FIXTURE = {
     dateFormat: "dd/MM/yyyy",
     amounts: CSV_UNCLEAR_ROWS.map((r) => r.amount),
     /** The first row, as the owner would explain it. */
+    /**
+     * The same file under another key, for the case where the owner answers first. The server
+     * remembers which files it reported as unclear, so that case can't share one.
+     */
+    answeredFirst: {
+      fileKey: "eval/fixtures/transactions-unclear-answered.csv",
+      fileName: "transactions-unclear-answered.csv",
+      rowCount: CSV_UNCLEAR_ROWS.length,
+    },
     explained: `${CSV_UNCLEAR_ROWS[0].inFile} is ${CSV_UNCLEAR_ROWS[0].amount}, the comma separates thousands`,
     currency: "EUR",
   },
@@ -382,6 +391,12 @@ export const FIXTURE = {
     rowCount: CSV_SIGNED_ROWS.length,
     dateFormat: "dd/MM/yyyy",
     totals: { expense: signedTotal("expense"), income: signedTotal("income") },
+    /** As with `csvUnclear`: the owner answers first, so the server must not know the file. */
+    answeredFirst: {
+      fileKey: "eval/fixtures/transactions-signed-answered.csv",
+      fileName: "transactions-signed-answered.csv",
+      rowCount: CSV_SIGNED_ROWS.length,
+    },
     currency: "EUR",
   },
   /** Uploaded receipts and invoices for the document cases. Seeded into the eval object store. */
@@ -499,7 +514,12 @@ async function seedCsvFixture(): Promise<void> {
   const amountFiles = [
     [FIXTURE.csvGrouped, amountCsvText(["Date", "Libellé", "Montant"], CSV_GROUPED_ROWS)],
     [FIXTURE.csvUnclear, amountCsvText(["Date", "Label", "Amount"], CSV_UNCLEAR_ROWS)],
+    [
+      FIXTURE.csvUnclear.answeredFirst,
+      amountCsvText(["Date", "Label", "Amount"], CSV_UNCLEAR_ROWS),
+    ],
     [FIXTURE.csvSigned, amountCsvText(["Date", "Label", "Amount"], CSV_SIGNED_ROWS)],
+    [FIXTURE.csvSigned.answeredFirst, amountCsvText(["Date", "Label", "Amount"], CSV_SIGNED_ROWS)],
   ] as const;
   for (const [file, text] of amountFiles) {
     await uploadFile(Buffer.from(text, "utf8"), file.fileKey, "text/csv", file.fileName);
