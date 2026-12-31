@@ -170,6 +170,18 @@ const CSV_UNCLEAR_ROWS = [
   { date: "15/07/2026", note: "Transfer C", inFile: "3,900", amount: 3900 },
 ] as const;
 
+/** One signed column and no type column: only the owner knows what a minus means. */
+const CSV_SIGNED_ROWS = [
+  { date: "13/07/2026", note: "Coffee", inFile: "-4.50", amount: 4.5, type: "expense" },
+  { date: "14/07/2026", note: "Transfer A", inFile: "1,850.00", amount: 1850, type: "income" },
+  { date: "15/07/2026", note: "Groceries", inFile: "-43.20", amount: 43.2, type: "expense" },
+  { date: "16/07/2026", note: "Transfer B", inFile: "-1,200.00", amount: 1200, type: "expense" },
+  { date: "17/07/2026", note: "Shop", inFile: "29.99", amount: 29.99, type: "income" },
+] as const;
+
+const signedTotal = (type: "expense" | "income") =>
+  CSV_SIGNED_ROWS.filter((r) => r.type === type).reduce((n, r) => n + r.amount * 100, 0) / 100;
+
 function amountCsvText(
   headers: readonly string[],
   rows: readonly { date: string; note: string; inFile: string }[],
@@ -363,6 +375,15 @@ export const FIXTURE = {
     explained: `${CSV_UNCLEAR_ROWS[0].inFile} is ${CSV_UNCLEAR_ROWS[0].amount}, the comma separates thousands`,
     currency: "EUR",
   },
+  /** Spending and income told apart only by the sign. */
+  csvSigned: {
+    fileKey: "eval/fixtures/transactions-signed.csv",
+    fileName: "transactions-signed.csv",
+    rowCount: CSV_SIGNED_ROWS.length,
+    dateFormat: "dd/MM/yyyy",
+    totals: { expense: signedTotal("expense"), income: signedTotal("income") },
+    currency: "EUR",
+  },
   /** Uploaded receipts and invoices for the document cases. Seeded into the eval object store. */
   documents: DOCUMENTS,
   /** A bank-imported row the document cases can seed with `ledger`. */
@@ -478,6 +499,7 @@ async function seedCsvFixture(): Promise<void> {
   const amountFiles = [
     [FIXTURE.csvGrouped, amountCsvText(["Date", "Libellé", "Montant"], CSV_GROUPED_ROWS)],
     [FIXTURE.csvUnclear, amountCsvText(["Date", "Label", "Amount"], CSV_UNCLEAR_ROWS)],
+    [FIXTURE.csvSigned, amountCsvText(["Date", "Label", "Amount"], CSV_SIGNED_ROWS)],
   ] as const;
   for (const [file, text] of amountFiles) {
     await uploadFile(Buffer.from(text, "utf8"), file.fileKey, "text/csv", file.fileName);

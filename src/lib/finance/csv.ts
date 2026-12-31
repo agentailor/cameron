@@ -10,6 +10,7 @@ import {
   type AmountRefusal,
   type DecimalSeparator,
 } from "./amount";
+import { decideDirections, type AmountSign, type DirectionRefusal } from "./direction";
 
 /**
  * CSV import internals. Kept separate from the agent tools so the parsing/normalization logic
@@ -26,10 +27,7 @@ export interface ColumnMapping {
   amount: string;
   /** Column holding the human-readable note/label. Required. */
   note: string;
-  /**
-   * Column indicating expense vs income. Optional: if omitted, `typeDefault` is used for all
-   * rows (some exports split amount sign instead of a type column — refine later).
-   */
+  /** Column indicating expense vs income. Without it the amount's sign decides (./direction). */
   type?: string;
   /** Column holding the transaction date. Optional; rows with no date column default to now(). */
   date?: string;
@@ -47,7 +45,7 @@ export interface ImportOptions {
   mapping: ColumnMapping;
   account: Account;
   currency?: string;
-  /** Used when the `type` column is absent or a row's value is unrecognized. */
+  /** Direction of every row when the file has no `type` column and its amounts share one sign. */
   typeDefault?: TransactionType;
   /** How the `type` column's raw values map to our enum (case-insensitive). */
   typeValues?: { expense: string[]; income: string[] };
@@ -57,6 +55,8 @@ export interface ImportOptions {
    * we can't tell "05/07" (5 Jul) from "05/07" (May 7). Rows whose date doesn't match are reported.
    */
   dateFormat?: string;
+  /** What a minus means, for a file with no type column. The owner's answer. */
+  amountSign?: AmountSign;
   /** The owner's answer, only for a file whose amounts don't settle it (see ./amount). */
   decimalSeparator?: DecimalSeparator;
   source?: string; // provenance tag; defaults to "csv"
@@ -87,7 +87,7 @@ export interface UnparsableRow {
   /** Row number under {@link dataRowNumber}. */
   row: number;
   /** Which requirement failed, so the agent can tell a junk row from a mapping mistake. */
-  reason: AmountRefusal | "note_missing" | "extra_columns";
+  reason: AmountRefusal | DirectionRefusal | "note_missing" | "extra_columns";
 }
 
 export interface CsvPreview {
@@ -171,21 +171,6 @@ function hasExtraCells(record: Record<string, unknown>): boolean {
   return Array.isArray(extra) && extra.some((cell) => String(cell).trim() !== "");
 }
 
-function resolveType(raw: string | undefined, opts: ImportOptions): TransactionType {
-  const fallback = opts.typeDefault ?? TransactionType.expense;
-  if (!raw) return fallback;
-  const v = raw.trim().toLowerCase();
-  const income = (opts.typeValues?.income ?? ["income", "credit", "in"]).map((s) =>
-    s.toLowerCase(),
-  );
-  const expense = (opts.typeValues?.expense ?? ["expense", "debit", "out"]).map((s) =>
-    s.toLowerCase(),
-  );
-  if (income.includes(v)) return TransactionType.income;
-  if (expense.includes(v)) return TransactionType.expense;
-  return fallback;
-}
-
 const DATE_MISSING = Symbol("date-missing");
 const DATE_INVALID = Symbol("date-invalid");
 
@@ -259,6 +244,12 @@ export interface MappedCsv {
   sources: { row: number; amountText: string }[];
   /** How the amount column was read. Not `ok`: nothing was mapped, the owner has to say. */
   amountFormat: AmountFormat;
+  /** Where each row's direction came from. Not `ok`: nothing was mapped, the owner has to say. */
+  direction:
+    | { ok: true; from: "type_column" | "amount_sign" | "default" }
+    | { ok: false; examples: { row: number; amountText: string; note: string }[] };
+  /** Distinct type values in neither list, as the file writes them. */
+  unrecognizedTypes: string[];
   /** Rows refused because of their amount, an empty note, or cells that don't line up. */
   unparsableRows: UnparsableRow[];
   /** Rows refused because the date didn't match the declared format (even date-only). */
@@ -289,19 +280,62 @@ export function mapCsvToTransactions(csvText: string, opts: ImportOptions): Mapp
     records.map((rec) => (hasExtraCells(rec) ? undefined : rec[mapping.amount])),
     opts.decimalSeparator,
   );
-  if (!amountFormat.ok) {
-    return { rows, sources, amountFormat, unparsableRows, badDateRows, datesWithoutTime, headers };
+  const mapped: MappedCsv = {
+    rows,
+    sources,
+    amountFormat,
+    direction: { ok: true, from: "default" },
+    unrecognizedTypes: [],
+    unparsableRows,
+    badDateRows,
+    datesWithoutTime: 0,
+    headers,
+  };
+  if (!amountFormat.ok) return mapped;
+
+  const reads = records.map((rec) =>
+    hasExtraCells(rec)
+      ? { refused: "extra_columns" as const }
+      : readAmount(rec[mapping.amount], amountFormat),
+  );
+  // From every readable amount: a refund on a row with a bad date still shows what a minus means.
+  const readable = reads.flatMap((read, i) => ("refused" in read ? [] : [{ ...read, i }]));
+  const typeText = (i: number) => (mapping.type ? (records[i][mapping.type] ?? "").trim() : "");
+  const directions = decideDirections(
+    readable.map(({ amount, mark, i }) => ({ amount, mark, typeText: typeText(i) })),
+    {
+      hasTypeColumn: Boolean(mapping.type),
+      typeValues: opts.typeValues,
+      typeDefault: opts.typeDefault,
+      amountSign: opts.amountSign,
+    },
+  );
+  if (!directions.ok) {
+    const examples = directions.examples.map((index) => {
+      const { i } = readable[index];
+      const rec = records[i];
+      return {
+        row: dataRowNumber(i),
+        amountText: rec[mapping.amount].trim(),
+        note: rec[mapping.note]?.trim() ?? "",
+      };
+    });
+    return { ...mapped, direction: { ok: false, examples } };
   }
+  const directionOf = new Map(readable.map(({ i }, index) => [i, directions.rows[index]]));
+  const unrecognizedTypes = new Set<string>();
 
   records.forEach((rec, i) => {
     const refuse = (reason: UnparsableRow["reason"]) =>
       unparsableRows.push({ row: dataRowNumber(i), reason });
-    if (hasExtraCells(rec)) return refuse("extra_columns");
-    const read = readAmount(rec[mapping.amount], amountFormat);
+    const read = reads[i];
     if ("refused" in read) return refuse(read.refused);
     const note = mapping.note ? rec[mapping.note]?.trim() : "";
     if (!note) return refuse("note_missing");
     const { amount } = read;
+    const type = directionOf.get(i)!;
+    if (type === "type_unrecognized") unrecognizedTypes.add(typeText(i));
+    if (type === "type_unrecognized" || type === "sign_contradicts_type") return refuse(type);
 
     const rawDate = mapping.date ? rec[mapping.date] : undefined;
     const parsed = parseDate(rawDate, opts.dateFormat);
@@ -322,7 +356,7 @@ export function mapCsvToTransactions(csvText: string, opts: ImportOptions): Mapp
     rows.push({
       occurredAt,
       amount,
-      type: resolveType(mapping.type ? rec[mapping.type] : undefined, opts),
+      type,
       note,
       currency: opts.currency ?? DEFAULT_CURRENCY,
       description: mapping.description ? (rec[mapping.description] ?? null) : null,
@@ -334,7 +368,12 @@ export function mapCsvToTransactions(csvText: string, opts: ImportOptions): Mapp
     });
   });
 
-  return { rows, sources, amountFormat, unparsableRows, badDateRows, datesWithoutTime, headers };
+  return {
+    ...mapped,
+    direction: { ok: true, from: directions.from },
+    unrecognizedTypes: [...unrecognizedTypes],
+    datesWithoutTime,
+  };
 }
 
 /**

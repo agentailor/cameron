@@ -203,6 +203,19 @@ export async function importedAmounts(): Promise<number[]> {
   });
 }
 
+/** Imported money out and in. Signs that were ignored put it all on one side. */
+export async function importedTotals(): Promise<{ expense: number; income: number }> {
+  assertEvalDatabase();
+  return withClient(async (c) => {
+    const { rows } = await c.query<{ expense: string; income: string }>(
+      `SELECT COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0) AS expense,
+              COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0) AS income
+       FROM transaction WHERE source = 'csv'`,
+    );
+    return { expense: Number(rows[0].expense), income: Number(rows[0].income) };
+  });
+}
+
 /** Every row carrying this exact note — the correction cases address seeded rows by note. */
 export async function transactionsWithNote(
   note: string,

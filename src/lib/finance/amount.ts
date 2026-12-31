@@ -18,9 +18,12 @@ export type AmountRefusal =
   /** Past what the ledger can store. */
   | "amount_too_large";
 
-/** An amount split from its sign and currency. `body` is digits with their separators. */
+/** What an amount says about its direction. Parentheses count as "-". */
+export type AmountMark = "-" | "+" | "CR" | "DR";
+
+/** An amount split from its mark and currency. `body` is digits with their separators. */
 interface AmountToken {
-  negative: boolean;
+  mark: AmountMark | null;
   body: string;
 }
 
@@ -57,7 +60,8 @@ function tokenize(raw: string): AmountToken | null {
   const match = /^(\D*)(\d[\d.,' ]*)(\D*)$/u.exec(text);
   if (!match) return null;
   let [, before, body] = match;
-  const after = match[3];
+  const creditOrDebit = /(?:^|\s)(CR|DR)\.?$/i.exec(match[3]);
+  const after = creditOrDebit ? match[3].slice(0, creditOrDebit.index) : match[3];
   body = body.trim();
 
   // A mark just before the first digit is a decimal (".50"), or the end of "Rs." / "Fr.".
@@ -75,9 +79,10 @@ function tokenize(raw: string): AmountToken | null {
   const tail = splitSign(after);
   if (!head || !tail || !isCurrency(head.rest) || !isCurrency(tail.rest)) return null;
   const signs = [head.sign, tail.sign].filter(Boolean);
-  if (signs.length + (inParentheses ? 1 : 0) > 1) return null;
+  const marks = [...signs, inParentheses && "-", creditOrDebit?.[1].toUpperCase()].filter(Boolean);
+  if (marks.length > 1) return null;
 
-  return { negative: Boolean(inParentheses) || signs[0] === "-", body };
+  return { mark: (marks[0] as AmountMark | undefined) ?? null, body };
 }
 
 /** Digits alone, or grouped by one character: in threes, or the Indian way (1,23,456). */
@@ -205,11 +210,11 @@ export function detectAmountFormat(
 /** numeric(14,2) holds less than this. */
 const TOO_LARGE = 1e12;
 
-/** Reads one value under the column's format. The amount is positive; `negative` is its sign. */
+/** Reads one value under the column's format. The amount is positive; `mark` is its sign. */
 export function readAmount(
   raw: string | undefined,
   format: Extract<AmountFormat, { ok: true }>,
-): { amount: number; negative: boolean } | { refused: AmountRefusal } {
+): { amount: number; mark: AmountMark | null } | { refused: AmountRefusal } {
   const token = raw ? tokenize(raw) : null;
   if (!token) return { refused: "amount_unparseable" };
   const reading = readAs(token.body, format.decimalSeparator ?? ".");
@@ -227,5 +232,5 @@ export function readAmount(
   if (/[1-9]/.test(reading.fraction.slice(2))) return { refused: "amount_too_precise" };
   const amount = toNumber(reading);
   if (amount >= TOO_LARGE) return { refused: "amount_too_large" };
-  return { amount, negative: token.negative };
+  return { amount, mark: token.mark };
 }

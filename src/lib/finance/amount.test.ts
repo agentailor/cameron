@@ -51,17 +51,21 @@ describe("one value beside plain amounts in the same style", () => {
   });
 
   it.each([
-    ["-12.50", true],
-    ["\u221212.50", true],
-    ["12.50-", true],
-    ["(12.50)", true],
-    ["-€12.50", true],
-    ["€ -12.50", true],
-    ["+12.50", false],
-    ["12.50", false],
-  ])("reads %j as 12.50 and keeps its sign", (value, negative) => {
+    ["-12.50", "-"],
+    ["\u221212.50", "-"],
+    ["12.50-", "-"],
+    ["(12.50)", "-"],
+    ["-€12.50", "-"],
+    ["€ -12.50", "-"],
+    ["+12.50", "+"],
+    ["12.50", null],
+    ["12.50 CR", "CR"],
+    ["€12.50 dr", "DR"],
+    ["12.50 EUR CR", "CR"],
+    ["12.50CR", "CR"],
+  ])("reads %j as 12.50 and keeps its mark", (value, mark) => {
     const format = detectAmountFormat([value]);
-    expect(format.ok && readAmount(value, format)).toEqual({ amount: 12.5, negative });
+    expect(format.ok && readAmount(value, format)).toEqual({ amount: 12.5, mark });
   });
 
   it.each([
@@ -77,7 +81,8 @@ describe("one value beside plain amounts in the same style", () => {
     ["N/A 3", "amount_unparseable"],
     ["5%", "amount_unparseable"],
     ["12.50 (was 20.00)", "amount_unparseable"],
-    ["12.50 CR", "amount_unparseable"],
+    ["-12.50 CR", "amount_unparseable"],
+    ["12.50 CREDIT", "amount_unparseable"],
     ["1.234,567.89", "amount_unparseable"],
     ["12,34", "amount_unparseable"],
     ["12.345", "amount_ambiguous"],

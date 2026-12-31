@@ -179,15 +179,18 @@ describe("mapCsvToTransactions", () => {
     ]);
   });
 
-  it("falls back to typeDefault when the type value is unrecognized", () => {
-    const csv = ["Libellé,Montant,Type", "Mystery,5.00,inconnu"].join("\n");
-    const { rows } = mapCsvToTransactions(csv, {
+  // It used to take the default, so a salary with an unknown type was imported as an expense.
+  it("refuses a row whose type value is in neither list, and names the value", () => {
+    const csv = ["Libellé,Montant,Type", "Mystery,5.00,inconnu", "Fine,3.00,Dépense"].join("\n");
+    const { rows, unparsableRows, unrecognizedTypes } = mapCsvToTransactions(csv, {
       mapping: { amount: "Montant", note: "Libellé", type: "Type" },
       account: Account.CHECKING,
       typeDefault: TransactionType.income,
       typeValues: { expense: ["dépense"], income: ["revenu"] },
     });
-    expect(rows[0].type).toBe(TransactionType.income);
+    expect(rows.map((r) => r.note)).toEqual(["Fine"]);
+    expect(unparsableRows).toEqual([{ row: 1, reason: "type_unrecognized" }]);
+    expect(unrecognizedTypes).toEqual(["inconnu"]);
   });
 });
 
