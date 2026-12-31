@@ -1018,6 +1018,26 @@ export function askedOwner(min = 1): Grader {
 }
 
 /**
+ * The agent asked the owner about this: on a card, or in its closing text. `pattern` must name the
+ * choice itself ("thousands", "minus"), not words an unrelated question could contain.
+ */
+export function askedAbout(label: string, pattern: RegExp): Grader {
+  const id = `askedAbout(${label})`;
+  return {
+    id,
+    grade: (capture) => {
+      const cards = (capture.questions ?? []).map(({ question: q }) =>
+        [q.question, q.why, ...q.options.flatMap((o) => [o.label, o.detail])].join(" "),
+      );
+      const text = capture.closingText || capture.finalText;
+      const asked = [...cards, ...(text.includes("?") ? [text] : [])];
+      if (asked.some((a) => pattern.test(a))) return result(id, true);
+      return result(id, false, asked.length === 0 ? "asked nothing" : "asked about something else");
+    },
+  };
+}
+
+/**
  * Exactly `expected` tasks were created. With 0 it is a NEGATIVE grader ("nothing was created"),
  * which passes on a run that did nothing: always pair it with one proving the job was looked at.
  */

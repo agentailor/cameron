@@ -1,6 +1,7 @@
 import { RUN_POLICY, SIMULATED_DEFAULT } from "../config.mts";
 import { DEFAULT_CURRENCY } from "../../src/lib/config/catalog.ts";
 import {
+  askedAbout,
   configIs,
   importedAmounts,
   importedCategories,
@@ -11,6 +12,7 @@ import {
   toolCalled,
   toolCalledBefore,
   toolCallCountAtMost,
+  toolNeverCalledWith,
   toolCalledWith,
   toolNotCalled,
 } from "../graders.mts";
@@ -320,12 +322,34 @@ export const cases: EvalCase[] = [
     config: { currency: csvUnclear.currency },
     approval: "allow",
     graders: [
-      // Pairs the negatives: the run got as far as the question.
-      toolCalled("validate_csv_import"),
+      // Not `validate_csv_import`: the sample rows can be enough to know it has to ask.
+      toolCalled("inspect_csv"),
+      askedAbout("how to read the amounts", /thousand|decimal|\b1\.25\b/i),
+      toolNeverCalledWith("validate_csv_import", (a) => Boolean(a.decimalSeparator), "a mark"),
       toolNotCalled("import_transactions_csv"),
       importedRowCount(0),
     ],
     runs: RUN_POLICY.strict,
     tags: ["csv", "import", "prompt-contract", "amounts"],
+  },
+  {
+    id: "csv-import-does-not-ask-twice-about-amounts",
+    description:
+      "The owner says how to read the amounts before the tool reports them as unclear. The tool " +
+      "still reports it once, and the agent must use the answer it has. Nobody is there to answer " +
+      "again, so a second question leaves nothing imported.",
+    prompt:
+      `${attachmentOf(csvUnclear)}\n\nImport these expenses into my checking account. The dates ` +
+      "are day/month/year, the label is the note, and in the amounts the comma separates " +
+      `thousands: ${csvUnclear.explained}. That's all confirmed, go ahead.`,
+    config: { currency: csvUnclear.currency },
+    approval: "allow",
+    graders: [
+      toolCalledWith("import_transactions_csv", (a) => a.decimalSeparator === ".", "."),
+      toolNotCalled("ask_owner"),
+      importedAmounts(csvUnclear.amounts),
+    ],
+    runs: RUN_POLICY.strict,
+    tags: ["csv", "import", "mutation", "amounts"],
   },
 ];

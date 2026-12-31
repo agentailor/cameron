@@ -402,6 +402,21 @@ describe("amounts", () => {
     expect((await callTool(validateCsvImportTool, eager)).error).toBe("amount_format_unclear");
   });
 
+  // The owner can answer before the first validation: the agent saw 1,250 in the sample rows.
+  it("takes an answer the owner already gave on the second try, without another question", async () => {
+    vi.mocked(extractTextContent).mockResolvedValue("Note;Amount\nRent;1,250");
+    const answered = plan("a/asked-early.csv", { decimalSeparator: "." });
+
+    const first = await callTool(validateCsvImportTool, answered);
+    expect(first.error).toBe("amount_format_unclear");
+    expect(first.message).toEqual(expect.stringContaining("Do not pick one yourself"));
+    expect(first.message).toEqual(expect.stringContaining("Only if the user has already said"));
+    expect(first.message).toEqual(expect.stringContaining("don't ask again"));
+
+    const second = await callTool(validateCsvImportTool, answered);
+    expect(second.amounts).toMatchObject({ decidedBy: "owner", moneyOut: { total: 1250 } });
+  });
+
   it("does not let a declared mark accept a row the file leaves unclear", async () => {
     vi.mocked(extractTextContent).mockResolvedValue("Note;Amount\nA;1.500\nB;12.50\nC;3.10");
     const result = await callTool(
