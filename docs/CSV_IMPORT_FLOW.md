@@ -2,7 +2,7 @@
 
 Importing a bank or budgeting-app export is the one bulk write Cameron does, and the only
 capability whose failure is **silent**: a wrong date format parses cleanly and books hundreds of
-transactions on dates the file never said.
+transactions on dates the file never said, and a wrong decimal mark stores 1,250.00 as 1.25.
 
 So the flow is built around two rules:
 
@@ -41,7 +41,7 @@ All four live in `src/lib/agent/tools/csvImport.ts`; the parsing internals are i
 
 `import_transactions_csv` returns `validation_required` unless `validate_csv_import` has already run
 with the same plan. The plan is fingerprinted over
-`(fileKey, mapping, account, currency, dateFormat, typeDefault, typeValues)` — so changing _only_
+`(fileKey, mapping, account, currency, dateFormat, decimalSeparator, typeDefault, typeValues)` — so changing _only_
 the date format is a new plan and must be validated again. The gate checks state the server
 recorded, never an argument the model asserts.
 
@@ -61,7 +61,8 @@ import actually does.
 **Read the refused rows and log them individually. Never re-import the file.**
 
 Refused rows are reported by number in `badDateRows` (date did not match) and `unparsableRows`
-(no parseable amount, or an empty note — each with a `reason`). Row numbers are **1-based over data
+(an amount that can't be read safely, an empty note, or cells that don't line up with the header,
+each with a `reason`). Row numbers are **1-based over data
 rows, header excluded** — one convention, produced by `dataRowNumber()` and read back by
 `read_csv_rows`, which echoes each number beside its content so a mismatch is self-evident.
 
@@ -86,6 +87,41 @@ The two need opposite responses, and validation's `hint` says which:
   individually.
 - **Most rows refused** — the mapping or `dateFormat` is wrong. Fix it and validate again; nothing
   has been written, so this costs nothing.
+
+## Amounts
+
+Banks write the same amount as `1,250.00`, `1.250,00`, `1 250,00` or `1'250.00`, and `1,250` alone
+is 1250 in one file and 1.25 in another. So one value never decides: `src/lib/finance/amount.ts`
+reads the **whole column** first.
+
+- **The file settles it.** `4,50` or `1.250,00` anywhere proves the comma is the decimal mark, and
+  every other value is read that way. This is the usual case, and nothing is asked.
+- **It can't be settled.** If every value with a separator reads two ways, or some values only work
+  with a dot and others only with a comma, both tools return `amount_format_unclear` with examples
+  and both readings, and nothing is imported. The agent asks the owner, then passes the answer as
+  `decimalSeparator`.
+- **`decimalSeparator` is only an answer to that question.** The server uses it for a column it has
+  already reported as unclear, and ignores it before, so the agent can't decide for the owner. An
+  owner who answered before that isn't asked again: the error says to validate again with their answer. A
+  mark the file contradicts is refused (`amount_format_contradicted`).
+
+A value that doesn't fit is refused by row number, never rounded or cleaned up:
+
+| `reason`             | Example                                                   | Why                                                                               |
+| -------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `amount_unparseable` | `Ref 12345`, `2026-07-05`, `1.2E+05`, `12.50 (was 20.00)` | Not one amount with an optional sign and currency                                 |
+| `amount_ambiguous`   | `1,234` beside `12,50`                                    | Three decimals or thousands? The column's mark doesn't prove it                   |
+| `amount_too_precise` | `0.00012345`                                              | The ledger keeps two decimals, and rounding would change the amount               |
+| `amount_too_large`   | `1000000000000.00`                                        | More than the ledger can hold                                                     |
+| `extra_columns`      | unquoted `Rent,1,250.00` in a comma file                  | The amount split in two and moved every cell after it. Empty extra cells are fine |
+
+Ambiguity is checked before precision on purpose. Otherwise `1,234` would become 1234 only because
+1.234 can't be stored, which is a guess.
+
+**The owner sees what was read.** Validation and the import both return `amounts`: rows and total
+for money out and in, and the three largest rows as the file writes them beside the value to store.
+The approval card shows it (`CsvAmounts.tsx`), taken from the matching validation (`editPreview.ts`).
+A misread amount shows there first.
 
 ## Dates
 
@@ -131,6 +167,7 @@ nobody chose is visible rather than implied.
 
 ## Where things live
 
+- `src/lib/finance/amount.ts` — the amount formats: which decimal mark, and what is refused
 - `src/lib/finance/csv.ts` — parsing, mapping, `dataRowNumber()`, `readCsvRows()`
 - `src/lib/agent/tools/csvImport.ts` — the four tools, the plan fingerprint, the summary shape
 - `src/lib/repositories/transactionRepository.ts` — `importWithCategories()`, the atomic bulk insert

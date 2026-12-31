@@ -45,6 +45,16 @@ describe("linkPreviews", () => {
     expect(u.preview).toMatchObject({ changed: ["currency"] });
   });
 
+  it("gives a CSV import the validation of the same plan, and none once the mark changes", () => {
+    const plan = { fileKey: "f.csv", mapping: { amount: "Montant", note: "Libellé" } };
+    const v = activity("validate_csv_import", plan, validated({ wouldImport: 3 }));
+    const same = activity("import_transactions_csv", plan);
+    const other = activity("import_transactions_csv", { ...plan, decimalSeparator: "," });
+    linkPreviews([v, same, other]);
+    expect(same.preview).toMatchObject({ wouldImport: 3 });
+    expect(other.preview).toBeNull();
+  });
+
   it("does not match a different plan", () => {
     const v = activity("validate_transaction_delete", { ids: ["a"] }, validated());
     const d = activity("delete_transaction", { ids: ["a", "b"] });

@@ -3,12 +3,17 @@ import { parse as parseDateFns, isValid } from "date-fns";
 import { Account, TransactionType } from "@/types/finance";
 import type { ImportRow } from "@/lib/repositories/transactionTypes";
 import { DEFAULT_CURRENCY } from "@/lib/config/catalog";
+import {
+  detectAmountFormat,
+  readAmount,
+  type AmountFormat,
+  type AmountRefusal,
+  type DecimalSeparator,
+} from "./amount";
 
 /**
  * CSV import internals. Kept separate from the agent tools so the parsing/normalization logic
- * can be iterated on independently. This is a THIN, un-hardened v1 loader — number/locale
- * parsing, per-row error reporting, and streaming for very large files are intentionally
- * minimal and will be refined once there is a real localized sample to test against.
+ * can be iterated on independently. Amounts are read by ./amount.
  *
  * NOTE: source-agnostic. This treats the input as a generic localized CSV / bank export. No
  * assumptions are baked in about any specific product's column names — the caller (the agent)
@@ -17,7 +22,7 @@ import { DEFAULT_CURRENCY } from "@/lib/config/catalog";
 
 /** The mapping the agent produces from inspecting the CSV: our field <- their column header. */
 export interface ColumnMapping {
-  /** Column holding the amount (positive number, possibly localized). Required. */
+  /** Column holding the amount (in the file's own number format). Required. */
   amount: string;
   /** Column holding the human-readable note/label. Required. */
   note: string;
@@ -52,6 +57,8 @@ export interface ImportOptions {
    * we can't tell "05/07" (5 Jul) from "05/07" (May 7). Rows whose date doesn't match are reported.
    */
   dateFormat?: string;
+  /** The owner's answer, only for a file whose amounts don't settle it (see ./amount). */
+  decimalSeparator?: DecimalSeparator;
   source?: string; // provenance tag; defaults to "csv"
 }
 
@@ -73,14 +80,14 @@ export interface BadDateRow {
 }
 
 /**
- * A row skipped because its amount wouldn't parse or its note was empty. Carries the row NUMBER,
- * not the row — content comes from `read_csv_rows`.
+ * A row skipped because its amount couldn't be read safely, its note was empty, or its cells don't
+ * line up with the header. Carries the row NUMBER, not the row: content comes from `read_csv_rows`.
  */
 export interface UnparsableRow {
   /** Row number under {@link dataRowNumber}. */
   row: number;
   /** Which requirement failed, so the agent can tell a junk row from a mapping mistake. */
-  reason: "amount_unparseable" | "note_missing";
+  reason: AmountRefusal | "note_missing" | "extra_columns";
 }
 
 export interface CsvPreview {
@@ -154,15 +161,14 @@ export function inspectCsv(csvText: string, sampleSize = 5): CsvPreview {
   };
 }
 
-/** Best-effort parse of a possibly-localized amount string to a positive decimal. */
-function parseAmount(raw: string | undefined): number | null {
-  if (raw == null) return null;
-  // Strip currency symbols/spaces; treat both ',' and '.' as possible decimal separators.
-  // Thin heuristic — to be hardened with real samples.
-  const cleaned = raw.replace(/[^0-9.,-]/g, "").replace(/,/g, ".");
-  const value = Number.parseFloat(cleaned);
-  if (Number.isNaN(value)) return null;
-  return Math.abs(value);
+/**
+ * Whether the row holds more cells than the header names. An unquoted amount like 1,250.00 in a
+ * comma-separated file splits in two and shifts every cell after it, so nothing in the row can be
+ * trusted. Empty extra cells are only a trailing delimiter.
+ */
+function hasExtraCells(record: Record<string, unknown>): boolean {
+  const extra = record.__parsed_extra; // where Papa puts them
+  return Array.isArray(extra) && extra.some((cell) => String(cell).trim() !== "");
 }
 
 function resolveType(raw: string | undefined, opts: ImportOptions): TransactionType {
@@ -249,7 +255,11 @@ function parseDate(
 /** The outcome of mapping a file: the rows to write, plus every row refused and why. */
 export interface MappedCsv {
   rows: ImportRow[];
-  /** Rows refused because the amount wouldn't parse or the note was empty. */
+  /** For each of `rows`, in order: where it came from and how its amount was written. */
+  sources: { row: number; amountText: string }[];
+  /** How the amount column was read. Not `ok`: nothing was mapped, the owner has to say. */
+  amountFormat: AmountFormat;
+  /** Rows refused because of their amount, an empty note, or cells that don't line up. */
   unparsableRows: UnparsableRow[];
   /** Rows refused because the date didn't match the declared format (even date-only). */
   badDateRows: BadDateRow[];
@@ -269,20 +279,29 @@ export function mapCsvToTransactions(csvText: string, opts: ImportOptions): Mapp
   const { mapping } = opts;
   const { records, fields: headers } = parseRecords(csvText);
   const rows: ImportRow[] = [];
+  const sources: MappedCsv["sources"] = [];
   const badDateRows: BadDateRow[] = [];
   const unparsableRows: UnparsableRow[] = [];
   let datesWithoutTime = 0;
 
+  // One entry per record, so an example's index is its record. A shifted row's cell isn't evidence.
+  const amountFormat = detectAmountFormat(
+    records.map((rec) => (hasExtraCells(rec) ? undefined : rec[mapping.amount])),
+    opts.decimalSeparator,
+  );
+  if (!amountFormat.ok) {
+    return { rows, sources, amountFormat, unparsableRows, badDateRows, datesWithoutTime, headers };
+  }
+
   records.forEach((rec, i) => {
-    const amount = parseAmount(rec[mapping.amount]);
+    const refuse = (reason: UnparsableRow["reason"]) =>
+      unparsableRows.push({ row: dataRowNumber(i), reason });
+    if (hasExtraCells(rec)) return refuse("extra_columns");
+    const read = readAmount(rec[mapping.amount], amountFormat);
+    if ("refused" in read) return refuse(read.refused);
     const note = mapping.note ? rec[mapping.note]?.trim() : "";
-    if (amount == null || !note) {
-      unparsableRows.push({
-        row: dataRowNumber(i),
-        reason: amount == null ? "amount_unparseable" : "note_missing",
-      });
-      return;
-    }
+    if (!note) return refuse("note_missing");
+    const { amount } = read;
 
     const rawDate = mapping.date ? rec[mapping.date] : undefined;
     const parsed = parseDate(rawDate, opts.dateFormat);
@@ -299,6 +318,7 @@ export function mapCsvToTransactions(csvText: string, opts: ImportOptions): Mapp
       if (parsed.timeDefaulted) datesWithoutTime++;
     }
 
+    sources.push({ row: dataRowNumber(i), amountText: rec[mapping.amount].trim() });
     rows.push({
       occurredAt,
       amount,
@@ -314,7 +334,7 @@ export function mapCsvToTransactions(csvText: string, opts: ImportOptions): Mapp
     });
   });
 
-  return { rows, unparsableRows, badDateRows, datesWithoutTime, headers };
+  return { rows, sources, amountFormat, unparsableRows, badDateRows, datesWithoutTime, headers };
 }
 
 /**

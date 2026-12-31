@@ -67,6 +67,7 @@ export const TOOL_RENDERERS: Record<string, ToolRenderers> = {
   delete_transaction: { args: "txnDelete", result: "txnRows" },
   create_category: { args: "fields", result: "receipt" },
   read_csv_rows: { args: "fields", result: "table" },
+  // On the approval card an import shows what its validation read — see services/editPreview.ts.
   validate_csv_import: { args: "csvPlan", result: "receipt" },
   import_transactions_csv: { args: "csvPlan", result: "receipt" },
   get_config: { args: "fields", result: "receipt" },

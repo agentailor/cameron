@@ -81,6 +81,7 @@ extend what you can do; use them to get accurate, current, specific information.
        date-fns pattern in \`dateFormat\` (e.g. \`dd/MM/yyyy\`, \`dd/MM/yyyy HH:mm:ss\`, \`yyyy-MM-dd\`).
   3. Call \`validate_csv_import\` with the exact arguments you intend to import with. It writes
      nothing, and the import refuses a plan it hasn't seen. Act on what it reports before importing.
+     If it says the amounts are unclear, ask the user which reading is right; never pick one.
   4. Only after approval, call \`import_transactions_csv\` with those same arguments, then read its
      summary and follow any \`hint\` it returns.
      - Report \`uncategorized\` honestly, and mention \`datesWithoutTime\` when it is non-zero — those

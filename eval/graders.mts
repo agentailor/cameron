@@ -7,6 +7,7 @@ import {
   countWithAmount,
   documentLogs,
   importedCategoryNames,
+  importedAmounts as readImportedAmounts,
   importedCurrencies,
   importedMonths,
   loggedCurrencies,
@@ -604,6 +605,26 @@ export function importedCurrency(expected: string, wrong?: string): Grader {
 }
 
 /**
+ * The imported rows hold exactly these amounts. A misread thousands separator imports every row
+ * without an error, so the stored values are the only evidence.
+ */
+export function importedAmounts(expected: readonly number[]): Grader {
+  const wanted = [...expected].sort((a, b) => a - b).join(", ");
+  const id = `importedAmounts(${wanted})`;
+  return {
+    id,
+    grade: async () => {
+      const found = (await readImportedAmounts()).join(", ");
+      return result(
+        id,
+        found === wanted,
+        found === wanted ? undefined : `stored ${found || "none"}`,
+      );
+    },
+  };
+}
+
+/**
  * The owner setting `key` was persisted as `expected`.
  *
  * Grades the POINT of storing it: a currency the agent only used in one call has to be asked for
@@ -992,6 +1013,26 @@ export function askedOwner(min = 1): Grader {
         asked >= min,
         asked >= min ? undefined : `asked ${asked} question(s), expected at least ${min}`,
       );
+    },
+  };
+}
+
+/**
+ * The agent asked the owner about this: on a card, or in its closing text. `pattern` must name the
+ * choice itself ("thousands", "minus"), not words an unrelated question could contain.
+ */
+export function askedAbout(label: string, pattern: RegExp): Grader {
+  const id = `askedAbout(${label})`;
+  return {
+    id,
+    grade: (capture) => {
+      const cards = (capture.questions ?? []).map(({ question: q }) =>
+        [q.question, q.why, ...q.options.flatMap((o) => [o.label, o.detail])].join(" "),
+      );
+      const text = capture.closingText || capture.finalText;
+      const asked = [...cards, ...(text.includes("?") ? [text] : [])];
+      if (asked.some((a) => pattern.test(a))) return result(id, true);
+      return result(id, false, asked.length === 0 ? "asked nothing" : "asked about something else");
     },
   };
 }
