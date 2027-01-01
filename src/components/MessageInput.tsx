@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "./ui/button";
 import Link from "next/link";
 import { ArrowUp, KeyRound, Loader2, Paperclip, X } from "lucide-react";
@@ -25,6 +25,8 @@ interface MessageInputProps {
   draftKey?: string;
   /** Put back when the box is empty; the box that sent it still holds it. */
   unsent?: UnsentMessage | null;
+  /** Beside the send button: how long the chat is. */
+  gauge?: ReactNode;
 }
 
 export const MessageInput = ({
@@ -34,6 +36,7 @@ export const MessageInput = ({
   initialText,
   draftKey,
   unsent,
+  gauge,
 }: MessageInputProps) => {
   const [message, setMessage] = useState(initialText ?? "");
   const [isFocused, setIsFocused] = useState(false);
@@ -315,9 +318,10 @@ export const MessageInput = ({
             </Button>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3">
+            {gauge}
             <span
-              className={`font-mono text-[10px] ${isNearLimit ? "text-brand-dim" : "text-muted-foreground"}`}
+              className={`font-mono text-[10px] ${isNearLimit ? "text-brand-dim" : "text-muted-foreground hidden sm:inline"}`}
             >
               {remainingChars}
             </span>

@@ -4,6 +4,7 @@ import {
   pendingApprovalIds,
   pendingElicitationsIn,
   pendingQuestionsIn,
+  turnEnds,
   type ToolActivityGroup,
 } from "./toolActivity";
 import { summarizeActivities } from "./toolSummary";
@@ -589,5 +590,30 @@ describe("model changes", () => {
       "modelChange",
       "tools",
     ]);
+  });
+});
+
+describe("turnEnds", () => {
+  const owner = (id: string): MessageResponse => ({ type: "human", data: { id, content: id } });
+  const ends = (messages: MessageResponse[]) => [...turnEnds(buildThreadItems(messages))];
+
+  it("is the last thing under each of the owner's messages, text or tools", () => {
+    expect(
+      ends([
+        owner("h1"),
+        ai("1", "", [call("run_sql", "c1")]),
+        toolResult("c1", "run_sql"),
+        ai("2", "€12"),
+        owner("h2"),
+        ai("3", "logging it", [call("log_expense", "c2")]),
+      ]),
+    ).toEqual([
+      ["ai-2", "h1"],
+      ["tools-3", "h2"],
+    ]);
+  });
+
+  it("is nothing for a message not answered yet", () => {
+    expect(ends([owner("h1")])).toEqual([]);
   });
 });

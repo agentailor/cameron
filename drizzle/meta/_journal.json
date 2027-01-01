@@ -232,6 +232,13 @@
       "when": 1798551625705,
       "tag": "0032_model_per_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798833242107,
+      "tag": "0033_model_usage",
+      "breakpoints": true
     }
   ]
 }

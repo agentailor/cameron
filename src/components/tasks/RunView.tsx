@@ -45,6 +45,7 @@ import { WaitingHeading, decisionButton } from "@/components/ui/approvalCard";
 import { RunWrites } from "./RunWrites";
 import { toWireDecision } from "@/lib/agent/denyReason";
 import { modelNames } from "@/lib/agent/modelMark";
+import { allUnreported, costLabel, formatTokens } from "@/lib/format/usage";
 
 /**
  * One task run: its report, what it waits on, and its transcript folded. A paused run is resumed
@@ -491,6 +492,17 @@ export function RunView({ runId }: { runId: string }) {
                           modelNames(data.models).join(", then "),
                         ],
                       ] as [string, string][])
+                    : []),
+                  ...(data.usage && !allUnreported(data.usage)
+                    ? ([
+                        [
+                          "Tokens",
+                          `${formatTokens(data.usage.input)} sent, ${formatTokens(data.usage.output)} received`,
+                        ],
+                      ] as [string, string][])
+                    : []),
+                  ...(data.usage && costLabel(data.usage)
+                    ? ([["Cost", costLabel(data.usage)]] as [string, string][])
                     : []),
                 ]}
               />

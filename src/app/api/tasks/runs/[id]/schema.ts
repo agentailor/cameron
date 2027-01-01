@@ -1,6 +1,6 @@
 import { z } from "@/lib/api/openapi/zod";
 import { registry } from "@/lib/api/openapi/registry";
-import { ErrorResponse, ModelMark } from "@/lib/api/openapi/common";
+import { ErrorResponse, ModelMark, UsageTotals } from "@/lib/api/openapi/common";
 import { HistoryMessage } from "@/app/api/agent/history/[threadId]/schema";
 import { TaskRunResponse } from "../../schema";
 import { RunWriteResponse } from "./writes/[writeId]/undo/schema";
@@ -21,6 +21,9 @@ export const TaskRunDetailResponse = z
       }),
     models: z.array(ModelMark.omit({ reported: true })).openapi({
       description: "The models it ran on, in order; empty when none was recorded",
+    }),
+    usage: UsageTotals.nullable().openapi({
+      description: "Tokens and cost of the run so far; null before its first model call",
     }),
     alwaysAllowable: z.array(z.string()).openapi({
       description:

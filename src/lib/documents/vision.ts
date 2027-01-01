@@ -37,6 +37,8 @@ export interface DocumentFile {
 export interface VisionCallOptions {
   /** The tool's callbacks. Only Cameron's tracer is kept from them. */
   callbacks?: Callbacks;
+  /** Called with the model's reply before it is checked: one that can't be used was paid for too. */
+  onReply?: (reply: BaseMessage) => Promise<void>;
 }
 
 /** No reading could be taken from the reply; read_document reports it as `invalid_reading`. */
@@ -110,6 +112,8 @@ export async function readWithModel(
     parsed: (DocumentReading & { answer?: string }) | null;
     parsingError?: unknown;
   };
+
+  await opts.onReply?.(out.raw);
 
   // A reply cut off at the output limit is unparseable JSON; say why instead of "retry".
   if (wasCutOff(out.raw)) {

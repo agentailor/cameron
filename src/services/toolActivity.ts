@@ -352,3 +352,19 @@ export function pendingApprovalCalls(
     .filter((a) => a.isPending && a.isGated)
     .map((a) => ({ callId: a.callId, name: a.name }));
 }
+
+/** The owner's message whose answer ends at each item, by the item's id. */
+export function turnEnds(items: ThreadItem[]): Map<string, string> {
+  const ends = new Map<string, string>();
+  let turn: string | null = null;
+  items.forEach((item, i) => {
+    if (item.kind === "message" && item.message.type === "human") {
+      turn = item.message.data.id;
+      return;
+    }
+    const next = items[i + 1];
+    const last = !next || (next.kind === "message" && next.message.type === "human");
+    if (turn && last) ends.set(item.id, turn);
+  });
+  return ends;
+}

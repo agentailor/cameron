@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { ResumeRefusedError, recordRunError, streamResponse } from "@/services/agentService";
 import { THREAD_BUSY, THREAD_BUSY_MESSAGE, claimThread } from "@/lib/chat/runClaims";
@@ -139,8 +140,11 @@ export async function GET(req: NextRequest) {
       (async () => {
         try {
           if (decisionsError) throw new ResumeRefusedError(decisionsError);
+          // A resume adds no message of the owner's.
+          const messageId = decisions || answers || questions ? undefined : randomUUID();
           const iterable = await streamResponse({
             threadId,
+            messageId,
             userText: userContent,
             opts: {
               tools,
@@ -154,7 +158,7 @@ export async function GET(req: NextRequest) {
           });
           // The run has started, so the client can let go of the typed text. A failure before this
           // (no model set, the agent can't be built) leaves the message unsaved and in the box.
-          out.event("accepted", {});
+          out.event("accepted", messageId ? { messageId } : {});
           for await (const chunk of iterable) {
             // Only forward AI/tool chunks; ignore human/system
             if (chunk.type === "ai" || chunk.type === "tool") {

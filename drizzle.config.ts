@@ -30,6 +30,7 @@ export default defineConfig({
     "task_run",
     "tool_grant",
     "write_record",
+    "model_usage",
     "channel_setting",
     "channel_message",
     "channel_notification",

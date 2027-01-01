@@ -154,8 +154,10 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
       text?: string;
       opts?: MessageOptions;
       onError?: () => void;
+      /** The run started; `messageId` is the id the owner's message is saved under. */
+      onAccepted?: (messageId: string) => void;
     }): Promise<void> => {
-      const { threadId, text = "", opts, onError } = streamParams;
+      const { threadId, text = "", opts, onError, onAccepted } = streamParams;
       let accepted = false;
       const started = Promise.withResolvers<void>();
       const accept = () => {
@@ -196,7 +198,13 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
           });
         };
 
-        stream.addEventListener("accepted", accept);
+        stream.addEventListener("accepted", (event: Event) => {
+          try {
+            const { messageId } = JSON.parse((event as MessageEvent<string>).data);
+            if (messageId) onAccepted?.(messageId);
+          } catch {}
+          accept();
+        });
 
         // Nothing ran: say why, and show what the thread is really doing.
         stream.addEventListener("refused", (event: Event) => {
@@ -365,7 +373,20 @@ export function useChatThread({ threadId }: UseChatThreadOptions): UseChatThread
 
       // Handle the streaming response
       try {
-        await handleStreamResponse({ threadId: target, text, opts });
+        await handleStreamResponse({
+          threadId: target,
+          text,
+          opts,
+          // What the message used is looked up by this id.
+          onAccepted: (messageId) =>
+            queryClient.setQueryData(["messages", target], (old: MessageResponse[] = []) =>
+              old.map((m) =>
+                m.data.id === tempId
+                  ? ({ ...m, data: { ...m.data, id: messageId } } as MessageResponse)
+                  : m,
+              ),
+            ),
+        });
       } catch (error) {
         // Still in the message box, so not in the thread too.
         queryClient.setQueryData(["messages", target], (old: MessageResponse[] = []) =>

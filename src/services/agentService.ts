@@ -66,6 +66,8 @@ export async function streamResponse(params: {
   opts?: MessageOptions;
   /** Who resumed the gate, for the security log. */
   actor?: ApprovalActor;
+  /** The id to save the owner's message under, so the screen that sent it knows it. */
+  messageId?: string;
 }) {
   const { threadId, userText, opts } = params;
   const signal = AbortSignal.timeout(CHAT_RUN_TIMEOUT_MS);
@@ -139,6 +141,7 @@ export async function streamResponse(params: {
         // Calls that finished beside a waiting question: kept, or a write would look undone.
         ...finished.filter((r) => r.complete).map((r) => r.message),
         new HumanMessage({
+          id: params.messageId,
           content: await buildMessageContent(userText, opts),
           ...(replaced && { additional_kwargs: replaced }),
         }),

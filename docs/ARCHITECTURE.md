@@ -217,6 +217,35 @@ model or models that wrote them, in the chat, task and email runs alike.
 The evals are `eval/cases/modelSwitch.cases.mts`. They don't grade whether the new model blames the
 earlier one for data that only changed: read those answers in the report.
 
+#### Tokens and cost
+
+Each model call that returns is recorded in `model_usage` (migration `0033`): the tokens sent, the part
+read from or written to the provider's cache, the tokens received, and the cost. No content.
+
+- **Every call counts**: the agent's steps (`usageMiddleware`, innermost, so a step retried for a
+  malformed call counts every attempt), document readings (`purpose: "reader"`, recorded before the
+  reading is checked, since an unusable one was paid for too) and the one-line summaries of connected
+  servers (`origin: "system"`). A call that fails reports nothing and isn't recorded. Evals record nothing.
+- **Null means not reported, never zero.** The screens say "not reported".
+- **Cost is only what the provider reports**, in dollars: today OpenRouter, recognized by the shape of its
+  usage object (`costOf` in `src/lib/usage/usage.ts`), so a `cost` of unknown unit isn't shown as money.
+  With the owner's own provider key it is OpenRouter's fee plus the provider's charge. Cameron has no
+  price list, so Anthropic, OpenAI and Google directly show tokens only. When only some calls reported a
+  cost, the sum reads "at least".
+- **Per message**: a row carries the id of the owner's message it helped answer (`turnIdOf`). The stream
+  route makes that id and sends it with `accepted`, so the screen that sent the message can match it
+  without a reload.
+- **Older chats work**: saved replies carry their own usage, so a turn with no row is read from them
+  (`threadUsageOf`), and so is an older task run. What replies don't hold, document readings above all, is
+  missing there.
+- **Two different numbers**: a chat's _length now_ is the size of its last call; _used so far_ adds up every
+  call, and each call sends the whole chat again.
+- **Kept when a chat, transcript or task is deleted**, so what was spent stays countable. Not granted to
+  `cameron_analytics`.
+
+`GET /api/agent/threads/{id}/usage` serves a chat, and `usage` on `GET /api/tasks/runs/{id}` a run. Nothing is
+limited by any of this. Where it shows: [UI.md](UI.md#usage).
+
 ### 2. MCP Integration (`src/lib/mcp/connector.ts`)
 
 MCP servers are disclosed progressively (see [MCP_DISCLOSURE.md](MCP_DISCLOSURE.md)): the model
@@ -834,7 +863,7 @@ the same expense could be written twice, and a message or a result could vanish 
   ends every run and drops every claim. Task and email runs have their own guards.
 - A second request gets `event: refused` with `thread_busy` (an event because `EventSource` can't
   read a status). Decisions or answers the thread isn't waiting on get `resume_refused`. Neither is
-  saved on the thread, since nothing failed. `event: accepted` says the run has started: only then
+  saved on the thread, since nothing failed. `event: accepted` says the run has started, with the id the owner's message is saved under: only then
   does the message box let go of the text and files, so a failure before it (no model set, the
   agent can't be built) keeps them.
 - `GET /api/agent/history/{id}` returns `{ messages, running }`. While `running`, a screen that

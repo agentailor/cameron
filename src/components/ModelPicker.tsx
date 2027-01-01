@@ -78,7 +78,7 @@ export const ModelPicker = () => {
         aria-expanded={open}
         aria-haspopup="dialog"
         title={own ? "Model for this chat only" : "Default model"}
-        className="text-muted-foreground hover:bg-accent hover:text-foreground flex max-w-28 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] transition-colors sm:max-w-64"
+        className="text-muted-foreground hover:bg-accent hover:text-foreground flex w-full max-w-28 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] transition-colors sm:max-w-64"
       >
         <span
           aria-hidden
