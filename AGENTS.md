@@ -1091,7 +1091,7 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   reports it (OpenRouter); null is "not reported", never zero, and there is no price list.
   `usageMiddleware` must stay innermost so a retried step counts every attempt; any other model call
   (`read_document`, a server's summary) records itself with `createUsageRecorder`, so a new one must too.
-  Turns from before the table are read from their saved replies. `CHAT_MESSAGE_LIMIT` is shown on the
+  A saved reply with no row (`reply_id`) is read from its own usage. `CHAT_MESSAGE_LIMIT` is shown on the
   message box but stops nothing yet. [docs/UI.md](docs/UI.md#usage)
 - **A model is told when earlier replies aren't its own** (`modelSwitchNoteMiddleware`,
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#when-the-model-changes)): one note per request, never

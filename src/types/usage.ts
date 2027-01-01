@@ -13,6 +13,14 @@ export interface CallUsage {
   cost: number | null;
 }
 
+/** A recorded call, with what places it in its conversation. */
+export interface RecordedUsage extends CallUsage {
+  /** The owner's message it helped answer. */
+  messageId: string | null;
+  /** The reply's own id, which a saved reply shares. */
+  replyId: string | null;
+}
+
 export type UsageOrigin = "chat" | "task" | "email" | "system";
 /** `agent`: the agent's own step. `reader`: read_document. `summary`: a connected server's line. */
 export type UsagePurpose = "agent" | "reader" | "summary";

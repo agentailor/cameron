@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCost, formatTokens, usageLine, usageRows } from "./usage";
+import { formatCost, formatTokens, tokensLabel, usageLine, usageRows } from "./usage";
 import { addUp } from "@/lib/usage/usage";
 
 const call = (input: number | null, output: number | null, cost: number | null) => ({
@@ -45,6 +45,17 @@ describe("usageLine", () => {
     const partial = addUp([call(100, 10, 0.05), call(100, 10, null)]);
     expect(usageLine(partial)).toBe("220 tokens · at least $0.050");
   });
+});
+
+it("says tokens are a minimum when some calls reported none", () => {
+  const partial = addUp([call(1000, 100, null), call(null, null, null)]);
+  expect(usageLine(partial)).toBe("at least 1.1k tokens");
+  expect(tokensLabel(partial)).toBe("at least 1k sent, 100 received");
+  expect(Object.fromEntries(usageRows(partial))).toMatchObject({
+    Sent: "at least 1k",
+    Received: "at least 100",
+  });
+  expect(tokensLabel(addUp([call(1000, 100, null)]))).toBe("1k sent, 100 received");
 });
 
 it("says not reported in the details, never zero", () => {

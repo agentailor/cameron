@@ -3,21 +3,18 @@ import { asc, eq } from "drizzle-orm";
 import db from "@/lib/database/db";
 import { modelUsage } from "@/lib/database/schema";
 import { toColumnTimestamp } from "@/lib/database/timestamps";
-import type { CallUsage, UsageOrigin, UsagePurpose } from "@/types/usage";
+import type { RecordedUsage, UsageOrigin, UsagePurpose } from "@/types/usage";
 
 /** What each model call used (`model_usage`). The ONLY ORM seam for that table. */
 
-export interface NewModelUsage extends CallUsage {
+export interface NewModelUsage extends RecordedUsage {
   origin: UsageOrigin;
   runId: string | null;
   threadId: string | null;
-  messageId: string | null;
   purpose: UsagePurpose;
   provider: string;
   model: string;
 }
-
-export type ThreadCallUsage = CallUsage & { messageId: string | null };
 
 const usageColumns = {
   input: modelUsage.inputTokens,
@@ -25,6 +22,8 @@ const usageColumns = {
   cacheWrite: modelUsage.cacheWriteTokens,
   output: modelUsage.outputTokens,
   cost: modelUsage.cost,
+  messageId: modelUsage.messageId,
+  replyId: modelUsage.replyId,
 };
 
 export async function record(call: NewModelUsage, at = new Date()): Promise<void> {
@@ -34,6 +33,7 @@ export async function record(call: NewModelUsage, at = new Date()): Promise<void
     runId: call.runId,
     threadId: call.threadId,
     messageId: call.messageId,
+    replyId: call.replyId,
     purpose: call.purpose,
     provider: call.provider,
     model: call.model,
@@ -47,15 +47,15 @@ export async function record(call: NewModelUsage, at = new Date()): Promise<void
 }
 
 /** A conversation's calls, in the order they ran. */
-export async function listForThread(threadId: string): Promise<ThreadCallUsage[]> {
+export async function listForThread(threadId: string): Promise<RecordedUsage[]> {
   return db
-    .select({ ...usageColumns, messageId: modelUsage.messageId })
+    .select(usageColumns)
     .from(modelUsage)
     .where(eq(modelUsage.threadId, threadId))
     .orderBy(asc(modelUsage.createdAt), asc(modelUsage.id));
 }
 
-export async function listForRun(runId: string): Promise<CallUsage[]> {
+export async function listForRun(runId: string): Promise<RecordedUsage[]> {
   return db
     .select(usageColumns)
     .from(modelUsage)

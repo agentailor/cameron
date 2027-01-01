@@ -1,4 +1,4 @@
-import type { CallUsage, ThreadUsage, TurnUsage, UsageTotals } from "@/types/usage";
+import type { CallUsage, RecordedUsage, ThreadUsage, TurnUsage, UsageTotals } from "@/types/usage";
 
 /**
  * Reads and adds up what model calls used. Pure, type imports only. See docs/ARCHITECTURE.md,
@@ -54,6 +54,7 @@ export function usageOfReply(message: MessageLike): CallUsage {
   };
 }
 
+const isReply = (m: MessageLike) => m.getType?.() === "ai";
 const wasReported = (u: CallUsage) => u.input !== null || u.output !== null;
 
 export function addUp(calls: readonly CallUsage[]): UsageTotals {
@@ -71,45 +72,62 @@ export function addUp(calls: readonly CallUsage[]): UsageTotals {
   };
 }
 
-/** What a thread's saved replies used. Misses document readings and retried steps. */
-export function usageOfMessages(messages: readonly MessageLike[]): CallUsage[] {
-  return messages.filter((m) => m.getType?.() === "ai").map(usageOfReply);
+/**
+ * What saved replies with no row used: those from before calls were recorded, also in a turn that
+ * paused before the upgrade and resumed after it. Older document readings and retries are lost.
+ */
+function unrecorded(messages: readonly MessageLike[], recorded: readonly RecordedUsage[]) {
+  const known = new Set(recorded.map((r) => r.replyId));
+  return messages.filter((m) => isReply(m) && !known.has(m.id ?? "")).map(usageOfReply);
+}
+
+/** Each of the owner's messages with what came after it, up to the next one. */
+function turnsIn(messages: readonly MessageLike[]) {
+  const starts = messages.flatMap((m, i) => (m.getType?.() === "human" ? [i] : []));
+  return starts.map((start, n) => ({
+    messageId: messages[start].id,
+    messages: messages.slice(start, starts[n + 1]),
+  }));
+}
+
+/** A chat's usage, in total and per message the owner sent. */
+export function threadUsageOf(
+  messages: readonly MessageLike[],
+  recorded: readonly RecordedUsage[],
+): ThreadUsage {
+  const turns = turnsIn(messages).flatMap(({ messageId, messages: turn }): TurnUsage[] => {
+    if (!messageId) return [];
+    const calls = [
+      ...recorded.filter((r) => r.messageId === messageId),
+      ...unrecorded(turn, recorded),
+    ];
+    return calls.length > 0 ? [{ messageId, ...addUp(calls) }] : [];
+  });
+  // The last reply, reported or not: an earlier one's size would pass for the chat's length now.
+  const last = messages.findLast(isReply);
+  const size = last && usageOfReply(last);
+  return {
+    context: size && wasReported(size) ? (size.input ?? 0) + (size.output ?? 0) : null,
+    total: addUp([...recorded, ...unrecorded(messages, recorded)]),
+    turns,
+  };
 }
 
 /**
- * A chat's usage, per message the owner sent. A turn from before calls were recorded is read from
- * its saved replies instead.
+ * A run's usage, or null when nothing is known. A task's thread is its run's alone. An email thread
+ * is shared, so only the messages this run is known to have answered are read from it.
  */
-export function threadUsageOf(
+export function runUsageOf(
   messages: readonly MessageLike[],
-  recorded: readonly (CallUsage & { messageId: string | null })[],
-): ThreadUsage {
-  const byTurn = new Map<string, CallUsage[]>();
-  for (const call of recorded) {
-    const key = call.messageId ?? "";
-    byTurn.set(key, [...(byTurn.get(key) ?? []), call]);
-  }
-
-  const turns: TurnUsage[] = [];
-  const all: CallUsage[] = [...recorded];
-  const starts = messages.flatMap((m, i) => (m.getType?.() === "human" ? [i] : []));
-  starts.forEach((start, n) => {
-    const messageId = messages[start].id;
-    if (!messageId) return;
-    let calls = byTurn.get(messageId);
-    if (!calls) {
-      calls = usageOfMessages(messages.slice(start, starts[n + 1]));
-      all.push(...calls);
-    }
-    if (calls.length > 0) turns.push({ messageId, ...addUp(calls) });
-  });
-
-  const last = usageOfMessages(messages).findLast(wasReported);
-  return {
-    context: last ? (last.input ?? 0) + (last.output ?? 0) : null,
-    total: addUp(all),
-    turns,
-  };
+  recorded: readonly RecordedUsage[],
+  ownThread: boolean,
+): UsageTotals | null {
+  const answered = new Set(recorded.map((r) => r.messageId));
+  const own = ownThread
+    ? messages
+    : turnsIn(messages).flatMap((t) => (answered.has(t.messageId ?? "") ? t.messages : []));
+  const calls = [...recorded, ...unrecorded(own, recorded)];
+  return calls.length > 0 ? addUp(calls) : null;
 }
 
 /** The owner's message being answered: the last one in the thread. */

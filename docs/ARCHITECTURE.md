@@ -226,7 +226,8 @@ read from or written to the provider's cache, the tokens received, and the cost.
   malformed call counts every attempt), document readings (`purpose: "reader"`, recorded before the
   reading is checked, since an unusable one was paid for too) and the one-line summaries of connected
   servers (`origin: "system"`). A call that fails reports nothing and isn't recorded. Evals record nothing.
-- **Null means not reported, never zero.** The screens say "not reported".
+- **Null means not reported, never zero.** The screens say "not reported", and "at least" when
+  only some calls reported tokens.
 - **Cost is only what the provider reports**, in dollars: today OpenRouter, recognized by the shape of its
   usage object (`costOf` in `src/lib/usage/usage.ts`), so a `cost` of unknown unit isn't shown as money.
   With the owner's own provider key it is OpenRouter's fee plus the provider's charge. Cameron has no
@@ -235,8 +236,10 @@ read from or written to the provider's cache, the tokens received, and the cost.
 - **Per message**: a row carries the id of the owner's message it helped answer (`turnIdOf`). The stream
   route makes that id and sends it with `accepted`, so the screen that sent the message can match it
   without a reload.
-- **Older chats work**: saved replies carry their own usage, so a turn with no row is read from them
-  (`threadUsageOf`), and so is an older task run. What replies don't hold, document readings above all, is
+- **Older chats work**: saved replies carry their own usage, so a reply with no row is read from its
+  own (`threadUsageOf`, `runUsageOf`). Rows are matched to replies by `reply_id`, so a turn or run that
+  paused before the upgrade and resumed after it counts both halves, once each. An email run from before
+  recording shows nothing: its thread is shared with other runs. What replies don't hold, document readings above all, is
   missing there.
 - **Two different numbers**: a chat's _length now_ is the size of its last call; _used so far_ adds up every
   call, and each call sends the whole chat again.

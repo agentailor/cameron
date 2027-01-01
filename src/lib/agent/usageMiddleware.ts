@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createMiddleware } from "langchain";
 import { AIMessage } from "@langchain/core/messages";
 import type { ModelRef } from "@/types/model";
@@ -14,6 +15,8 @@ export function usageMiddleware(model: ModelRef, record: RecordUsage) {
     wrapModelCall: async (request, handler) => {
       const reply = await handler(request);
       if (AIMessage.isInstance(reply)) {
+        // The id it is saved under, which is how its row is matched to it.
+        reply.id ??= randomUUID();
         const threadId = request.runtime?.configurable?.thread_id;
         await record({
           reply,

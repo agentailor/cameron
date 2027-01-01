@@ -99,6 +99,13 @@ describe("usage recording", () => {
     }
   });
 
+  it("records the id each reply is saved under, so none is counted twice", async () => {
+    const result = await run([new AIMessage({ content: "done", ...usage(100) })]);
+    const saved = result.messages.at(-1)?.id;
+    expect(saved).toBeTruthy();
+    expect(save.mock.calls[0][0].replyId).toBe(saved);
+  });
+
   it("counts every attempt of a step retried for a malformed call", async () => {
     await run([
       new AIMessage({

@@ -22,12 +22,23 @@ export function costLabel({ cost, costPartial }: UsageTotals): string | null {
   return costPartial ? `at least ${formatCost(cost)}` : formatCost(cost);
 }
 
-export const allUnreported = (u: UsageTotals) => u.unreported === u.calls;
+/** A token figure, which is a minimum when some calls reported none. */
+const tokenFigure = (u: UsageTotals, n: number) =>
+  u.unreported > 0 ? `at least ${formatTokens(n)}` : formatTokens(n);
+
+/** "88.2k sent, 1.9k received", or null when nothing was reported. */
+export function tokensLabel(u: UsageTotals): string | null {
+  if (allUnreported(u)) return null;
+  const figures = `${formatTokens(u.input)} sent, ${formatTokens(u.output)} received`;
+  return u.unreported > 0 ? `at least ${figures}` : figures;
+}
+
+const allUnreported = (u: UsageTotals) => u.unreported === u.calls;
 
 /** One reply in one line: "76.4k tokens · $0.017". Null when the provider reported nothing. */
 export function usageLine(u: UsageTotals): string | null {
   const parts = [
-    allUnreported(u) ? null : `${formatTokens(u.input + u.output)} tokens`,
+    allUnreported(u) ? null : `${tokenFigure(u, u.input + u.output)} tokens`,
     costLabel(u),
   ].filter((p) => p !== null);
   return parts.length > 0 ? parts.join(" · ") : null;
@@ -40,9 +51,9 @@ export function usageRows(u: UsageTotals): [string, string][] {
     ...(allUnreported(u)
       ? ([["Tokens", "not reported"]] as [string, string][])
       : ([
-          ["Sent", formatTokens(u.input)],
-          ["of which cached", formatTokens(u.cached)],
-          ["Received", formatTokens(u.output)],
+          ["Sent", tokenFigure(u, u.input)],
+          ["of which cached", tokenFigure(u, u.cached)],
+          ["Received", tokenFigure(u, u.output)],
         ] as [string, string][])),
     ["Model calls", String(u.calls)],
     ["Cost", cost ?? "not reported"],

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { AIMessage, HumanMessage } from "@langchain/core/messages";
-import { addUp, threadUsageOf, turnIdOf, usageOfReply } from "./usage";
+import { addUp, runUsageOf, threadUsageOf, turnIdOf, usageOfReply } from "./usage";
 
 const reply = (input: number, output: number, extra: object = {}) =>
   new AIMessage({
+    id: `r${input}`,
     content: "x",
     usage_metadata: { input_tokens: input, output_tokens: output, total_tokens: input + output },
     ...extra,
@@ -89,6 +90,13 @@ describe("addUp", () => {
   });
 });
 
+/** The row of a call: `replyId` as the saved reply with that input has it. */
+const row = (messageId: string, input: number, output: number, replyId = `r${input}`) => ({
+  ...call(input, output),
+  messageId,
+  replyId,
+});
+
 describe("threadUsageOf", () => {
   const messages = [
     owner("h1"),
@@ -111,10 +119,7 @@ describe("threadUsageOf", () => {
 
   it("uses what was recorded instead of the replies, never both", () => {
     // The turn also read a document, which no saved reply shows.
-    const recorded = [
-      { ...call(300, 30), messageId: "h2" },
-      { ...call(5000, 400), messageId: "h2" },
-    ];
+    const recorded = [row("h2", 300, 30), row("h2", 5000, 400, "reading")];
     const usage = threadUsageOf(messages, recorded);
     expect(usage.turns[1]).toMatchObject({ messageId: "h2", calls: 2, input: 5300 });
     expect(usage.total).toMatchObject({ calls: 4, input: 5600 });
@@ -122,8 +127,36 @@ describe("threadUsageOf", () => {
     expect(usage.context).toBe(330);
   });
 
+  it("adds the replies from before recording to a turn resumed after it", () => {
+    // h1's first reply was saved, the turn paused, and only the resume was recorded.
+    const usage = threadUsageOf(messages, [row("h1", 200, 20)]);
+    expect(usage.turns[0]).toMatchObject({ messageId: "h1", calls: 2, input: 300 });
+    expect(usage.total).toMatchObject({ calls: 3, input: 600 });
+  });
+
+  it("doesn't pass an earlier reply's size for the length now", () => {
+    const silent = [...messages, new AIMessage({ id: "r0", content: "x" })];
+    expect(threadUsageOf(silent, []).context).toBeNull();
+  });
+
   it("has nothing to say about an empty chat", () => {
     expect(threadUsageOf([], [])).toMatchObject({ context: null, turns: [], total: { calls: 0 } });
+  });
+});
+
+describe("runUsageOf", () => {
+  const messages = [owner("h1"), reply(100, 10), reply(200, 20), owner("h2"), reply(300, 30)];
+
+  it("adds a task run's replies from before recording", () => {
+    const task = messages.slice(0, 3);
+    expect(runUsageOf(task, [row("h1", 200, 20)], true)).toMatchObject({ calls: 2, input: 300 });
+    expect(runUsageOf(task, [], true)).toMatchObject({ calls: 2, input: 300 });
+  });
+
+  it("reads only its own message's replies from a thread other runs share", () => {
+    const usage = runUsageOf(messages, [row("h1", 200, 20)], false);
+    expect(usage).toMatchObject({ calls: 2, input: 300 });
+    expect(runUsageOf(messages, [], false)).toBeNull();
   });
 });
 

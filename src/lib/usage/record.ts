@@ -29,6 +29,7 @@ export function createUsageRecorder(context: {
         runId: context.runId ?? null,
         threadId: threadId ?? context.threadId ?? null,
         messageId: messageId ?? null,
+        replyId: reply.id ?? null,
         purpose,
         provider: model.provider,
         model: model.model,

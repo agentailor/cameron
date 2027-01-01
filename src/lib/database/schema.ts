@@ -414,6 +414,8 @@ export const modelUsage = pgTable(
     threadId: text("thread_id"),
     // The owner's message it helped answer.
     messageId: text("message_id"),
+    // The reply's own id: a saved reply with no row here is read from its own usage.
+    replyId: text("reply_id"),
     // `agent`, `reader` or `summary`.
     purpose: text("purpose").notNull(),
     provider: text("provider").notNull(),

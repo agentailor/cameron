@@ -45,7 +45,7 @@ const summaryFor = async (id: string) => (await detailOf(id)).summary;
 beforeEach(() => {
   h.findRunByThread.mockResolvedValue(run("newer"));
   h.usage.mockResolvedValue([]);
-  h.history.mockReset();
+  h.history.mockResolvedValue([]);
 });
 
 describe("GET /api/tasks/runs/[id]", () => {
@@ -55,13 +55,16 @@ describe("GET /api/tasks/runs/[id]", () => {
   });
 
   it("adds up what the run's calls used", async () => {
-    const call = { input: 100, cacheRead: 40, cacheWrite: null, output: 5, cost: 0.01 };
+    const call = {
+      input: 100,
+      cacheRead: 40,
+      cacheWrite: null,
+      output: 5,
+      cost: 0.01,
+      messageId: "h2",
+      replyId: "a2",
+    };
     h.usage.mockResolvedValue([call, call]);
     expect((await detailOf("newer")).usage).toMatchObject({ calls: 2, input: 200, cost: 0.02 });
-  });
-
-  it("never reads an email run's figures from its thread, which other runs share", async () => {
-    expect((await detailOf("newer")).usage).toBeNull();
-    expect(h.history).not.toHaveBeenCalled();
   });
 });

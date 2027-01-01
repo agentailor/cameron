@@ -12,20 +12,18 @@ import type { TaskRunDetail } from "@/types/task";
 import type { AppRun } from "@/lib/repositories/taskRepository";
 import * as usageRepo from "@/lib/repositories/modelUsageRepository";
 import { getHistory } from "@/lib/agent/memory";
-import { addUp, usageOfMessages } from "@/lib/usage/usage";
+import { runUsageOf } from "@/lib/usage/usage";
 import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** A task run from before calls were recorded is read from its replies: its thread is its own. */
 async function usageOfRun(run: AppRun) {
-  const recorded = await usageRepo.listForRun(run.id);
-  const calls =
-    recorded.length === 0 && run.ref && run.sourceKind === "task"
-      ? usageOfMessages(await getHistory(run.ref))
-      : recorded;
-  return calls.length > 0 ? addUp(calls) : null;
+  const [recorded, messages] = await Promise.all([
+    usageRepo.listForRun(run.id),
+    run.ref ? getHistory(run.ref) : [],
+  ]);
+  return runUsageOf(messages, recorded, run.sourceKind === "task");
 }
 
 /** One run's record. Read-only: a paused run is resumed with POST …/resume. */
