@@ -1,6 +1,7 @@
 import { truncate, type ServerSummarizer } from "@agentailor/mcp-disclosure";
 import { createChatModel } from "@/lib/agent/models";
 import { readModelSettings } from "@/lib/agent/modelSettings";
+import { createUsageRecorder } from "@/lib/usage/record";
 
 const SUMMARY_TIMEOUT_MS = 30_000;
 const MAX_TOOLS_SENT = 60;
@@ -15,6 +16,7 @@ export async function createServerSummarizer(): Promise<ServerSummarizer | undef
   const settings = await readModelSettings();
   if (!settings) return undefined;
   const model = createChatModel(settings);
+  const recordUsage = createUsageRecorder({ origin: "system" });
   return async ({ serverName, manifest }) => {
     const tools = manifest.tools
       .slice(0, MAX_TOOLS_SENT)
@@ -26,6 +28,7 @@ export async function createServerSummarizer(): Promise<ServerSummarizer | undef
       ],
       { signal: AbortSignal.timeout(SUMMARY_TIMEOUT_MS) },
     );
+    await recordUsage({ reply, model: settings, purpose: "summary" });
     return reply.text;
   };
 }

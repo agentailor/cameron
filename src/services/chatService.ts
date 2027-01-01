@@ -1,5 +1,6 @@
 import type { MessageOptions, MessageResponse, Thread } from "@/types/message";
 import type { ModelRef } from "@/types/model";
+import type { ThreadUsage } from "@/types/usage";
 
 export interface ChatServiceConfig {
   baseUrl?: string;
@@ -182,6 +183,15 @@ export async function fetchThreadModel(threadId: string): Promise<ModelRef | nul
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Failed to load the chat's model");
   return ((await response.json()) as { model: ModelRef | null }).model;
+}
+
+export async function fetchThreadUsage(threadId: string): Promise<ThreadUsage | null> {
+  const response = await fetch(`${getUrl("threads")}/${threadId}/usage`, {
+    headers: config.headers,
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("Failed to load the chat's usage");
+  return (await response.json()) as ThreadUsage;
 }
 
 /** Sets the chat's own model, or null to follow the default. Returns what was saved. */

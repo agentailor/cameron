@@ -399,6 +399,43 @@ export const writeRecords = pgTable(
   ],
 );
 
+/**
+ * What one model call used, as its provider reported it: NULL is "not reported", never zero. No
+ * content. Kept when its chat or run is deleted, so what was spent stays countable. Not granted to
+ * `cameron_analytics`. See docs/ARCHITECTURE.md, "Tokens and cost".
+ */
+export const modelUsage = pgTable(
+  "model_usage",
+  {
+    id: text("id").primaryKey().notNull(),
+    // `chat`, `task`, `email`, or `system` (a connected server's summary).
+    origin: text("origin").notNull(),
+    runId: text("run_id"),
+    threadId: text("thread_id"),
+    // The owner's message it helped answer.
+    messageId: text("message_id"),
+    // The reply's own id: a saved reply with no row here is read from its own usage.
+    replyId: text("reply_id"),
+    // `agent`, `reader` or `summary`.
+    purpose: text("purpose").notNull(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    // Cached tokens are part of the input.
+    inputTokens: integer("input_tokens"),
+    cacheReadTokens: integer("cache_read_tokens"),
+    cacheWriteTokens: integer("cache_write_tokens"),
+    outputTokens: integer("output_tokens"),
+    // US dollars, only from a provider that reports it.
+    cost: numeric("cost", { precision: 16, scale: 10, mode: "number" }),
+    createdAt: timestamp("created_at", { precision: 3, mode: "string" }).notNull(),
+  },
+  (table) => [
+    index("model_usage_thread_id_idx").on(table.threadId, table.createdAt),
+    index("model_usage_run_id_idx").on(table.runId),
+    index("model_usage_created_at_idx").on(table.createdAt),
+  ],
+);
+
 // --- Channels (v9) ---
 // Email to and from the owner. See packages/agent-channels. Not granted to `cameron_analytics`.
 

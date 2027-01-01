@@ -28,8 +28,8 @@ export interface AgentConfigOptions {
    */
   preApprovedTools?: readonly string[];
   /**
-   * Record this agent's writes (docs/TASKS.md): who started them, and the run and thread they
-   * belong to. Never from a request's input; unset in the eval harness.
+   * Record this agent's writes (docs/TASKS.md) and what its model calls used: who started them, and
+   * the run and thread they belong to. Never from a request's input; unset in the eval harness.
    */
   recordWrites?: { origin: WriteOrigin; runId?: string | null; threadId?: string | null };
   /**

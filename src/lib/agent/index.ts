@@ -32,6 +32,8 @@ import { invalidToolCallMiddleware } from "./invalidToolCalls";
 import { contextClearing } from "./contextEditing";
 import { promptCaching } from "./promptCaching";
 import { modelMarkMiddleware } from "./modelMarkMiddleware";
+import { usageMiddleware } from "./usageMiddleware";
+import { createUsageRecorder, type RecordUsage } from "@/lib/usage/record";
 import { modelSwitchNoteMiddleware } from "./modelSwitchNote";
 import { toolFailureMiddleware } from "./toolFailures";
 import { alwaysAllowNoteMiddleware } from "./alwaysAllowNotes";
@@ -54,15 +56,20 @@ async function loadStoredMcp() {
 }
 
 /** `read_document` on the model picked for documents (docs/DOCUMENTS.md, "Which model reads"). */
-async function buildDocumentTools(chat: ModelSettings, chatModel: BaseChatModel) {
+async function buildDocumentTools(
+  chat: ModelSettings,
+  chatModel: BaseChatModel,
+  recordUsage?: RecordUsage,
+) {
   const chatReader = { provider: chat.provider, model: chat.model };
   try {
     const reader = await readDocumentModel(chat);
     if (reader.source === "chat")
-      return createDocumentTools({ model: chatModel, reader: chatReader });
+      return createDocumentTools({ model: chatModel, reader: chatReader, recordUsage });
     return createDocumentTools({
       model: createChatModel({ ...reader, temperature: 1 }),
       reader: { provider: reader.provider, model: reader.model },
+      recordUsage,
     });
   } catch (error) {
     if (!(error instanceof DocumentModelEnvError)) throw error;
@@ -97,9 +104,13 @@ async function buildAgent(cfg?: AgentConfigOptions) {
     baseUrl = stored.baseUrl;
   }
   const llm = createChatModel({ provider, model: modelName, temperature: 1, baseUrl });
+  const recordUsage =
+    cfg?.recordWrites && !cfg.bypassApprovalForEval
+      ? createUsageRecorder(cfg.recordWrites)
+      : undefined;
   // An explicit pair (the eval harness) reads with that same model.
   const documentTools = stored
-    ? await buildDocumentTools(stored, llm)
+    ? await buildDocumentTools(stored, llm, recordUsage)
     : createDocumentTools({ model: llm, reader: { provider, model: modelName } });
   const describeReader = cfg?.contextClearingForEval?.readDocument;
   if (describeReader) {
@@ -191,6 +202,7 @@ async function buildAgent(cfg?: AgentConfigOptions) {
     // Inside disclosure, which adds to the system prompt whose end this marks. Not on `llm` itself:
     // `read_document` shares it, and a one-off read would pay for a cache nothing reads.
     ...promptCaching({ provider, model: modelName, temperature: 1, baseUrl }),
+    ...(recordUsage ? [usageMiddleware({ provider, model: modelName }, recordUsage)] : []),
     ...approval,
   ];
 

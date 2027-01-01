@@ -36,3 +36,21 @@ export const ModelMark = z
       .openapi({ description: "The provider's own name for it, when it gives one" }),
   })
   .openapi("ModelMark");
+
+export const UsageTotals = z
+  .object({
+    calls: z.number().openapi({ description: "Model calls" }),
+    unreported: z.number().openapi({
+      description: "Calls whose provider reported no tokens; the token figures leave them out",
+    }),
+    input: z.number().openapi({ description: "Tokens sent, cached ones included" }),
+    cached: z.number().openapi({ description: "The part of `input` read from the cache" }),
+    output: z.number(),
+    cost: z.number().nullable().openapi({
+      description: "US dollars, as the provider reported it; null when none did",
+    }),
+    costPartial: z.boolean().openapi({
+      description: "Only some calls reported a cost, so `cost` is a minimum",
+    }),
+  })
+  .openapi("UsageTotals");

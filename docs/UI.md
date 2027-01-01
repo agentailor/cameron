@@ -54,8 +54,26 @@ you act on**; everything else sits on the paper ground.
   ("1 waiting") is amber, so only for something that stops on the owner.
 - **Containers only where they carry meaning**: decision tiles in amber (below), a danger zone in
   red (a failed run, a delete confirmation), a recommended item as a tinted fill.
-- **Amber means something stops on the owner**, plus each page's primary CTA (`primaryButton`).
+- **Amber means something stops on the owner**, plus each page's primary CTA (`primaryButton`). One
+  exception: the usage gauge's icon on a nearly full chat ([Usage](#usage)).
 - Rejected: big type, warm section bands, soft drop shadows, white panels around every section.
+
+### Usage
+
+Tokens and cost of a chat ([where they come from](ARCHITECTURE.md#tokens-and-cost)), in `src/components/usage/`:
+
+- **On the message box** (`ChatUsageGauge`): the chat's length in tokens, and its messages out of
+  `CHAT_MESSAGE_LIMIT` (300, `src/lib/chat/limits.ts`). Every message counts, tool results included: one
+  request can add dozens, so the owner's own say little about a chat's length. **Nothing stops at it yet.** The icon goes from light
+  to dark as the chat fills: `--faint`, `--muted-foreground` from half, `--brand-dim` from 80%; the count
+  says the same in numbers. A click opens the details: what was used so far, and the cost. On a phone only
+  the icon shows.
+- **Under each reply** (`TurnUsageLine`): one line, "76.4k tokens · $0.017", where the answer to a message
+  ends. A click opens the breakdown. It is hidden while the answer is being written, and when the provider
+  reported nothing.
+- **On a run's page**: tokens and cost among the run's facts.
+
+The chat's figures load once with the chat and again when a run on it ends, so opening a breakdown never waits.
 
 ### Decision cards
 

@@ -775,7 +775,7 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   `--decision-foreground` (5.5:1 on the tile) are the decision tile, its cream fields and its
   secondary text. Amber marks the approval boundary and
   each page's primary CTA (Save / Add — `primaryButton` in `src/components/ui/formStyles.ts`, which
-  every settings-style form shares), and nothing else: not toggles, links or data (charts avoid it). `--muted-foreground` must stay ≥4.5:1 on paper (`--faint` is the decorative-only
+  every settings-style form shares), and nothing else: not toggles, links or data (charts avoid it). One exception: the usage gauge's icon from 80% full. `--muted-foreground` must stay ≥4.5:1 on paper (`--faint` is the decorative-only
   escape hatch). Agent markdown is restyled under `.cameron-md .wmde-markdown …` — MDEditor ships
   its own stylesheet at equal specificity, so overrides must chain BOTH classes or they silently
   lose.
@@ -788,7 +788,7 @@ Instructions loaded on demand, in the standard `SKILL.md` format — full detail
   `drizzle.config.ts`.
 - **Repository seam**: application code NEVER imports Drizzle directly. All DB access goes through
   the `src/lib/repositories/` files (`threadRepository`, `mcpServerRepository`, `transactionRepository`,
-  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `writeRecordRepository`, `channelSettingRepository`, `channelMessageRepository`, `channelNotificationRepository`, `securityEventRepository`, `sessionRepository`), which return **plain domain objects**
+  `categoryRepository`, `analyticsRepository`, `configRepository`, `mcpServerCatalogRepository`, `memoryRepository`, `taskRepository`, `toolGrantRepository`, `writeRecordRepository`, `modelUsageRepository`, `channelSettingRepository`, `channelMessageRepository`, `channelNotificationRepository`, `securityEventRepository`, `sessionRepository`), which return **plain domain objects**
   (`ThreadRecord`, `MCPServer` in `src/types/mcp.ts`; `Transaction`, `Category` in
   `src/types/finance.ts`; `ConfigEntry` in `src/types/config.ts`; `Memory` in `src/types/memory.ts`), not Drizzle row types. This keeps the persistence layer swappable — replacing the ORM touches only these files.
   Add new DB access as repository functions, not inline queries.
@@ -1086,6 +1086,13 @@ Full detail in [docs/MCP_ELICITATION.md](docs/MCP_ELICITATION.md). The load-bear
   missing for Gemini and for streamed Claude. `write_record.model` is the model that **asked** for
   the call; `task_run.models` lists a run's models (`recordRunModel` before every attempt and
   resume; a new path that runs one must call it). Migration `0031`.
+- **What each model call used is recorded** (`model_usage`, migration `0033`, `src/lib/usage/`,
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#tokens-and-cost)): tokens, and the cost only when the provider
+  reports it (OpenRouter); null is "not reported", never zero, and there is no price list.
+  `usageMiddleware` must stay innermost so a retried step counts every attempt; any other model call
+  (`read_document`, a server's summary) records itself with `createUsageRecorder`, so a new one must too.
+  A saved reply with no row (`reply_id`) is read from its own usage. `CHAT_MESSAGE_LIMIT` is shown on the
+  message box but stops nothing yet. [docs/UI.md](docs/UI.md#usage)
 - **A model is told when earlier replies aren't its own** (`modelSwitchNoteMiddleware`,
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#when-the-model-changes)): one note per request, never
   saved, placed by the marks after the other model's last reply and its results, inside

@@ -9,6 +9,8 @@ import { Account, TransactionType } from "@/types/finance";
 import { isReadableType, readWithModel } from "@/lib/documents/vision";
 import type { DocumentReading } from "@/lib/documents/reading";
 import type { ModelRef } from "@/types/model";
+import type { RecordUsage } from "@/lib/usage/record";
+import { turnIdOf } from "@/lib/usage/usage";
 
 /**
  * `read_document`: the only way the agent sees an uploaded image or PDF. Attachments reach the
@@ -29,6 +31,15 @@ export interface DocumentToolsOptions {
    * sending documents to a provider the owner didn't choose for them.
    */
   misconfigured?: string;
+  /** Saves what each reading used; unset in the eval harness. */
+  recordUsage?: RecordUsage;
+}
+
+/** What the agent's tool node passes beside the input. */
+interface ToolRuntime {
+  callbacks?: Callbacks;
+  configurable?: { thread_id?: string };
+  state?: { messages?: Parameters<typeof turnIdOf>[0] };
 }
 
 function readingPayload(reading: DocumentReading, answer: string | undefined) {
@@ -97,7 +108,12 @@ export interface ReadingArtifact {
   readBy: ModelRef;
 }
 
-export function createDocumentTools({ model, reader, misconfigured }: DocumentToolsOptions) {
+export function createDocumentTools({
+  model,
+  reader,
+  misconfigured,
+  recordUsage,
+}: DocumentToolsOptions) {
   const readWith = `${reader.provider}:${reader.model}`;
   // The artifact only once the model was called: a refusal before that was read by nobody.
   const unread = (payload: object) => [JSON.stringify(payload), undefined];
@@ -106,7 +122,7 @@ export function createDocumentTools({ model, reader, misconfigured }: DocumentTo
     { readBy: reader } satisfies ReadingArtifact,
   ];
   const readDocument = tool(
-    async (input, config?: { callbacks?: Callbacks }) => {
+    async (input, config?: ToolRuntime) => {
       if (misconfigured) {
         return unread({
           error: "reader_misconfigured",
@@ -144,7 +160,17 @@ export function createDocumentTools({ model, reader, misconfigured }: DocumentTo
           model,
           { data: file.buffer, mimeType: file.contentType, filename: input.fileKey },
           input.question,
-          { callbacks: config?.callbacks },
+          {
+            callbacks: config?.callbacks,
+            onReply: async (reply) =>
+              recordUsage?.({
+                reply,
+                model: reader,
+                purpose: "reader",
+                threadId: config?.configurable?.thread_id,
+                messageId: turnIdOf(config?.state?.messages),
+              }),
+          },
         );
         // Withheld whole, by rule: the agent never sees text a document addresses to it.
         if (reading.addressedToAssistant) return read(UNTRUSTED_DOCUMENT);

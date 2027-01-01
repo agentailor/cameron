@@ -3,6 +3,9 @@ import { MessageInput, type UnsentMessage } from "./MessageInput";
 import MessageList from "./MessageList";
 import { MessageNotSentError, useChatThread } from "@/hooks/useChatThread";
 import { useThreads } from "@/hooks/useThreads";
+import { useThreadUsage } from "@/hooks/useThreadUsage";
+import { ChatUsageGauge } from "./usage/ChatUsageGauge";
+import { countMessages } from "@/lib/chat/limits";
 import { Loader2 } from "lucide-react";
 import { ScrollArea } from "./ui/scroll-area";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -77,6 +80,7 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
     undoQuestionAnswer,
     questionAnswers,
   } = useChatThread({ threadId: activeId });
+  const usage = useThreadUsage(activeId, isSending || isRunningElsewhere);
   // What the owner may always allow in chat: what the grants editor lists as grantable.
   const { data: grants } = useQuery({
     queryKey: CHAT_GRANTS_QUERY_KEY,
@@ -221,6 +225,7 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
                     elicitations={elicitations}
                     questionCallbacks={questionCallbacks}
                     isSending={isSending || isRunningElsewhere}
+                    usage={usage?.turns}
                   />
                 </div>
               </ScrollArea>
@@ -235,6 +240,7 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
                       isLoading={isSending || isRunningElsewhere}
                       unsent={unsent?.threadId === activeId ? unsent : null}
                       draftKey={draftKey}
+                      gauge={<ChatUsageGauge usage={usage} messages={countMessages(messages)} />}
                     />
                   ) : (
                     <NotConfiguredNotice />

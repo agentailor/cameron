@@ -9,10 +9,22 @@ import { listServerTools } from "@/lib/tasks/toolInfo";
 import { toWriteRecordView } from "@/lib/tasks/writes";
 import { fetchThreadHistory } from "@/services/agentService";
 import type { TaskRunDetail } from "@/types/task";
+import type { AppRun } from "@/lib/repositories/taskRepository";
+import * as usageRepo from "@/lib/repositories/modelUsageRepository";
+import { getHistory } from "@/lib/agent/memory";
+import { runUsageOf } from "@/lib/usage/usage";
 import { requireOwner } from "@/lib/auth/requireOwner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+async function usageOfRun(run: AppRun) {
+  const [recorded, messages] = await Promise.all([
+    usageRepo.listForRun(run.id),
+    run.ref ? getHistory(run.ref) : [],
+  ]);
+  return runUsageOf(messages, recorded, run.sourceKind === "task");
+}
 
 /** One run's record. Read-only: a paused run is resumed with POST …/resume. */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -23,7 +35,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const run = await taskRepo.getRun(id);
     if (!run) return NextResponse.json({ error: "Run not found" }, { status: 404 });
 
-    const [history, lastError, grantedTools, writes, threadDeletedAt, latest, saved] =
+    const [history, lastError, grantedTools, writes, threadDeletedAt, latest, saved, usage] =
       await Promise.all([
         run.ref ? fetchThreadHistory(run.ref) : Promise.resolve([]),
         run.ref ? threadRepo.getRunError(run.ref) : Promise.resolve(null),
@@ -32,6 +44,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         taskRepo.getThreadDeletedAt(run.id),
         run.ref ? taskRepo.findRunByThread(run.ref) : Promise.resolve(null),
         taskRepo.getRunSummary(run.id),
+        usageOfRun(run),
       ]);
     // The failure is its own field here, not the chat's trailing error message.
     const messages = history.filter((m) => m.type !== "error");
@@ -53,6 +66,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       task: task ? { name: task.name, description: task.description } : null,
       grantedTools,
       models: run.models ?? [],
+      usage,
       alwaysAllowable: allowable,
       summary: runAnswerOf({ isLatest: latest?.id === run.id, messages, saved }),
       lastError,
