@@ -15,11 +15,11 @@ const LEVEL_COLOR: Record<GaugeLevel, string> = {
 /** On the message box: how long this chat is, and what it has used so far on a click. */
 export const ChatUsageGauge = ({
   usage,
-  sent,
+  messages,
 }: {
   usage: ThreadUsage | undefined;
-  /** Messages the owner sent in this chat. */
-  sent: number;
+  /** Every message in this chat (`countMessages`). */
+  messages: number;
 }) => {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -34,7 +34,7 @@ export const ChatUsageGauge = ({
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
 
-  const count = `${sent}/${CHAT_MESSAGE_LIMIT}`;
+  const count = `${messages}/${CHAT_MESSAGE_LIMIT}`;
   const context = usage?.context != null ? formatTokens(usage.context) : null;
 
   return (
@@ -54,13 +54,13 @@ export const ChatUsageGauge = ({
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`This chat's usage: ${sent} of ${CHAT_MESSAGE_LIMIT} messages${context ? `, ${context} tokens` : ""}`}
+        aria-label={`This chat's usage: ${messages} of ${CHAT_MESSAGE_LIMIT} messages${context ? `, ${context} tokens` : ""}`}
         className="text-muted-foreground hover:bg-accent hover:text-foreground flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] whitespace-nowrap transition-colors"
       >
         <Gauge
           aria-hidden
-          data-level={gaugeLevel(sent)}
-          className={`h-3.5 w-3.5 ${LEVEL_COLOR[gaugeLevel(sent)]}`}
+          data-level={gaugeLevel(messages)}
+          className={`h-3.5 w-3.5 ${LEVEL_COLOR[gaugeLevel(messages)]}`}
         />
         <span className="hidden sm:inline">
           {context && `${context} tokens · `}
@@ -76,7 +76,7 @@ export const ChatUsageGauge = ({
         >
           <UsageRows
             rows={[
-              ["Your messages", `${sent} of ${CHAT_MESSAGE_LIMIT}`],
+              ["Messages, with tool results", `${messages} of ${CHAT_MESSAGE_LIMIT}`],
               ["Length now", context ? `${context} tokens` : "not reported"],
             ]}
           />

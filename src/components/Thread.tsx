@@ -5,6 +5,7 @@ import { MessageNotSentError, useChatThread } from "@/hooks/useChatThread";
 import { useThreads } from "@/hooks/useThreads";
 import { useThreadUsage } from "@/hooks/useThreadUsage";
 import { ChatUsageGauge } from "./usage/ChatUsageGauge";
+import { countMessages } from "@/lib/chat/limits";
 import { Loader2 } from "lucide-react";
 import { ScrollArea } from "./ui/scroll-area";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -80,7 +81,6 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
     questionAnswers,
   } = useChatThread({ threadId: activeId });
   const usage = useThreadUsage(activeId, isSending || isRunningElsewhere);
-  const sent = messages.filter((m) => m.type === "human").length;
   // What the owner may always allow in chat: what the grants editor lists as grantable.
   const { data: grants } = useQuery({
     queryKey: CHAT_GRANTS_QUERY_KEY,
@@ -240,7 +240,7 @@ export const Thread = ({ threadId, renderEmpty }: ThreadProps) => {
                       isLoading={isSending || isRunningElsewhere}
                       unsent={unsent?.threadId === activeId ? unsent : null}
                       draftKey={draftKey}
-                      gauge={<ChatUsageGauge usage={usage} sent={sent} />}
+                      gauge={<ChatUsageGauge usage={usage} messages={countMessages(messages)} />}
                     />
                   ) : (
                     <NotConfiguredNotice />

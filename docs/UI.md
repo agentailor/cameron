@@ -62,8 +62,9 @@ you act on**; everything else sits on the paper ground.
 
 Tokens and cost of a chat ([where they come from](ARCHITECTURE.md#tokens-and-cost)), in `src/components/usage/`:
 
-- **On the message box** (`ChatUsageGauge`): the chat's length and the owner's messages out of
-  `CHAT_MESSAGE_LIMIT` (100, `src/lib/chat/limits.ts`). **Nothing stops at it yet.** The icon goes from light
+- **On the message box** (`ChatUsageGauge`): the chat's length in tokens, and its messages out of
+  `CHAT_MESSAGE_LIMIT` (300, `src/lib/chat/limits.ts`). Every message counts, tool results included: one
+  request can add dozens, so the owner's own say little about a chat's length. **Nothing stops at it yet.** The icon goes from light
   to dark as the chat fills: `--faint`, `--muted-foreground` from half, `--brand-dim` from 80%; the count
   says the same in numbers. A click opens the details: what was used so far, and the cost. On a phone only
   the icon shows.
